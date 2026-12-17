@@ -192,11 +192,27 @@ static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, 
     }
 }
 
-static Move pick(Move *ml, int *sc, int n, int i)
+/* Ties in the ordering score break on the move's squares seen from the
+ * mover's side (Black's mirrored), not on generation order. Once pruning
+ * comes in, the result depends on move order, so a position and its colour
+ * flip must order alike for the symmetry gate (4.4); generation order is
+ * not symmetric. */
+static int tiebreak(Move m, int side)
+{
+    int f = MOVE_FROM(m), t = MOVE_TO(m);
+    if (side == BLACK) {
+        f ^= 56;
+        t ^= 56;
+    }
+    return (f * 64 + t) * 8 + MOVE_PROMO(m);
+}
+
+static Move pick(Move *ml, int *sc, int n, int i, int side)
 {
     int b = i;
     for (int j = i + 1; j < n; j++)
-        if (sc[j] > sc[b])
+        if (sc[j] > sc[b] ||
+            (sc[j] == sc[b] && tiebreak(ml[j], side) > tiebreak(ml[b], side)))
             b = j;
     Move m = ml[b];
     int s = sc[b];
@@ -232,7 +248,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     }
     score_moves(p, ml, sc, n, 0, ply);
     for (int i = 0; i < n; i++) {
-        Move m = pick(ml, sc, n, i);
+        Move m = pick(ml, sc, n, i, p->side);
         if (!all && !is_capture(p, m) && !MOVE_PROMO(m))
             continue;
         Pos c;
@@ -306,7 +322,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply)
     int best = -INF, old_alpha = alpha;
     Move best_move = 0;
     for (int i = 0; i < n; i++) {
-        Move m = pick(ml, sc, n, i);
+        Move m = pick(ml, sc, n, i, p->side);
         Pos c;
         pos_make(p, m, &c);
         S.cds[S.nkeys] = c.countdown;
