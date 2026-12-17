@@ -1,6 +1,6 @@
 """tests/test_tactics.py -- the drop tactics suite (gate 4.5).
 
-    python3 tests/test_tactics.py build/trapdoor [--nodes N]
+    python3 tests/test_tactics.py build/trapdoor [--nodes N] [--opt Name=Value ...]
 
 Every position in tests/fixtures/tactics.json has one answer the oracle
 proved by searching every line to the drop (tools/gen_tactics.py). The
@@ -26,12 +26,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine")
     ap.add_argument("--nodes", type=int, default=NODES)
+    ap.add_argument("--opt", action="append", default=[], help="Name=Value, a UCI option")
     a = ap.parse_args()
     data = json.load(open(FIXTURE))
     sha = hashlib.sha256(open(os.path.join(ROOT, "oracle", "trapdoor.py"), "rb").read()).hexdigest()
     if data["oracle_sha256"] != sha:
         sys.exit("tactics: the oracle changed since the fixture was made; run tools/gen_tactics.py")
     eng = Engine(a.engine)
+    for o in a.opt:
+        name, _, value = o.partition("=")
+        eng.send(f"setoption name {name} value {value}")
     fails = []
     t0 = time.time()
     for r in data["positions"]:
@@ -45,7 +49,8 @@ def main():
     for f in fails[:10]:
         print("  FAIL " + f)
     n = len(data["positions"])
-    print(f"tactics: {n - len(fails)}/{n} solved at {a.nodes:,} nodes ({time.time() - t0:.1f} s)")
+    opts = f" with {' '.join(a.opt)}" if a.opt else ""
+    print(f"tactics: {n - len(fails)}/{n} solved at {a.nodes:,} nodes{opts} ({time.time() - t0:.1f} s)")
     sys.exit(1 if fails else 0)
 
 

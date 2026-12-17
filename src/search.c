@@ -1,14 +1,24 @@
-/* search.c -- the M3 search core.
+/* search.c -- the search.
  *
- * Iterative deepening, PVS alpha-beta, quiescence, a TT keyed with the
- * countdown, mate-distance pruning, move ordering by TT move, MVV-LVA,
- * killers, history and a rescue bonus. Pruning and reductions come in M4,
- * one toggle at a time, each measured.
+ * M3 core: iterative deepening, PVS alpha-beta, quiescence, a TT keyed with
+ * the countdown, mate-distance pruning, move ordering by TT move, MVV-LVA,
+ * killers, history and a rescue bonus.
+ *
+ * M4 features, each behind a UCI option (OPTS below, with its status).
+ * Every toggle is off unless an SPRT accepted it; with all of them off the
+ * search is node-identical to the M3 core (the bench signature proves it).
+ * Starting values come from Pygin's csearch.c and are not re-tuned here.
+ * Drop rules for all of them (PROMPT 5.2):
+ *   - no null move at countdown 1-4: a null move also takes a ply off the
+ *     countdown, and it must never be the move that drops the floor;
+ *   - no futility-type pruning (RFP, futility, LMP, SEE pruning, ProbCut)
+ *     at countdown 1-2, where the eval cannot price the drop well enough.
  *
  * Drop awareness:
  *   - A king that fell is terminal at that ply (pos->result), checked
  *     before mate and stalemate, the same order as the rules.
  *   - Quiescence searches every move, not only captures, when the next move
+ *     (QsDropAll, on by default)
  *     triggers the drop (countdown 1): any move crosses it, and the rim
  *     pieces and kings it removes decide the line.
  *   - Before the drop a quiet move from a rim square to an inner square
@@ -32,7 +42,118 @@
 #include "movegen.h"
 #include "search.h"
 
+#include <math.h>
+#include <strings.h>
+
 #define INF (MATE + 1)
+#define EVAL_NONE (-INF - 1)
+
+/* ---- options --------------------------------------------------------- */
+static int opt_qs_drop_all = 1, opt_aspiration, opt_check_ext, opt_null,
+           opt_rfp, opt_futility, opt_lmp, opt_lmr, opt_hist_gravity,
+           opt_lmr_hist, opt_see_prune, opt_qs_see, opt_delta, opt_iir,
+           opt_improving, opt_capt_hist, opt_cont_hist, opt_corr_hist,
+           opt_probcut, opt_singular;
+static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
+static int opt_guard_cd = 2;      /* no futility-type pruning at countdown 1..this */
+
+/* One UCI option per toggle (PROMPT 5.2). status: "pending" until its SPRT,
+ * then "confirmed" or "rejected"; docs/results.md has the numbers. */
+static const struct {
+    const char *name;
+    int *var;
+    int min, max;   /* max 1: a check option */
+    const char *status;
+} OPTS[] = {
+    {"QsDropAll", &opt_qs_drop_all, 0, 1, "M3 behaviour, on; off is pending"},
+    {"Aspiration", &opt_aspiration, 0, 1, "pending"},
+    {"CheckExt", &opt_check_ext, 0, 1, "pending"},
+    {"NullMove", &opt_null, 0, 1, "pending"},
+    {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; lower is pending"},
+    {"RFP", &opt_rfp, 0, 1, "pending"},
+    {"Futility", &opt_futility, 0, 1, "pending"},
+    {"LMP", &opt_lmp, 0, 1, "pending"},
+    {"LMR", &opt_lmr, 0, 1, "pending"},
+    {"HistGravity", &opt_hist_gravity, 0, 1, "pending"},
+    {"LMRHist", &opt_lmr_hist, 0, 1, "pending, acts only with LMR"},
+    {"SEEPrune", &opt_see_prune, 0, 1, "pending"},
+    {"QsSEE", &opt_qs_see, 0, 1, "pending"},
+    {"Delta", &opt_delta, 0, 1, "pending"},
+    {"IIR", &opt_iir, 0, 1, "pending"},
+    {"Improving", &opt_improving, 0, 1, "pending, acts through RFP, futility and LMR"},
+    {"CaptHist", &opt_capt_hist, 0, 1, "pending"},
+    {"ContHist", &opt_cont_hist, 0, 1, "pending"},
+    {"CorrHist", &opt_corr_hist, 0, 1, "pending, acts through the pruning eval"},
+    {"ProbCut", &opt_probcut, 0, 1, "pending"},
+    {"Singular", &opt_singular, 0, 1, "pending"},
+    {"PruneGuardCD", &opt_guard_cd, 0, 25, "2 per PROMPT 5.2"},
+};
+#define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
+
+static int opt_default[NOPTS];   /* the compiled values, kept by search_init */
+
+void search_print_options(void)
+{
+    for (int i = 0; i < NOPTS; i++) {
+        if (OPTS[i].max == 1)
+            printf("option name %s type check default %s\n", OPTS[i].name,
+                   opt_default[i] ? "true" : "false");
+        else
+            printf("option name %s type spin default %d min %d max %d\n",
+                   OPTS[i].name, opt_default[i], OPTS[i].min, OPTS[i].max);
+    }
+}
+
+/* 1 = a search option (value applied, or an error printed), 0 = not ours */
+int search_set_option(const char *name, const char *value)
+{
+    for (int i = 0; i < NOPTS; i++) {
+        if (strcasecmp(name, OPTS[i].name))
+            continue;
+        int v;
+        if (OPTS[i].max == 1 && !strcasecmp(value, "true"))
+            v = 1;
+        else if (OPTS[i].max == 1 && !strcasecmp(value, "false"))
+            v = 0;
+        else {
+            char *end;
+            long l = strtol(value, &end, 10);
+            if (end == value || *end || l < OPTS[i].min || l > OPTS[i].max) {
+                printf("info string error %s takes %s\n", name,
+                       OPTS[i].max == 1 ? "true or false" : "a number in range");
+                return 1;
+            }
+            v = (int)l;
+        }
+        *OPTS[i].var = v;
+        return 1;
+    }
+    return 0;
+}
+
+/* Pygin csearch.c P26 values */
+#define RFP_MARGIN 80
+#define RFP_DEPTH 6
+#define FUT_MARGIN 150
+#define DELTA_MARGIN 200
+static const int LMP_LIMIT[4] = {0, 6, 10, 14};
+#define LMR_DIV 1.70
+#define IIR_MIN_DEPTH 4
+#define PROBCUT_MARGIN 200
+#define PROBCUT_DEPTH 5
+#define SINGULAR_DEPTH 6   /* Pygin uses 7; the 50k-node campaign reaches depth 7-8 */
+#define ASP_WINDOW 25
+#define HIST_MAX 16384           /* gravity bound of the new history tables */
+#define CORR_SIZE (1 << 14)
+#define CORR_GRAIN 32
+#define CORR_MAX (512 * CORR_GRAIN)
+#define CORR_CAP 64              /* cp the correction may move the eval */
+
+static int LMR[64][64];
+static int16_t capt_hist[12][64][6];       /* [piece][to][victim type] */
+static int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
+static int16_t corr_hist[CORR_SIZE];        /* side-to-move relative */
+#define NULL_MARK (-2)   /* pcto[] of a null move */
 #define DEFAULT_MOVETIME 1000   /* ms, for a go with no limit at all */
 #define MAX_KEYS (4096 + MAX_PLY + 8)
 
@@ -61,6 +182,9 @@ typedef struct {
     int history[2][64][64];
     Move pv[MAX_PLY][MAX_PLY];
     int pvlen[MAX_PLY];
+    int seval[MAX_PLY + 2];    /* static eval per ply, EVAL_NONE in check */
+    int pcto[MAX_PLY + 2];     /* piece * 64 + to of the move into ply, -1 none */
+    int root_depth;
 } Search;
 
 static Search S;
@@ -91,12 +215,122 @@ void search_clear(void)
     memset(tt, 0, (tt_mask + 1) * sizeof(TTEntry));
     memset(S.killers, 0, sizeof S.killers);
     memset(S.history, 0, sizeof S.history);
+    memset(capt_hist, 0, sizeof capt_hist);
+    memset(cont_hist, 0, sizeof cont_hist);
+    memset(corr_hist, 0, sizeof corr_hist);
 }
 
 void search_init(void)
 {
+    for (int i = 0; i < NOPTS; i++)
+        opt_default[i] = *OPTS[i].var;
+    for (int d = 1; d < 64; d++)
+        for (int m = 1; m < 64; m++)
+            LMR[d][m] = (int)(0.75 + log((double)d) * log((double)m) / LMR_DIV);
     tt_resize(64);
     search_clear();
+}
+
+/* history with gravity: stays inside +-HIST_MAX */
+static void gravity(int16_t *h, int bonus)
+{
+    int v = *h + bonus - *h * (bonus < 0 ? -bonus : bonus) / HIST_MAX;
+    *h = (int16_t)(v > HIST_MAX ? HIST_MAX : v < -HIST_MAX ? -HIST_MAX : v);
+}
+
+static uint64_t mix64(uint64_t x)
+{
+    x ^= x >> 33;
+    x *= 0xFF51AFD7ED558CCDULL;
+    x ^= x >> 33;
+    return x;
+}
+
+/* correction-history bucket: the pawns and the countdown, since the eval's
+ * error before the drop depends on how close the drop is. The pawns are
+ * taken from the side to move's view (Black's mirrored), so a position and
+ * its colour flip share a bucket and the symmetry gate holds with it on. */
+static int corr_index(const Pos *p)
+{
+    uint64_t own = p->pcs[p->side][PAWN], opp = p->pcs[!p->side][PAWN];
+    if (p->side == BLACK) {
+        own = __builtin_bswap64(own);
+        opp = __builtin_bswap64(opp);
+    }
+    uint64_t k = mix64(own ^ 0x9E3779B97F4A7C15ULL) ^
+                 mix64(opp + 0x632BE59BD9B4E019ULL) ^
+                 mix64((uint64_t)p->countdown + 1);
+    return (int)(k & (CORR_SIZE - 1));
+}
+
+static int is_capture(const Pos *p, Move m)
+{
+    int from = MOVE_FROM(m), to = MOVE_TO(m);
+    if (p->board[to] != EMPTY)
+        return 1;
+    return to == p->ep && p->board[from] % 6 == PAWN && (from & 7) != (to & 7);
+}
+
+/* Static exchange evaluation (swap list) of a move on the current board;
+ * a quiet move scores what it loses on its target square. Before the drop it
+ * ignores that a piece on the rim dies anyway, one reason SEE pruning stays
+ * off near the drop (PruneGuardCD). */
+static const int SEE_V[6] = {100, 300, 320, 480, 900, 20000};
+
+static int see(const Pos *p, Move m)
+{
+    int from = MOVE_FROM(m), to = MOVE_TO(m);
+    int gain[40], d = 0;
+    Bitboard occ = p->all ^ (1ULL << from);
+    gain[0] = 0;
+    if (p->board[to] != EMPTY) {
+        gain[0] = SEE_V[p->board[to] % 6];
+    } else if (is_capture(p, m)) {   /* e.p.: the captured pawn leaves too */
+        gain[0] = SEE_V[PAWN];
+        occ ^= 1ULL << (to + (p->side == WHITE ? -8 : 8));
+    }
+    int cur = p->board[from] % 6;
+    if (MOVE_PROMO(m)) {
+        gain[0] += SEE_V[MOVE_PROMO(m)] - SEE_V[PAWN];
+        cur = MOVE_PROMO(m);
+    }
+    int side = !p->side;
+    for (;;) {
+        Bitboard att = (pos_attackers(p, to, WHITE, occ) |
+                        pos_attackers(p, to, BLACK, occ)) & occ;
+        Bitboard mine = att & p->occ[side];
+        if (!mine)
+            break;
+        int pt = PAWN, sq = -1;
+        for (; pt <= KING; pt++) {
+            Bitboard b = mine & p->pcs[side][pt];
+            if (b) {
+                sq = lsb(b);
+                break;
+            }
+        }
+        if (pt == KING && (att & p->occ[!side]))
+            break;   /* the king cannot capture into a defended square */
+        d++;
+        gain[d] = SEE_V[cur] - gain[d - 1];
+        if (d >= 38)
+            break;
+        cur = pt;
+        occ ^= 1ULL << sq;
+        side = !side;
+    }
+    while (d > 0) {
+        if (-gain[d] < gain[d - 1])
+            gain[d - 1] = -gain[d];
+        d--;
+    }
+    return gain[0];
+}
+
+static int has_non_pawn(const Pos *p)
+{
+    int c = p->side;
+    return (p->occ[c] & ~p->pcs[c][PAWN] & ~p->pcs[c][KING]) != 0;
 }
 
 /* mate scores are stored relative to the node, not the root */
@@ -156,14 +390,6 @@ static int is_repetition(const Pos *p)
     return 0;
 }
 
-static int is_capture(const Pos *p, Move m)
-{
-    int from = MOVE_FROM(m), to = MOVE_TO(m);
-    if (p->board[to] != EMPTY)
-        return 1;
-    return to == p->ep && p->board[from] % 6 == PAWN && (from & 7) != (to & 7);
-}
-
 static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, int ply)
 {
     for (int i = 0; i < n; i++) {
@@ -175,6 +401,8 @@ static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, 
         } else if (is_capture(p, m)) {
             int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
             sc[i] = 10000000 + PIECE_VALUE[victim] * 16 - attacker + (MOVE_PROMO(m) == QUEEN) * 9000000;
+            if (opt_capt_hist)
+                sc[i] += capt_hist[p->board[from]][to][victim] / 8;
         } else if (MOVE_PROMO(m) == QUEEN) {
             sc[i] = 9000000;
         } else if (m == S.killers[ply][0]) {
@@ -183,6 +411,13 @@ static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, 
             sc[i] = 7900000;
         } else {
             sc[i] = S.history[p->side][from][to];
+            if (opt_cont_hist) {
+                int pc = p->board[from] * 64 + to;
+                if (S.pcto[ply] >= 0)
+                    sc[i] += cont_hist[0][S.pcto[ply]][pc];
+                if (ply && S.pcto[ply - 1] >= 0)
+                    sc[i] += cont_hist[1][S.pcto[ply - 1]][pc];
+            }
             if (MOVE_PROMO(m))
                 sc[i] -= 1000000;   /* underpromotions last */
             /* rescue: rim square to inner square, more urgent near the drop */
@@ -193,8 +428,8 @@ static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, 
 }
 
 /* Ties in the ordering score break on the move's squares seen from the
- * mover's side (Black's mirrored), not on generation order. Once pruning
- * comes in, the result depends on move order, so a position and its colour
+ * mover's side (Black's mirrored), not on generation order. With any
+ * pruning the result depends on move order, so a position and its colour
  * flip must order alike for the symmetry gate (4.4); generation order is
  * not symmetric. */
 static int tiebreak(Move m, int side)
@@ -223,6 +458,11 @@ static Move pick(Move *ml, int *sc, int n, int i, int side)
     return m;
 }
 
+static int guarded(const Pos *p)
+{
+    return p->countdown >= 1 && p->countdown <= opt_guard_cd;
+}
+
 static int qsearch(const Pos *p, int alpha, int beta, int ply)
 {
     S.nodes++;
@@ -237,22 +477,32 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     if (!n)
         return p->checkers ? -MATE + ply : 0;
     /* in check, or the next move drops the floor: every move counts */
-    int all = p->checkers || p->countdown == 1;
-    int best = -INF;
+    int all = p->checkers || (p->countdown == 1 && opt_qs_drop_all);
+    int best = -INF, stand = -INF;
     if (!all) {
-        best = eval(p);
+        best = stand = eval(p);
         if (best >= beta)
             return best;
         if (best > alpha)
             alpha = best;
     }
+    int prune = !all && !guarded(p);
     score_moves(p, ml, sc, n, 0, ply);
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i, p->side);
         if (!all && !is_capture(p, m) && !MOVE_PROMO(m))
             continue;
+        if (prune && !MOVE_PROMO(m)) {
+            int to = MOVE_TO(m);
+            int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
+            if (opt_delta && stand + PIECE_VALUE[victim] + DELTA_MARGIN <= alpha)
+                continue;
+            if (opt_qs_see && see(p, m) < 0)
+                continue;
+        }
         Pos c;
         pos_make(p, m, &c);
+        S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s = -qsearch(&c, -beta, -alpha, ply + 1);
         if (S.stop)
             return 0;
@@ -268,7 +518,49 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     return best;
 }
 
-static int search(const Pos *p, int alpha, int beta, int depth, int ply)
+/* the M3 butterfly history, or with HistGravity a bounded table with a
+ * malus for the quiets that did not cut */
+static void history_update(int side, Move m, int depth, int good)
+{
+    int *h = &S.history[side][MOVE_FROM(m)][MOVE_TO(m)];
+    if (!opt_hist_gravity) {
+        if (!good)
+            return;
+        *h += depth * depth;
+        if (*h > 1000000)
+            for (int a = 0; a < 2 * 64 * 64; a++)
+                (&S.history[0][0][0])[a] /= 2;
+        return;
+    }
+    int bonus = depth * depth * 16 > 1600 ? 1600 : depth * depth * 16;
+    if (!good)
+        bonus = -bonus;
+    int v = *h + bonus - *h * (bonus < 0 ? -bonus : bonus) / HIST_MAX;
+    *h = v > HIST_MAX ? HIST_MAX : v < -HIST_MAX ? -HIST_MAX : v;
+}
+
+static int stat_bonus(int depth)
+{
+    return depth * depth * 16 > 1600 ? 1600 : depth * depth * 16;
+}
+
+static void cont_update(const Pos *p, Move m, int ply, int bonus)
+{
+    int pc = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+    if (S.pcto[ply] >= 0)
+        gravity(&cont_hist[0][S.pcto[ply]][pc], bonus);
+    if (ply && S.pcto[ply - 1] >= 0)
+        gravity(&cont_hist[1][S.pcto[ply - 1]][pc], bonus);
+}
+
+static void capt_update(const Pos *p, Move m, int bonus)
+{
+    int to = MOVE_TO(m);
+    int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
+    gravity(&capt_hist[p->board[MOVE_FROM(m)]][to][victim], bonus);
+}
+
+static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move excluded)
 {
     S.pvlen[ply] = ply;
     if (p->result != RES_NONE)
@@ -297,17 +589,23 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply)
         return 0;
 
     int pv_node = beta - alpha > 1;
+    int in_check = p->checkers != 0;
     uint64_t key = pos_tt_key(p);
     TTEntry *e = &tt[key & tt_mask];
     Move ttm = 0;
-    if (e->key == key) {
+    int tt_score = 0, tt_depth = -1, tt_bound = 0;
+    /* an excluded-move search shares the key, so it neither reads nor
+     * writes the TT */
+    if (!excluded && e->key == key) {
         ttm = e->move;
-        int ts = score_from_tt(e->score, ply);
+        tt_score = score_from_tt(e->score, ply);
+        tt_depth = e->depth;
+        tt_bound = e->bound;
         if (!pv_node && ply && e->depth >= depth &&
             (e->bound == BOUND_EXACT ||
-             (e->bound == BOUND_LOWER && ts >= beta) ||
-             (e->bound == BOUND_UPPER && ts <= alpha)))
-            return ts;
+             (e->bound == BOUND_LOWER && tt_score >= beta) ||
+             (e->bound == BOUND_UPPER && tt_score <= alpha)))
+            return tt_score;
     }
 
     Move ml[MAX_MOVES];
@@ -318,24 +616,167 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply)
     if (p->halfmove >= 100)
         return 0;
 
+    /* static eval: only computed when a feature reads it, so with every
+     * toggle off the search is the M3 core */
+    int guard = guarded(p);
+    int static_eval = EVAL_NONE, peval = EVAL_NONE;
+    if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
+                      opt_improving || opt_corr_hist)) {
+        static_eval = peval = eval(p);
+        if (opt_corr_hist) {
+            int cv = corr_hist[corr_index(p)] / CORR_GRAIN;
+            peval += cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv;
+        }
+    }
+    S.seval[ply] = static_eval;
+    int improving = opt_improving && ply >= 2 && static_eval != EVAL_NONE &&
+                    S.seval[ply - 2] != EVAL_NONE && static_eval > S.seval[ply - 2];
+
+    if (opt_iir && depth >= IIR_MIN_DEPTH && !ttm && !in_check && !excluded)
+        depth--;
+
+    /* pre-move pruning: non-PV, not in check, no mate bound in play */
+    if (!pv_node && !in_check && !excluded && ply &&
+        beta > -MATE_BOUND && beta < MATE_BOUND) {
+        if (opt_rfp && !guard && depth <= RFP_DEPTH &&
+            peval - RFP_MARGIN * (depth - improving) >= beta)
+            return peval;
+        /* a null move takes a ply off the countdown too, so it stays away
+         * from the drop (NullMinCD) and never follows another null move */
+        if (opt_null && depth >= 3 && peval >= beta && has_non_pawn(p) &&
+            S.pcto[ply] != NULL_MARK &&
+            (p->countdown == 0 || p->countdown >= opt_null_min_cd)) {
+            int R = 2 + depth / 6;
+            Pos c;
+            pos_make_null(p, &c);
+            S.cds[S.nkeys] = c.countdown;
+            S.keys[S.nkeys++] = c.rkey;
+            S.pcto[ply + 1] = NULL_MARK;
+            int s = -search(&c, -beta, -beta + 1, depth - 1 - R, ply + 1, 0);
+            S.nkeys--;
+            if (S.stop)
+                return 0;
+            if (s >= beta)
+                return s >= MATE_BOUND ? beta : s;   /* never trust a null mate */
+        }
+        if (opt_probcut && !guard && depth >= PROBCUT_DEPTH &&
+            beta + PROBCUT_MARGIN < MATE_BOUND) {
+            int rbeta = beta + PROBCUT_MARGIN;
+            score_moves(p, ml, sc, n, ttm, ply);
+            for (int i = 0; i < n; i++) {
+                Move m = pick(ml, sc, n, i, p->side);
+                if (!is_capture(p, m) && !MOVE_PROMO(m))
+                    continue;
+                if (see(p, m) < rbeta - peval)
+                    continue;
+                Pos c;
+                pos_make(p, m, &c);
+                S.cds[S.nkeys] = c.countdown;
+                S.keys[S.nkeys++] = c.rkey;
+                S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+                int s = -qsearch(&c, -rbeta, -rbeta + 1, ply + 1);
+                if (!S.stop && s >= rbeta)
+                    s = -search(&c, -rbeta, -rbeta + 1, depth - 4, ply + 1, 0);
+                S.nkeys--;
+                if (S.stop)
+                    return 0;
+                if (s >= rbeta)   /* as Pygin: no TT store, the margin taken back */
+                    return s - PROBCUT_MARGIN;
+            }
+        }
+    }
+
+    /* singular extension: if every other move fails well below the TT
+     * score, the TT move is the only one and gets a ply more; if the other
+     * moves also beat beta, cut (multicut) */
+    int se_ext = 0;
+    if (opt_singular && ply && ply < 2 * S.root_depth && depth >= SINGULAR_DEPTH &&
+        ttm && !excluded && tt_depth >= depth - 3 && (tt_bound & BOUND_LOWER) &&
+        tt_score > -MATE_BOUND && tt_score < MATE_BOUND) {
+        int sbeta = tt_score - 2 * depth;
+        int s = search(p, sbeta - 1, sbeta, (depth - 1) / 2, ply, ttm);
+        if (S.stop)
+            return 0;
+        S.pvlen[ply] = ply;   /* the excluded search wrote this ply's PV */
+        if (s < sbeta)
+            se_ext = 1;
+        else if (sbeta >= beta)
+            return sbeta;
+    }
+
     score_moves(p, ml, sc, n, ttm, ply);
-    int best = -INF, old_alpha = alpha;
+    int best = -INF, old_alpha = alpha, searched = 0, nquiet = 0;
     Move best_move = 0;
+    Move quiets[MAX_MOVES], caps[MAX_MOVES];
+    int nq = 0, nc = 0;
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i, p->side);
+        if (m == excluded)
+            continue;
+        int quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         Pos c;
         pos_make(p, m, &c);
+        int gives_check = c.checkers != 0;
+
+        /* move-loop pruning, once a move has kept us out of a mate */
+        if (ply && !pv_node && !in_check && !guard && best > -MATE_BOUND) {
+            if (quiet && !gives_check) {
+                if (opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth])
+                    continue;
+                if (opt_futility && depth == 1 &&
+                    peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) <= alpha)
+                    continue;
+            }
+            if (opt_see_prune && depth <= 6 &&
+                see(p, m) < (quiet ? -50 * depth * depth : -100 * depth))
+                continue;
+        }
+        if (quiet) {
+            nquiet++;
+            quiets[nq++] = m;
+        } else if (is_capture(p, m)) {
+            caps[nc++] = m;
+        }
+
+        int nd = depth - 1;
+        if (ply < 2 * S.root_depth) {
+            if (opt_check_ext && gives_check)
+                nd++;
+            else if (se_ext && m == ttm)
+                nd++;
+        }
+
         S.cds[S.nkeys] = c.countdown;
         S.keys[S.nkeys++] = c.rkey;
+        S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s;
-        if (i == 0) {
-            s = -search(&c, -beta, -alpha, depth - 1, ply + 1);
+        if (searched == 0) {
+            s = -search(&c, -beta, -alpha, nd, ply + 1, 0);
         } else {
-            s = -search(&c, -alpha - 1, -alpha, depth - 1, ply + 1);
+            int R = 0;
+            if (opt_lmr && depth >= 3 && searched >= 3 && quiet && !in_check && !gives_check) {
+                R = LMR[depth < 64 ? depth : 63][searched < 64 ? searched : 63];
+                if (pv_node && R)
+                    R--;
+                if (opt_improving && !improving)
+                    R++;
+                if (opt_lmr_hist) {
+                    int adj = S.history[p->side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
+                    R -= adj > 1 ? 1 : adj < -1 ? -1 : adj;
+                }
+                if (R > nd - 1)
+                    R = nd - 1;
+                if (R < 0)
+                    R = 0;
+            }
+            s = -search(&c, -alpha - 1, -alpha, nd - R, ply + 1, 0);
+            if (R && s > alpha)
+                s = -search(&c, -alpha - 1, -alpha, nd, ply + 1, 0);
             if (s > alpha && s < beta)
-                s = -search(&c, -beta, -alpha, depth - 1, ply + 1);
+                s = -search(&c, -beta, -alpha, nd, ply + 1, 0);
         }
         S.nkeys--;
+        searched++;
         if (S.stop)
             return 0;
         if (s > best) {
@@ -348,24 +789,48 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply)
                        (S.pvlen[ply + 1] - ply - 1) * sizeof(Move));
                 S.pvlen[ply] = S.pvlen[ply + 1] > ply + 1 ? S.pvlen[ply + 1] : ply + 1;
                 if (s >= beta) {
-                    if (!is_capture(p, m) && !MOVE_PROMO(m)) {
+                    int bonus = stat_bonus(depth);
+                    if (quiet) {
                         if (S.killers[ply][0] != m) {
                             S.killers[ply][1] = S.killers[ply][0];
                             S.killers[ply][0] = m;
                         }
-                        int *h = &S.history[p->side][MOVE_FROM(m)][MOVE_TO(m)];
-                        *h += depth * depth;
-                        if (*h > 1000000)
-                            for (int a = 0; a < 2 * 64 * 64; a++)
-                                (&S.history[0][0][0])[a] /= 2;
+                        history_update(p->side, m, depth, 1);
+                        if (opt_hist_gravity)
+                            for (int q = 0; q < nq - 1; q++)
+                                history_update(p->side, quiets[q], depth, 0);
+                        if (opt_cont_hist) {
+                            cont_update(p, m, ply, bonus);
+                            for (int q = 0; q < nq - 1; q++)
+                                cont_update(p, quiets[q], ply, -bonus);
+                        }
+                    }
+                    if (opt_capt_hist) {
+                        for (int q = 0; q < nc; q++)
+                            capt_update(p, caps[q], caps[q] == m ? bonus : -bonus);
                     }
                     break;
                 }
             }
         }
     }
-    tt_store(key, best, best_move, depth,
-             best >= beta ? BOUND_LOWER : alpha > old_alpha ? BOUND_EXACT : BOUND_UPPER, ply);
+    if (!searched)   /* only the excluded move was legal */
+        return alpha;
+    if (excluded)
+        return best;
+    int bound = best >= beta ? BOUND_LOWER : alpha > old_alpha ? BOUND_EXACT : BOUND_UPPER;
+    /* correction history learns how far the search moved off the static
+     * eval, where the bound says which way the truth lies */
+    if (opt_corr_hist && static_eval != EVAL_NONE && best > -MATE_BOUND && best < MATE_BOUND &&
+        (!best_move || !is_capture(p, best_move)) &&
+        !(bound == BOUND_LOWER && best <= static_eval) &&
+        !(bound == BOUND_UPPER && best >= static_eval)) {
+        int16_t *ce = &corr_hist[corr_index(p)];
+        int w = depth + 1 > 16 ? 16 : depth + 1;
+        int v = ((int)*ce * (256 - w * 8) + (best - static_eval) * CORR_GRAIN * (w * 8)) / 256;
+        *ce = (int16_t)(v > CORR_MAX ? CORR_MAX : v < -CORR_MAX ? -CORR_MAX : v);
+    }
+    tt_store(key, best, best_move, depth, bound, ply);
     return best;
 }
 
@@ -444,10 +909,33 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         return r;
     r.best = ml[0];
     int max_depth = lim->depth > 0 && lim->depth < MAX_PLY - 1 ? lim->depth : MAX_PLY - 2;
+    S.pcto[0] = -1;
+    int prev = 0;
     for (int d = 1; d <= max_depth; d++) {
-        int s = search(root, -INF, INF, d, 0);
+        S.root_depth = d;
+        int s;
+        if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
+            int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
+            for (;;) {
+                s = search(root, lo, hi, d, 0, 0);
+                if (S.stop)
+                    break;
+                if (s <= lo)
+                    lo = s - w > -INF ? s - w : -INF;
+                else if (s >= hi)
+                    hi = s + w < INF ? s + w : INF;
+                else
+                    break;
+                w *= 2;
+                if (w > 1000)
+                    lo = -INF, hi = INF;
+            }
+        } else {
+            s = search(root, -INF, INF, d, 0, 0);
+        }
         if (S.stop && d > 1)
             break;
+        prev = s;
         if (S.pvlen[0] > 0)
             r.best = S.pv[0][0];
         r.score = s;

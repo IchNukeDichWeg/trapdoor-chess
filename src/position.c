@@ -401,6 +401,26 @@ void pos_fen(const Pos *p, char *out)
     snprintf(o, 16, " %d %d", p->halfmove, p->fullmove);
 }
 
+/* ---- null move ---------------------------------------------------------- */
+void pos_make_null(const Pos *p, Pos *n)
+{
+    assert(p->countdown != 1 && !p->checkers && p->result == RES_NONE);
+    *n = *p;
+    n->side = (int8_t)!p->side;
+    n->rkey ^= Z_SIDE;
+    if (n->ep >= 0) {
+        n->rkey ^= Z_EP[n->ep];
+        n->ep = -1;
+    }
+    if (n->countdown)
+        n->countdown--;
+    n->halfmove = 0;
+    if (p->side == BLACK)
+        n->fullmove++;
+    n->checkers = 0;   /* the side not to move is never in check */
+    assert(pos_verify(n));
+}
+
 /* ---- debug consistency check (the incremental-vs-scratch gate) ---------- */
 void pos_flip(const Pos *p, Pos *f)
 {

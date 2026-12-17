@@ -69,6 +69,10 @@ int pos_verify(const Pos *p);                      /* 1 = consistent */
  * Builds positions no FEN can give (Black to move at an even countdown),
  * for the colour-symmetry gate (4.4). */
 void pos_flip(const Pos *p, Pos *f);
+/* the null move: the other side to move, no e.p., one ply off the
+ * countdown. Never at countdown 1 (a null move cannot drop the floor). The
+ * halfmove clock restarts, so no repetition reaches across a null move. */
+void pos_make_null(const Pos *p, Pos *n);
 Bitboard pos_attackers(const Pos *p, int sq, int by, Bitboard occ);
 int pos_status(const Pos *p, int *termination);    /* RES_*, mate/stalemate/drop */
 

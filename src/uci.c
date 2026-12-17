@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include "eval.h"
 #include "movegen.h"
@@ -523,6 +524,7 @@ int uci_command(char *line)
         printf("option name Hash type spin default 64 min 1 max 4096\n");
         printf("option name Player type combo default search var search var random var greedy\n");
         printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
+        search_print_options();
         printf("uciok\n");
     } else if (!strcmp(cmd, "isready")) {
         printf("readyok\n");
@@ -538,6 +540,29 @@ int uci_command(char *line)
         if (strstr(args, "name Hash") && v) {
             long mb = strtol(v + 6, NULL, 10);
             tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
+        }
+        char *nm = strstr(args, "name ");
+        if (nm && v && v > nm) {   /* name ... value ...: a search option? */
+            char name[64], val[64];
+            int len = (int)(v - nm - 5);
+            while (len > 0 && (nm[5 + len - 1] == ' ' || nm[5 + len - 1] == '\t'))
+                len--;
+            if (len > 0 && len < 64) {
+                memcpy(name, nm + 5, len);
+                name[len] = 0;
+                snprintf(val, sizeof val, "%s", v + 6);
+                char *end = val + strlen(val);
+                while (end > val && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n' || end[-1] == '\r'))
+                    *--end = 0;
+                /* a typo in a name must not pass silently: an A/B of two
+                 * identical engines would read as a NULL verdict */
+                static const char *const OWN[] = {"UCI_Variant", "Hash", "Player", "RandomSeed"};
+                int own = 0;
+                for (int i = 0; i < 4; i++)
+                    own |= !strcasecmp(name, OWN[i]);
+                if (!own && !search_set_option(name, val))
+                    printf("info string error unknown option %s\n", name);
+            }
         }
         if (strstr(args, "name Player") && v) {
             if (!strncmp(v + 6, "search", 6)) player = PLAYER_SEARCH;

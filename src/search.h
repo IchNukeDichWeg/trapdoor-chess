@@ -22,6 +22,10 @@ typedef struct {
 void search_init(void);
 void tt_resize(int mb);
 void search_clear(void);   /* TT, history, killers: a new game */
+void search_print_options(void);   /* the toggles, as UCI option lines */
+/* 1 = name is a search option (applied, or an error printed), 0 = not one;
+ * names match without regard to case, as UCI asks */
+int search_set_option(const char *name, const char *value);
 
 /* hist[0..n] is the game so far, hist[n] the position to search.
  * print: send info lines. */
