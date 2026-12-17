@@ -1,0 +1,154 @@
+"""tests/plant_bugs.py -- prove each suite fails on a planted bug (gate 4.7).
+
+    python3 tests/plant_bugs.py SCRATCH_DIR     # ~5 min on an 18-core M5 Pro
+
+First a control run: the unmodified source, built the same way, must pass
+every suite, or a suite that fails for an unrelated reason would score
+every bug as caught. Then for every bug below: copy src/ and the Makefile
+into SCRATCH_DIR/<bug>, apply the one-line change, build release and debug
+there, and run the suites against those binaries. A suite that hangs past
+its timeout counts as catching the bug. The table it prints goes into
+docs/testing.md. A bug that no suite catches is a gap to close, not a
+pass. Nothing in the repository is modified.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from engine import ROOT
+
+PY = sys.executable
+T = os.path.join(ROOT, "tests")
+
+# (name, file, old, new): old must occur exactly once in the file
+BUGS = [
+    ("promotion stays on rank 8/1 after the drop", "movegen.c",
+     "    if (!dropped)\n", "    if (1)\n"),
+    ("knights may land on dropped squares", "movegen.c",
+     "KNIGHT_ATT[s] & target", "KNIGHT_ATT[s] & ~own & checkmask"),
+    ("frozen rank-7 pawn may step onto the rim", "movegen.c",
+     "(bmask >> one & 1) && !(all >> one & 1)", "!(all >> one & 1)"),
+    ("no double step after the drop", "movegen.c",
+     "if ((start >> s & 1) && (bmask >> two & 1)",
+     "if ((start >> s & 1) && p->countdown && (bmask >> two & 1)"),
+    ("pinned bishop/queen moves off the pin line", "movegen.c",
+     "Bitboard t = bishop_att(s, all) & target;\n        if (pinned >> s & 1)\n"
+     "            t &= LINE[ksq][s];\n",
+     "Bitboard t = bishop_att(s, all) & target;\n"),
+    ("double check allows non-king moves", "movegen.c",
+     "        if (more_than_one(p->checkers))\n            return n;\n", ""),
+    ("board mask applied on Black's 12th move (rule 8)", "position.h",
+     "return p->countdown ? ~0ULL : INNER;", "return p->countdown > 1 ? ~0ULL : INNER;"),
+    ("floor drops one ply early", "position.c",
+     "        if (!n->countdown) {\n            apply_drop(n);",
+     "        if (n->countdown <= 1) {\n            apply_drop(n);"),
+    ("one fallen king is not a loss", "position.c",
+     "    if (!w || !b) {\n        p->result", "    if (!w && !b) {\n        p->result"),
+    ("no e.p. across the drop", "position.c",
+     "if (!((pos_board_mask(p) >> e) & 1))", "if (!p->countdown)"),
+    ("rook captured at home keeps its castling right", "position.c",
+     "(CASTLE_CLEAR[from] | CASTLE_CLEAR[to])", "(CASTLE_CLEAR[from])"),
+    ("incremental key misses the castling change", "position.c",
+     "    k ^= Z_CASTLE[n->castling];\n", ""),
+    ("raw e.p. square kept (key and FEN)", "position.c",
+     "ep_capture_legal(n, (from + to) / 2))", "1)"),
+    ("countdown missing from the TT key", "position.h",
+     "return p->rkey ^ Z_COUNT[p->countdown];", "return p->rkey;"),
+    ("stalemate scored as a loss", "position.c",
+     "    *term = TERM_STALEMATE;\n    return RES_DRAW;",
+     "    *term = TERM_STALEMATE;\n    return p->side == WHITE ? RES_BLACK : RES_WHITE;"),
+    ("threefold counted at two", "uci.c", "reps >= 3", "reps >= 2"),
+    ("50-move rule one ply late", "uci.c", "p->halfmove >= 100", "p->halfmove >= 101"),
+    ("FEN with the side not to move in check accepted", "position.c",
+     "if (ok && pos_attackers(p, lsb(ok), p->side, p->all))", "if (0)"),
+    ("FEN material limit removed (move-list overflow)", "position.c",
+     "        if (extra > 8)\n", "        if (0)\n"),
+    ("FEN e.p. square not checked", "position.c",
+     "        if ((ep >> 3) != (p->side == WHITE ? 5 : 2) ||\n"
+     "            p->board[ep] != EMPTY || p->board[ep + up] != EMPTY ||\n"
+     "            p->board[ep - up] != them * 6 + PAWN)\n", "        if (0)\n"),
+    ("FEN pawn on rank 1/8 accepted", "position.c",
+     "        if (b[PAWN] & (RANK_BB(0) | RANK_BB(7)))\n", "        if (0)\n"),
+    ("perft depth not capped", "uci.c",
+     "d < 0 || d > MAX_DEPTH", "d < 0"),
+]
+
+SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench"]
+
+
+def run(cmd, timeout=900):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return -1, f"timeout after {timeout} s"
+    return r.returncode, r.stdout + r.stderr
+
+
+def check(build):
+    rel, dbg = os.path.join(build, "trapdoor"), os.path.join(build, "trapdoor-debug")
+    res = {}
+    res["fen"] = run([PY, f"{T}/test_fen.py", rel])[0] != 0
+    res["perft"] = run([PY, f"{T}/test_perft.py", rel])[0] != 0
+    res["divide"] = run([PY, f"{T}/test_divide.py", rel])[0] != 0
+    res["fuzz"] = run([PY, f"{T}/fuzz.py", rel])[0] != 0
+    rc, _ = run([dbg, "bench"], timeout=300)
+    res["asserts"] = rc != 0   # an assert aborts the debug build
+    res["bench"] = run([PY, f"{T}/test_bench.py", rel])[0] != 0
+    return res
+
+
+def build(scratch, tag, plant=None):
+    d = os.path.join(scratch, tag)
+    shutil.rmtree(d, ignore_errors=True)
+    shutil.copytree(os.path.join(ROOT, "src"), os.path.join(d, "src"))
+    shutil.copy(os.path.join(ROOT, "Makefile"), d)
+    if plant:
+        name, fname, old, new = plant
+        path = os.path.join(d, "src", fname)
+        text = open(path).read()
+        if text.count(old) != 1:
+            print(f"  plant failed, pattern count {text.count(old)}: {name}")
+            sys.exit(2)
+        open(path, "w").write(text.replace(old, new))
+    rc, out = run(["make", "-s", "-C", d, "release", "debug"])
+    if rc:
+        print(f"  build failed: {tag}\n{out}")
+        sys.exit(2)
+    return os.path.join(d, "build")
+
+
+def main():
+    scratch = os.path.abspath(sys.argv[1])
+    os.makedirs(scratch, exist_ok=True)
+    rows = []
+    t0 = time.time()
+    control = check(build(scratch, "control"))
+    if any(control.values()):
+        print(f"  control run FAILED (unmodified source): "
+              f"{[k for k, v in control.items() if v]}; fix that first")
+        sys.exit(2)
+    print(f"  control run: every suite passes on the unmodified source ({time.time() - t0:.0f} s)")
+    for i, (name, fname, old, new) in enumerate(BUGS):
+        res = check(build(scratch, f"bug{i:02d}", BUGS[i]))
+        rows.append((name, res))
+        el = time.time() - t0
+        eta = el / (i + 1) * (len(BUGS) - i - 1)
+        caught = ", ".join(s for s in SUITES if res[s]) or "NOTHING"
+        print(f"  [{i + 1}/{len(BUGS)}, {el:.0f} s, ETA {eta:.0f} s] {name}: {caught}",
+              flush=True)
+    print()
+    print("| Planted bug | " + " | ".join(SUITES) + " |")
+    print("|---|" + "---|" * len(SUITES))
+    for name, res in rows:
+        print(f"| {name} | " + " | ".join("caught" if res[s] else "-" for s in SUITES) + " |")
+    missed = [n for n, r in rows if not any(r.values())]
+    print(f"\n{len(rows) - len(missed)}/{len(rows)} planted bugs caught"
+          + (f"; MISSED: {missed}" if missed else ""))
+    sys.exit(1 if missed else 0)
+
+
+if __name__ == "__main__":
+    main()

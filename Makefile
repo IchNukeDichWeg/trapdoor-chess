@@ -5,9 +5,9 @@
 #   make debug      asserts on, -O1 -g                     -> build/trapdoor-debug
 #   make sanitize   address + undefined sanitizers         -> build/trapdoor-sanitize
 #   make pgo        profile-guided build (trains on bench) -> build/trapdoor-pgo (clang only)
-#   make test       every correctness suite; run before each commit
+#   make test       every correctness suite; run before each commit (~75 s)
 #                   (add each new suite under tests/ to this target)
-#   make test-full  the same with the long variants
+#   make test-full  everything in test, deeper on the debug build, 50,000 fuzz games
 #
 # Build variants are separate targets, not variables, so nothing about the
 # build depends on the environment.
@@ -81,11 +81,36 @@ pgo: no-src | $(BUILD)
 		-o $(BUILD)/trapdoor-pgo $(SRCS) $(LDLIBS)
 	rm -f $(BUILD)/trapdoor-instr $(BUILD)/*.profraw
 
-test:
-	$(PYTHON) oracle/test_trapdoor.py
+# Gates (docs/testing.md): oracle suite, FEN input checks, perft, divide
+# parity with the oracle, 10,000-game fuzz with the debug (asserts) and
+# sanitize builds alongside release, bench signature on all three builds.
+TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
 
-test-full:
+test: release debug sanitize
+	$(PYTHON) oracle/test_trapdoor.py
+	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-debug --quick
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-sanitize --quick
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-debug --quick
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-sanitize --quick
+	$(PYTHON) tests/fuzz.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
+
+# Everything in test, longer: the oracle's --full mode, full-depth perft and
+# divide on the debug build, 50,000 fuzz games.
+test-full: release debug sanitize
 	$(PYTHON) oracle/test_trapdoor.py --full
+	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-debug
+	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-sanitize --quick
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-debug
+	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-sanitize --quick
+	$(PYTHON) tests/fuzz.py --games 50000 $(TEST_BUILDS)
+	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
 
 clean:
 	rm -rf $(BUILD)
