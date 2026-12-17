@@ -11,7 +11,8 @@
  *   doomed        before the drop (countdown > 0): each side has
  *                 ceil(countdown/2) moves left if it is to move, else
  *                 floor(countdown/2). Rim pieces cost 1 move to rescue if
- *                 they can step onto a free inner square now, else 2;
+ *                 they can step onto a free inner square now, else 2
+ *                 (for the king, a free inner square not attacked);
  *                 a pawn on file a/h only escapes by a capture inward.
  *                 The king is rescued first, then the most valuable
  *                 pieces. What is left over counts as lost, weighted by
@@ -52,7 +53,21 @@ static int rescue_cost(const Pos *p, int c, int pt, int sq)
     case BISHOP: t = bishop_att(sq, p->all); break;
     case ROOK:   t = rook_att(sq, p->all); break;
     case QUEEN:  t = rook_att(sq, p->all) | bishop_att(sq, p->all); break;
-    default:     t = KING_ATT[sq]; break;
+    default: {
+        /* the king cannot step onto an attacked square; the board without
+         * the king, so it does not shield a square behind it. A loss to the
+         * random player came from counting e2 under a bishop as an escape
+         * (17.12.2026). */
+        Bitboard occ = p->all & ~(1ULL << sq);
+        t = KING_ATT[sq] & free_inner;
+        Bitboard safe = 0;
+        while (t) {
+            int to = pop_lsb(&t);
+            if (!pos_attackers(p, to, !c, occ))
+                safe |= 1ULL << to;
+        }
+        return safe ? 1 : 2;
+    }
     }
     return (t & free_inner) ? 1 : 2;
 }
