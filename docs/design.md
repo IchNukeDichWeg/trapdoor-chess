@@ -75,15 +75,76 @@ incremental state with a recomputation (`assert`). The debug `perft` makes
 every leaf instead of counting them in bulk, and the debug `state` command
 makes every legal move, so the fuzz checks every child position too.
 
+## Search (M3)
+
+`src/search.c`: iterative deepening, PVS alpha-beta, quiescence, a TT
+keyed with the countdown (16-byte entries, depth-preferred replacement,
+mate scores stored relative to the node), mate-distance pruning, and move
+ordering by TT move, MVV-LVA, killers, history and a rescue bonus.
+No pruning or reductions yet: M4 adds them one toggle at a time, each with
+its own SPRT.
+
+How the search handles the drop:
+
+- A king that fell is terminal at that ply, checked before mate and
+  stalemate, in the same order as the rules. Both kings falling is a draw.
+- Quiescence searches every move, not just captures, when the next move
+  triggers the drop (countdown 1): any move crosses it, and what the drop
+  removes decides the line.
+- Before the drop, a quiet move from a rim square to an inner square gets an
+  ordering bonus that grows as the countdown shrinks.
+- Repetition uses the repetition key, which leaves out the countdown, as
+  the rules do. Any repetition inside the search line or with the game
+  since the last irreversible move scores as a draw.
+
+Time: `movetime`, or with a clock `time / movestogo (30) + 0.75 * inc` as
+the soft limit and 4x that (at most half the clock) as the hard limit. M7
+spends more time around moves 8-13.
+
+## Evaluation (M3)
+
+`src/eval.c`, side to move's view. The weights are first guesses; M5 tunes
+them. It counts material and a centre bonus (d4-e5 is the centre of both
+boards). After the drop it adds passed pawns by steps to their last inner
+rank, and scores a pawn frozen on that rank by the drop as about zero.
+Before the drop comes the doomed-material term from PROMPT 5.3. Each side
+has `ceil(countdown / 2)` moves left if it is to move, else
+`floor(countdown / 2)`. A rim piece costs 1 move to rescue if it can step
+onto a free inner square now, else 2; for the king that square must also
+not be attacked. A pawn on file a or h escapes only
+by capturing inward. Moves go to the king first, then to the most valuable
+types, and within a type to the cheapest rescues. Whatever cannot be saved
+counts as lost, weighted by `(32 - countdown) / 32`. A king that cannot
+escape in time scores +-15000, or 0 if both kings are doomed. A rim king
+that can still escape costs 300 / 120 / 40 with 0 / 1 / 2 spare moves,
+because with no spare move one check costs the game.
+
+Both king terms came from games lost to the gate opponents, and each was
+measured against the version before it at `go nodes 5000` over 1,000 pairs:
+the slack penalty +61.61 +/- 12.57 Elo, the attacked-square rule
++47.01 +/- 12.71 (docs/results.md).
+
+The colour-symmetry gate found an early version of this term that spent
+the moves in square order within a type. A mirrored board could then save a
+different number of pieces (72 of 188,492 positions disagreed).
+
 ## Protocol
 
 UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
-`d` (board, FEN, keys) and `bench`. `UCI_Variant` accepts only `trapdoor`.
-Until the search lands in M3, `go` answers with a random legal move, chosen
-from the TT key, the game length and the `RandomSeed` option, so the same
-seed and game always give the same move. It exists only so the match runner
-has engines to play.
+`d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `bench` and
+`perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
+`Player` and `RandomSeed`. `go` takes `depth`, `nodes`, `movetime` and
+`wtime`/`btime`/`winc`/`binc`/`movestogo`. There is no `go infinite` and no
+`stop` yet, because there is no input thread before Lazy SMP (M7).
 
-`bench` is a perft over nine positions on both sides of the drop until the
-search exists. Its node count is the bench signature.
+`Player` is `search` by default. `random` plays a random legal move and
+`greedy` plays the move with the best material one ply ahead. Both choose
+from the TT key, the game length and `RandomSeed`, so the same seed and game
+always give the same move. They are the M3 gate opponents and the match
+runner's test players.
+
+`bench` searches twelve positions (before and after the drop) to depth 7 and
+prints the node count, the bench signature. `perftbench` is the M1 perft
+bench, still pinned, because there the debug build makes and checks every
+leaf.
