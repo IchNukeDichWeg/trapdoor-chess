@@ -107,6 +107,15 @@ def main():
     d = run_match(engine, engine, 30, ["--go", "go nodes 2000"], os.path.join(tmp, "mirror.json"))
     check("identical engines play mirror pairs", d["ptnml"] == [0, 0, 30, 0, 0], str(d["ptnml"]))
 
+    # an option the engine refuses stops the match instead of playing two
+    # identical engines that would score as a NULL result
+    try:
+        run_match(engine, engine, 1, ["--a-opt", "NulMove=true"], os.path.join(tmp, "typo.json"))
+        typo = "match ran"
+    except RuntimeError as e:
+        typo = "unknown option NulMove" in str(e) and "stopped"
+    check("a misspelt option stops the match", typo == "stopped", str(typo)[-120:])
+
     for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2")):
         d = run_match(engine, FAKE, 2, ["--a-opt", "Player=random", "--b-opt", f"Mode={mode}",
                                         "--timeout", timeout],

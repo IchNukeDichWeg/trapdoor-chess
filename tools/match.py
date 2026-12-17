@@ -68,7 +68,15 @@ class Player:
         for k, v in self.options:
             self.send(f"setoption name {k} value {v}")
         self.send("isready")
-        self.wait_for("readyok")
+        # an option the engine refuses (a typo in its name) must stop the
+        # match: otherwise two identical engines play and it reads as NULL
+        while True:
+            line = self.wait_for("")
+            if line.startswith("info string error"):
+                self.proc.kill()
+                raise RuntimeError(f"{os.path.basename(self.path)}: {line}")
+            if line.startswith("readyok"):
+                break
 
     def send(self, line):
         self.proc.stdin.write(line + "\n")
