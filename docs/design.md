@@ -96,11 +96,12 @@ How the search handles the drop:
 - Repetition uses the repetition key, which leaves out the countdown, as
   the rules do. A position seen once before in the line or the game counts
   as a draw only at the same countdown, which after the drop is always the
-  case. Before the drop it takes two earlier occurrences, a real threefold:
-  the same position at countdown 6 and at countdown 2 are different games.
+  case. Before the drop it takes two earlier occurrences, a real threefold,
+  because the same position at countdown 6 and at countdown 2 are different
+  games.
 - Ties in the ordering score are broken by the move's squares as the mover
   sees them (Black's mirrored), so a position and its colour flip search
-  the same tree. Without that, any pruning breaks the symmetry gate.
+  the same tree. With pruning on, generation order broke the symmetry gate.
 
 Time: `movetime`, or with a clock `time / movestogo (30) + 0.75 * inc` as
 the soft limit and 4x that (at most half the clock) as the hard limit. M7
@@ -108,12 +109,13 @@ spends more time around moves 8-13.
 
 ## Search features (M4)
 
-Every feature from PROMPT 5.2 sits behind its own UCI option (`uci` lists
-them), off by default until its SPRT accepts it. A name the engine does not
-know gets `info string error unknown option`, and the match runner stops on
-it: a typo would otherwise pit two identical engines and read as NULL. With all of them at the
-default the search is the M3 core, node for node. Starting values come from
-Pygin's `csearch.c` and are not tuned here.
+Every feature from PROMPT 5.2 has its own UCI option (`uci` lists them)
+and stays off until its SPRT accepts it. With every option at its default
+the search is the M3 core, node for node. Starting values come from Pygin's
+`csearch.c` and are not tuned here. The engine answers an option name it
+does not know with `info string error unknown option`, and the match runner
+stops on that, because a misspelt name would leave two identical engines
+playing and the test would read as NULL.
 
 | Option | What it does | Value |
 |---|---|---|
@@ -150,14 +152,14 @@ How they meet the drop:
   roughly. `PruneGuardCD` keeps it away from the last two plies before the
   drop. With the guard at 0, RFP loses one of the 212 drop tactics even at
   20,000 nodes; with it at 2, every feature keeps all 212.
-- Singular is 6 plies, not Pygin's 7: the campaign's 50,000-node searches
-  reach depth 7-8, and at 7 the test would almost never run.
+- Singular starts at depth 6. Pygin uses 7, but the campaign's 50,000-node
+  searches reach depth 7-8, so at 7 the test would almost never run.
 - With `Improving`, futility uses the larger margin on an improving node,
   as Stockfish does. Pygin adds it on the node that is NOT improving, the
   opposite of its own comment; this engine follows the comment.
 - Correction history buckets the pawns from the side to move's view, so a
-  position and its colour flip share a bucket. Every hashed table must do
-  that, or the symmetry gate fails once the feature is on.
+  position and its colour flip share a bucket. A bucket that depends on
+  colour would fail the symmetry gate with the feature on.
 
 The campaign that measures them is `tools/campaign.py` (see
 docs/testing.md and docs/results.md).

@@ -150,5 +150,5 @@ progress.
 
 The match runner sends `ucinewgame` before every game, so the same engine on
 both sides plays the same game twice with colours swapped. `test_match.py`
-checks that every pair then scores exactly 1. That is also the check for a
-test whose option changes nothing: its pairs all land in the middle.
+checks that every pair then scores exactly 1. A test whose option changes
+nothing therefore has all its pairs in the middle bucket.
