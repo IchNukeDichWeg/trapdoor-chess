@@ -15,8 +15,8 @@ integration.
 | Milestone | What | State |
 |-----------|------|-------|
 | M0 | Project setup, oracle, `make test` | done |
-| M1 | Board, legal move generation, drop, keys, perft over UCI | next |
-| M2 | Referee, match runner, SPRT, opening EPD | |
+| M1 | Board, legal move generation, drop, keys, perft over UCI | done |
+| M2 | Referee, match runner, SPRT, opening EPD | next |
 | M3 | Search core and drop-aware hand-written eval | |
 | M4 | Full search feature set, each toggle measured | |
 | M5 | Texel-tuned eval | |
@@ -32,7 +32,7 @@ integration.
 | `tools/` | referee, match runner, SPRT, datagen driver, tuner, trainer (Python) |
 | `tests/` | correctness suites that check the engine against the oracle |
 | `nets/` | NNUE weights |
-| `docs/` | rules, design notes, measured results |
+| `docs/` | rules, design notes, test gates, measured results |
 
 ## The oracle
 
@@ -56,12 +56,16 @@ python3 -m pip install -r requirements.txt
 make test
 ```
 
-`make test` runs every correctness suite and must pass before each commit.
-At the moment it runs the oracle suite, which takes about 3.5 s on an Apple
-M5 Pro (`make test-full`, about 8 s).
+`make test` builds the release, debug and sanitize engines and runs every
+correctness suite: the oracle's own tests, FEN input checks, perft, perft
+divides against the oracle on 266 positions around the drop, 10,000 random
+games played through the oracle and all three builds side by side, and the
+bench signature. It must pass before each commit and takes about 65 s on an
+Apple M5 Pro.
+`docs/testing.md` lists what each suite checks and which planted bugs it
+catches.
 
-Build targets. Until `src/` holds the engine, each of them stops with
-"no C sources in src/ yet".
+Build targets:
 
 | Target | Output |
 |--------|--------|
@@ -70,6 +74,24 @@ Build targets. Until `src/` holds the engine, each of them stops with
 | `make debug` | `build/trapdoor-debug`, asserts on |
 | `make sanitize` | `build/trapdoor-sanitize`, address and undefined-behaviour sanitizers |
 | `make pgo` | `build/trapdoor-pgo`, profile-guided, trained on `bench` |
+
+## Using it
+
+The engine speaks UCI on stdin, plus a few test commands:
+
+```bash
+./build/trapdoor
+```
+
+```
+position startpos moves e2e4 e7e5
+d
+perft 5
+divide 3
+bench
+```
+
+`docs/design.md` describes the board and the protocol.
 
 ## Results
 
