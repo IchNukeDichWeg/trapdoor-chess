@@ -83,7 +83,8 @@ pgo: no-src | $(BUILD)
 
 # Gates (docs/testing.md): oracle suite, FEN input checks, perft, divide
 # parity with the oracle, 10,000-game fuzz with the debug (asserts) and
-# sanitize builds alongside release, bench signature on all three builds.
+# sanitize builds alongside release, bench signature on all three builds,
+# match runner scoring checked game by game against the oracle.
 TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
 
 test: release debug sanitize
@@ -98,6 +99,7 @@ test: release debug sanitize
 	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-sanitize --quick
 	$(PYTHON) tests/fuzz.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_match.py $(BUILD)/trapdoor
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
@@ -113,6 +115,7 @@ test-full: release debug sanitize
 	$(PYTHON) tests/test_divide.py $(BUILD)/trapdoor-sanitize --quick
 	$(PYTHON) tests/fuzz.py --games 50000 $(TEST_BUILDS)
 	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_match.py $(BUILD)/trapdoor
 
 clean:
 	rm -rf $(BUILD)

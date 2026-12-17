@@ -1,0 +1,282 @@
+"""tools/match.py -- engine-vs-engine matches refereed by the oracle.
+
+    python3 tools/match.py ENGINE_A ENGINE_B --openings OPENINGS.epd \\
+        --pairs 1000 --go "go nodes 5000" --workers 0 [--sprt 0 4] [--json out.json]
+
+Every opening is played twice with colours swapped (a pair). The referee is
+the oracle's Game (oracle/trapdoor.py), so no result can come from engine
+code: the engines only propose moves. A move the oracle does not accept, a
+crash, or no reply within --timeout seconds loses the game for that engine.
+
+Adjudication on top of the oracle's rules (the drop, mate, stalemate,
+threefold, 50-move): after the drop, bare kings or king and one minor piece
+against a bare king is a draw ("Insufficient material"; chess.com's rule is
+unverified, PLAN.md says to score it as a draw). Before the drop it is not,
+because a king can still fall. A game longer than --max-plies is a draw.
+
+Scoring: W/D/L from A's side, the pentanomial count of the pairs (LL, LD,
+DD+WL, WD, WW), Elo with a 95 % margin from the pair scores, and with
+--sprt the GSPRT of tools/sprt.py, which stops the match at a bound.
+--json writes every game (opening, moves, result, termination) so a test
+can replay them through the oracle.
+"""
+
+import argparse
+import collections
+import json
+import math
+import multiprocessing as mp
+import os
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "oracle"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import trapdoor as td  # noqa: E402
+import sprt  # noqa: E402
+
+MINORS = (td.KNIGHT, td.BISHOP)
+
+
+def insufficient(pos):
+    """After the drop: K v K, or K + one minor v K."""
+    if not pos.dropped:
+        return False
+    rest = []
+    for c in (td.WHITE, td.BLACK):
+        for pt in range(5):
+            n = bin(pos.bb[c][pt]).count("1")
+            rest += [pt] * n
+    return len(rest) == 0 or (len(rest) == 1 and rest[0] in MINORS)
+
+
+class Player:
+    def __init__(self, path, options, timeout):
+        self.path, self.options, self.timeout = path, options, timeout
+        self.proc = None
+        self.start()
+
+    def start(self):
+        self.proc = subprocess.Popen([self.path], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     text=True, bufsize=1)
+        self.send("uci")
+        self.wait_for("uciok")
+        for k, v in self.options:
+            self.send(f"setoption name {k} value {v}")
+        self.send("isready")
+        self.wait_for("readyok")
+
+    def send(self, line):
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def wait_for(self, prefix):
+        hung = []
+        dog = threading.Timer(self.timeout, lambda: (hung.append(1), self.proc.kill()))
+        dog.start()
+        try:
+            while True:
+                line = self.proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("no reply" if hung else "engine exited")
+                if line.startswith(prefix):
+                    return line.strip()
+        finally:
+            dog.cancel()
+
+    def bestmove(self, opening, moves, go):
+        self.send(f"position fen {opening}" + (" moves " + " ".join(moves) if moves else ""))
+        self.send(go)
+        parts = self.wait_for("bestmove").split()
+        return parts[1] if len(parts) > 1 else ""
+
+    def close(self):
+        try:
+            self.send("quit")
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+            self.proc.wait()
+        for pipe in (self.proc.stdin, self.proc.stdout):
+            try:
+                pipe.close()
+            except Exception:
+                pass
+
+    def restart(self):
+        """After a failure. If the engine cannot start again, its next move
+        request fails too and loses that game; the match goes on."""
+        self.close()
+        try:
+            self.start()
+        except (RuntimeError, OSError):
+            pass
+
+
+def play_game(players, opening, go, max_plies):
+    """players[0] plays White. Returns (result, termination, moves)."""
+    game = td.Game(opening)
+    moves = []
+    while True:
+        st = game.status()
+        if st:
+            return st[0], st[1], moves
+        if insufficient(game.pos):
+            return "1/2-1/2", "Insufficient material", moves
+        if len(moves) >= max_plies:
+            return "1/2-1/2", f"Adjudicated: {max_plies} plies", moves
+        side = game.pos.turn
+        p = players[side]
+        loss = "0-1" if side == td.WHITE else "1-0"
+        try:
+            u = p.bestmove(opening, moves, go)
+        except (RuntimeError, OSError) as e:
+            p.restart()
+            return loss, f"Engine failure ({e})", moves
+        # the oracle's push_uci reads only the first 5 characters, so the
+        # length is checked here: "e7e8qZZ" is an illegal move, not e7e8q
+        try:
+            if len(u) not in (4, 5):
+                raise ValueError(u)
+            game.push_uci(u)
+        except (ValueError, IndexError):
+            return loss, f"Illegal move {u or '(none)'}", moves
+        moves.append(u)
+
+
+def play_pair(args):
+    a_path, a_opts, b_path, b_opts, opening, go, max_plies, timeout = args
+    # an engine that cannot start at all is a setup error: it stops the match
+    a = b = None
+    try:
+        a = Player(a_path, a_opts, timeout)
+        b = Player(b_path, b_opts, timeout)
+        games = []
+        for a_white in (True, False):
+            players = (a, b) if a_white else (b, a)
+            res, term, moves = play_game(players, opening, go, max_plies)
+            score_a = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[res]
+            if not a_white:
+                score_a = 1.0 - score_a
+            games.append({"opening": opening, "a_white": a_white, "moves": moves,
+                          "result": res, "termination": term, "score_a": score_a})
+        return games
+    finally:
+        for p in (a, b):
+            if p:
+                p.close()
+
+
+def elo_from_pairs(ptnml):
+    """Elo of A with a 95 % margin, from the per-pair score distribution.
+    The margin is inf while it cannot be estimated (under 2 pairs, or every
+    pair scored the same)."""
+    n = sum(ptnml)
+    if n == 0:
+        return 0.0, math.inf
+    vals = (0.0, 0.25, 0.5, 0.75, 1.0)
+    mean = sum(v * c for v, c in zip(vals, ptnml)) / n
+    if n < 2 or max(ptnml) == n:
+        return _elo(mean), math.inf
+    var = sum(c * (v - mean) ** 2 for v, c in zip(vals, ptnml)) / (n - 1)
+    se = math.sqrt(var / n)
+    lo, hi = _elo(mean - 1.96 * se), _elo(mean + 1.96 * se)
+    return _elo(mean), (hi - lo) / 2
+
+
+def _elo(s):
+    s = min(max(s, 1e-6), 1 - 1e-6)
+    return -400 * math.log10(1 / s - 1)
+
+
+def parse_opts(items):
+    out = []
+    for it in items or []:
+        k, _, v = it.partition("=")
+        out.append((k, v))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("engine_a")
+    ap.add_argument("engine_b")
+    ap.add_argument("--openings", required=True)
+    ap.add_argument("--pairs", type=int, default=100)
+    ap.add_argument("--go", default="go nodes 5000")
+    ap.add_argument("--a-opt", action="append", help="Name=Value for engine A")
+    ap.add_argument("--b-opt", action="append", help="Name=Value for engine B")
+    ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
+    ap.add_argument("--max-plies", type=int, default=1000)
+    ap.add_argument("--timeout", type=float, default=60.0)
+    ap.add_argument("--sprt", type=float, nargs=2, metavar=("ELO0", "ELO1"))
+    ap.add_argument("--json")
+    a = ap.parse_args()
+
+    openings = [l.strip() for l in open(a.openings) if l.strip()]
+    if a.pairs > len(openings):
+        sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
+    workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
+    jobs = [(a.engine_a, parse_opts(a.a_opt), a.engine_b, parse_opts(a.b_opt),
+             openings[i], a.go, a.max_plies, a.timeout) for i in range(a.pairs)]
+
+    ptnml = [0] * 5
+    wdl = [0, 0, 0]
+    terms = collections.Counter()
+    games = []
+    decision = None
+    t0 = time.time()
+    with mp.Pool(workers) as pool:
+        # imap, not imap_unordered: the SPRT must see pairs in opening order.
+        # In completion order short games (fallen kings) arrive first and a
+        # stop would judge a sample biased toward them.
+        for pair in pool.imap(play_pair, jobs):
+            games += pair
+            s = sum(g["score_a"] for g in pair)
+            ptnml[int(round(s * 2))] += 1
+            for g in pair:
+                wdl[0 if g["score_a"] == 1 else 1 if g["score_a"] == 0.5 else 2] += 1
+                terms[g["termination"]] += 1
+            done = sum(ptnml)
+            el = time.time() - t0
+            elo, err = elo_from_pairs(ptnml)
+            msg = (f"{done}/{a.pairs} pairs ({100 * done / a.pairs:.0f}%), "
+                   f"{2 * done / el:.1f} games/s, {el:.0f} s, ETA "
+                   f"{el / done * (a.pairs - done):.0f} s, Elo {elo:+.1f} +/- {err:.1f}")
+            if a.sprt:
+                r = sprt.evaluate(ptnml, a.sprt[0], a.sprt[1])
+                msg += f", LLR {r['llr']:+.2f}"
+                if r["decision"] != "continue":
+                    decision = r
+            if sys.stdout.isatty():
+                print("\r  " + msg, end="", flush=True)
+            elif done % max(1, a.pairs // 20) == 0 or done == a.pairs:
+                print("  " + msg, flush=True)
+            if decision:
+                pool.terminate()
+                break
+    if sys.stdout.isatty():
+        print()
+    n = sum(ptnml)
+    elo, err = elo_from_pairs(ptnml)
+    print(f"Games:  {2 * n:,}  (A {os.path.basename(a.engine_a)} vs B {os.path.basename(a.engine_b)})")
+    print(f"Wins:   {wdl[0]:,}  Draws: {wdl[1]:,}  Losses: {wdl[2]:,}  (A's side)")
+    print(f"Elo:    {elo:+.2f} +/- {err:.2f}")
+    print(f"Ptnml:  {' / '.join(map(str, ptnml))}")
+    if a.sprt:
+        r = sprt.evaluate(ptnml, a.sprt[0], a.sprt[1])
+        print(f"SPRT:   [{a.sprt[0]:g},{a.sprt[1]:g}] LLR {r['llr']:+.3f} -> "
+              f"{ {'H1': 'ACCEPT H1', 'H0': 'ACCEPT H0', 'continue': 'no decision'}[r['decision']] }"
+              + (" (stopped early)" if decision else ""))
+    print("Ends:   " + ", ".join(f"{k} {v}" for k, v in terms.most_common()))
+    if a.json:
+        with open(a.json, "w") as f:
+            json.dump({"ptnml": ptnml, "wdl": wdl, "games": games}, f)
+
+
+if __name__ == "__main__":
+    main()

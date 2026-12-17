@@ -1,0 +1,138 @@
+"""tests/test_match.py -- the referee and match runner score correctly (M2 gate).
+
+    python3 tests/test_match.py build/trapdoor
+
+1. A 1,000-pair match between two builds (random movers, different seeds).
+   Every game is replayed through the oracle: its moves must be legal and
+   end in exactly the recorded result and termination, and W/D/L and the
+   pentanomial must follow from the per-game scores. Every ending type must
+   occur: one king falls, both kings fall, checkmate, stalemate, threefold,
+   50-move rule, insufficient material.
+2. Broken engines lose: an illegal move, a bare "bestmove", a crash and no
+   reply each lose the game for that engine, with either colour.
+3. The adjudication and the Elo formula on hand-made cases, so the replay in
+   1. does not only check match.py against itself.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "oracle"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import trapdoor as td  # noqa: E402
+from match import insufficient, elo_from_pairs  # noqa: E402
+
+PY = sys.executable
+MATCH = os.path.join(ROOT, "tools", "match.py")
+OPENINGS = os.path.join(ROOT, "openings", "trapdoor_2-6_seed1.epd")
+FAKE = os.path.join(ROOT, "tests", "fake_engine.py")
+ENDINGS = {"King exploded", "Kings exploded", "Checkmate", "Stalemate",
+           "Threefold repetition", "50-move rule", "Insufficient material"}
+
+
+def run_match(a, b, pairs, extra, out):
+    cmd = [PY, MATCH, a, b, "--openings", OPENINGS, "--pairs", str(pairs),
+           "--go", "go", "--json", out] + extra
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if r.returncode:
+        raise RuntimeError(r.stdout + r.stderr)
+    return json.load(open(out))
+
+
+def replay(g):
+    """The oracle's own verdict on a recorded game."""
+    game = td.Game(g["opening"])
+    for u in g["moves"]:
+        if game.status() or insufficient(game.pos):
+            return None, "moves after the end"
+        game.push_uci(u)   # raises on an illegal move
+    st = game.status()
+    if st:
+        return st
+    if insufficient(game.pos):
+        return "1/2-1/2", "Insufficient material"
+    return None, "not finished"
+
+
+def main():
+    engine = sys.argv[1]
+    fails = 0
+    tmp = tempfile.mkdtemp()
+
+    def check(name, ok, detail=""):
+        nonlocal fails
+        fails += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}")
+
+    data = run_match(engine, engine, 1000,
+                     ["--a-opt", "RandomSeed=1", "--b-opt", "RandomSeed=2"],
+                     os.path.join(tmp, "m.json"))
+    games = data["games"]
+    bad = 0
+    for g in games:
+        try:
+            want = replay(g)
+        except ValueError as e:
+            want = (None, f"illegal: {e}")
+        score = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[g["result"]]
+        if not g["a_white"]:
+            score = 1.0 - score
+        if (g["result"], g["termination"]) != tuple(want) or score != g["score_a"]:
+            bad += 1
+            if bad <= 3:
+                print(f"     {g['opening']} {g['moves'][-4:]}: recorded "
+                      f"{g['result']} {g['termination']}, oracle {want}")
+    check("2,000 games replayed in the oracle", bad == 0, f"{bad} differ" if bad else "")
+
+    wdl = [sum(g["score_a"] == s for g in games) for s in (1.0, 0.5, 0.0)]
+    check("W/D/L from per-game scores", wdl == data["wdl"], f"{wdl} vs {data['wdl']}")
+    pairs = {}
+    for g in games:
+        pairs.setdefault(g["opening"], []).append(g["score_a"])
+    ptnml = [0] * 5
+    for s in pairs.values():
+        ptnml[int(round(sum(s) * 2))] += 1
+    check("pentanomial from per-game scores", ptnml == data["ptnml"] and
+          all(len(s) == 2 for s in pairs.values()), f"{ptnml} vs {data['ptnml']}")
+    seen = {g["termination"] for g in games}
+    check("every ending type occurs", ENDINGS <= seen, f"missing {sorted(ENDINGS - seen)}")
+
+    for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2")):
+        d = run_match(engine, FAKE, 2, ["--b-opt", f"Mode={mode}", "--timeout", timeout],
+                      os.path.join(tmp, f"{mode}.json"))
+        ok = d["wdl"] == [4, 0, 0] and all(
+            g["result"] == ("1-0" if g["a_white"] else "0-1") for g in d["games"])
+        check(f"broken engine ({mode}) loses every game", ok,
+              ", ".join(sorted({g["termination"] for g in d["games"]})))
+
+    # insufficient material: only after the drop, only K v K and K+minor v K
+    for fen, want in (("8/2k5/8/8/8/8/3K4/8 w - - 0 20", True),
+                      ("8/2k5/8/3N4/8/8/3K4/8 w - - 0 20", True),
+                      ("8/2k5/8/3b4/8/8/3K4/8 b - - 0 20", True),
+                      ("8/2k5/8/3NN3/8/8/3K4/8 w - - 0 20", False),
+                      ("8/2k5/8/3Nb3/8/8/3K4/8 w - - 0 20", False),
+                      ("8/2k5/8/3P4/8/8/3K4/8 w - - 0 20", False),
+                      ("8/2k5/8/3r4/8/8/3K4/8 w - - 0 20", False),
+                      ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", False)):   # a king can still fall
+        got = insufficient(td.Position(fen))
+        check(f"insufficient {fen.split()[0]} fullmove {fen.split()[-1]}", got == want, str(got))
+
+    # Elo: 30 won pairs and 10 lost pairs score 0.75 -> +190.85; reversed
+    # is the negative; no spread gives an infinite margin
+    e, m = elo_from_pairs([10, 0, 0, 0, 30])
+    e2, m2 = elo_from_pairs([30, 0, 0, 0, 10])
+    check("Elo of a 0.75 pair score", abs(e - 190.85) < 0.01 and abs(e2 + e) < 1e-9
+          and abs(m - m2) < 1e-9 and 0 < m < 1000, f"{e:+.2f} +/- {m:.2f}")
+    check("no margin from identical pairs", elo_from_pairs([0, 0, 0, 0, 2])[1] == float("inf")
+          and elo_from_pairs([0, 0, 7, 0, 0]) == (0.0, float("inf")))
+
+    print(f"match: {'FAILED ' + str(fails) if fails else 'all passed'}")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
