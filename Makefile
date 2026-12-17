@@ -100,6 +100,9 @@ test: release debug sanitize
 	$(PYTHON) tests/fuzz.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_match.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
@@ -116,6 +119,9 @@ test-full: release debug sanitize
 	$(PYTHON) tests/fuzz.py --games 50000 $(TEST_BUILDS)
 	$(PYTHON) tests/test_bench.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_match.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 
 clean:
 	rm -rf $(BUILD)

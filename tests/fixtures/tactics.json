@@ -1,0 +1,2453 @@
+{
+"oracle_sha256": "e5b690adb7270fda17a17fdbec4526e7d0d53da98f886260cee153f0c95334a8",
+"generator": "gen_tactics.py --games 300 --seed 1 --max-nodes 20000",
+"positions": [
+{
+"fen": "1n2kbnr/1b4pp/1ppq1p2/1p1pN3/1P3QP1/3PP3/r1PK1P1P/RN3B1R b k - 1 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 23
+},
+{
+"fen": "1n2kbnr/1b4pp/1ppq1p2/1p1pN3/1P4P1/3PPQ2/r1PK1P1P/RN3B1R w k - 0 12",
+"bm": "f3f6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 32,
+"nodes": 618
+},
+{
+"fen": "1r1q1bnr/pb4pp/2pkpp2/1pnp3Q/P2NP3/1PP3P1/3P1PBP/RNB1K2R w KQ - 6 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 48,
+"nodes": 102
+},
+{
+"fen": "1r1qk1nr/pb1p3p/1pn2pp1/2bpp3/P1PB4/5PP1/3PP2P/R2QKBNR w KQk - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 27,
+"nodes": 444
+},
+{
+"fen": "1r1qkbnr/ppp1pp1p/6p1/8/P1PPp3/2Q1P2b/1P1N1PPP/R1B1KB1R b KQk a3 0 11",
+"bm": "h3g4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 31,
+"nodes": 10088
+},
+{
+"fen": "1r1qkbnr/ppp1pp2/6pp/8/P1PPp3/2Q1P2b/1P1N1PPP/R1B1KB1R w KQk - 0 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 28,
+"nodes": 539
+},
+{
+"fen": "1r1qkbnr/ppp1pp2/6pp/8/P1PPp3/2Q1P2b/1P1NBPPP/R1B1K2R b KQk - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 29,
+"nodes": 23
+},
+{
+"fen": "1rbqk2r/pp2bp1p/8/2ppp1P1/1n2N1nR/4PB2/PBPPQP2/R3K1N1 b Qk - 3 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 30
+},
+{
+"fen": "2bqk1nr/1p1p2bp/r1p3P1/p1P2p2/4p1P1/1Q1n1P2/PP1KP3/RNB2BNR b k - 0 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 41,
+"nodes": 34
+},
+{
+"fen": "2q1kb1r/1pp1pp1p/r4nn1/p2p1Pp1/2P1PP2/2N4B/PPQPNK1P/R1B4R b k - 3 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 29
+},
+{
+"fen": "2rqk2r/p1p1ppb1/n1b3pp/1p1p4/1PPPn1P1/4PP1N/P1QB3P/RN2KB1R b KQk - 7 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 36,
+"nodes": 29
+},
+{
+"fen": "2rqk2r/p1p1ppb1/n1b3pp/1p1p4/1PPPnNP1/4PP2/P1QB3P/RN2KB1R w KQk - 6 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 794
+},
+{
+"fen": "3qkbnr/pp1bp2p/2r2p2/3p1p2/2pN1PP1/1PP4Q/P3P2P/R1B1KB1R b KQk - 2 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 29,
+"nodes": 20
+},
+{
+"fen": "3rkb1r/pp1nq2p/4pnp1/1Ppp2N1/2P5/2NP4/P2BbPPP/R2QKB1R w KQk - 3 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 580
+},
+{
+"fen": "4k1nr/1p2bppp/n2pb3/rpp1p3/R1PN4/3PB1PB/1P2PP1P/1N1QK2R b Kk - 5 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 28
+},
+{
+"fen": "5q2/8/8/8/8/3k4/1K6/8 b - - 0 12",
+"bm": "f8b4",
+"kind": "only-win",
+"tags": [
+"drop-mate"
+],
+"countdown": 1,
+"legal": 27,
+"nodes": 18
+},
+{
+"fen": "7k/8/8/8/8/3q4/1K6/8 b - - 0 12",
+"bm": "h8g7",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"drop-stalemate"
+],
+"countdown": 1,
+"legal": 28,
+"nodes": 20
+},
+{
+"fen": "B1bqkb1r/p1p1pp1p/1p1p4/5pN1/2nP1B2/1N4P1/PP2PP1P/R3K2R b KQk - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 26,
+"nodes": 20
+},
+{
+"fen": "r1b1k1nr/p1P2pb1/2n1pB2/2q3pp/1p4PP/P1PP1P2/1P6/RN1QKBNR b KQkq h3 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap",
+"frozen-pawn"
+],
+"countdown": 1,
+"legal": 43,
+"nodes": 33
+},
+{
+"fen": "r1b1k1nr/p1qp2bp/2n1pp2/1Pp3p1/1P2P1P1/N1B5/P2P1P1P/2RQKBNR b Kkq - 1 11",
+"bm": "c6d4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 38,
+"nodes": 13510
+},
+{
+"fen": "r1b1k1nr/p1qp2bp/4pp2/1Pp3p1/1n2P1P1/N1B5/P2P1P1P/2RQKBNR w Kkq - 0 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 34,
+"nodes": 744
+},
+{
+"fen": "r1b1k1nr/pp1n3p/3Pp1p1/4bp2/3q1P2/P1PP1N1P/2Q1P1P1/R1BK1BNR b kq - 6 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 37,
+"nodes": 30
+},
+{
+"fen": "r1b1k1r1/ppqn1p1p/2p2b2/3pp1P1/2P2Qn1/4P3/PP1P2PP/RNB1KBNR b q - 10 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 27
+},
+{
+"fen": "r1b1k2r/p1pp1ppp/1pn5/2b5/1n1q1p2/2NPP1PP/PPPK1P2/R1B2BNR w kq - 1 12",
+"bm": "c3d5",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 26,
+"nodes": 676
+},
+{
+"fen": "r1b1k2r/p1pp1ppp/1pn5/2b5/1n1q1p2/2NPPNPP/PPPK1P2/R1B2B1R b kq - 2 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 44,
+"nodes": 33
+},
+{
+"fen": "r1b1k2r/p2nq2p/1p1ppn1b/2Q1Ppp1/3P4/N3K1P1/PPP2P1P/R1B2BNR b kq - 0 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 22
+},
+{
+"fen": "r1b1k2r/ppq1bp2/3p2pn/1np1p2p/7P/1PPQK1P1/P3PPB1/RNB3NR b kq h3 0 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 27
+},
+{
+"fen": "r1b1kb1r/3npp1p/p4n2/qppp2p1/2PP1P2/4P3/PP1Q1NPP/RNB1KB1R w KQkq - 2 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 29,
+"nodes": 537
+},
+{
+"fen": "r1b1kb1r/p1qnp1pp/2p2n2/3p1p2/1p1PP1P1/4BP2/PPP1NKBP/2RQ2NR b kq - 3 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 29
+},
+{
+"fen": "r1b1kb1r/p2n1pp1/1q5p/2pp4/1p2N1n1/1P1P2P1/PBPKPP1P/R2Q2NR w kq - 0 12",
+"bm": "b2f6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 32,
+"nodes": 603
+},
+{
+"fen": "r1b1kb1r/p2n1pp1/1q5p/2pp4/Pp2N1n1/1P1P2P1/1BPKPP1P/R2Q2NR b kq a3 0 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 40,
+"nodes": 31
+},
+{
+"fen": "r1b1kb1r/ppppn2p/5n2/1q2p1p1/N4p1P/3PPPP1/PPP1BK2/1RB1Q1NR b kq h3 0 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 42,
+"nodes": 34
+},
+{
+"fen": "r1b1kbnr/pp2pN1p/2pp4/4q3/PPP1P3/2N1KQP1/3P1P1P/R1n2B1R b kq - 1 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 31
+},
+{
+"fen": "r1b1kbnr/pp3p1p/2n1p2B/2ppPP2/2q3p1/2NP4/PPP2QPP/2KR1BNR w kq - 0 12",
+"bm": "c1d2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 41,
+"nodes": 1017
+},
+{
+"fen": "r1b1kbnr/ppp3pp/3p1p2/1P1qp3/4P1P1/P1nP1P2/1BPQ2BP/RN2K1NR w KQkq - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 27,
+"nodes": 616
+},
+{
+"fen": "r1b1kbqr/p1p4p/np1p3n/1P2Np2/2PPP1p1/N2Q2P1/P3BP1P/R1B1K2R b KQkq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 25,
+"nodes": 23
+},
+{
+"fen": "r1b1kbqr/p1p4p/np1p3n/1P2pp2/2PPP1p1/N2Q1NP1/P3BP1P/R1B1K2R w KQkq - 1 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 629
+},
+{
+"fen": "r1b1kbr1/p1ppqppp/1p2B1P1/4p3/P3PNn1/3P4/1P1P1P1P/R1BQK1NR w KQq - 1 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 35,
+"nodes": 675
+},
+{
+"fen": "r1b1q1nr/1p1pp1bp/4k3/p1p2pp1/P1NP4/1PQ1P1P1/3P1P1P/R1B1KBNR w KQ - 2 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 35,
+"nodes": 79
+},
+{
+"fen": "r1b2bnr/p1pqp2p/1pnp4/2P1k1p1/5pP1/3PPP2/PP1NN2P/R1B1KB1R b KQ - 2 11",
+"bm": "f4e3",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 30,
+"nodes": 1518
+},
+{
+"fen": "r1b2bnr/p1pqp2p/2np4/2p1k1p1/5pP1/3PPP2/PP1NN2P/R1B1KB1R w KQ - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 24,
+"nodes": 59
+},
+{
+"fen": "r1b2knr/pp1Bb2p/1q3p2/2pNp1p1/3nPP2/2P5/PP1P2PP/R1BQK1NR w KQ - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 42,
+"nodes": 934
+},
+{
+"fen": "r1b2knr/pp1p1ppp/n1p2q2/2b1p3/4P3/P2K4/2PP2PP/RNB1QBNR b - - 7 12",
+"bm": "f8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 31
+},
+{
+"fen": "r1b2qnr/pp1k1p1p/B1p1p1p1/3pP3/1nP5/Q1P2NP1/P2P1P1P/RNB1K2R w KQ - 0 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 26,
+"nodes": 65
+},
+{
+"fen": "r1b3nr/1p1pbkpp/5p2/pP2p3/3qQ3/2P1PP2/P2PB1PP/RNB1K1NR w KQ - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 88
+},
+{
+"fen": "r1b3nr/1p1pbkpp/5p2/pPq1p3/4Q3/2P1P3/P2PBPPP/RNB1K1NR w KQ - 5 11",
+"bm": "e2h5",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 43,
+"nodes": 12619
+},
+{
+"fen": "r1b3nr/1p1pbkpp/5p2/pPq1p3/4Q3/2P1PP2/P2PB1PP/RNB1K1NR b KQ - 0 11",
+"bm": "c5e3",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 32,
+"nodes": 2515
+},
+{
+"fen": "r1b3nr/pQ2pkbp/3q4/1pp3p1/4Pp2/1PN2P2/P1P1B1PP/R1B1K1NR w KQ - 4 11",
+"bm": "e2c4",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 39,
+"nodes": 9559
+},
+{
+"fen": "r1bnkbnr/2p1pppp/3p1Q2/p5qP/2P5/4PPP1/PP1P4/RNB1KBNR b KQkq - 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 40,
+"nodes": 33
+},
+{
+"fen": "r1bq1bnr/p1p1k2p/2n3p1/3pB3/3N2p1/1P1Pp3/P1PQPP1P/1R2KBNR w K d6 0 11",
+"bm": "d2e3",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 37,
+"nodes": 5099
+},
+{
+"fen": "r1bq1bnr/p2P1k1p/1pB2p2/2p1p3/3n2p1/3P2P1/PPP1NP1P/RNBQK2R w KQ - 4 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"frozen-pawn"
+],
+"countdown": 2,
+"legal": 40,
+"nodes": 93
+},
+{
+"fen": "r1bq1bnr/pp1np1kp/2p5/1N1p1Pp1/P1P2P2/6PP/1PQPB3/R1B1K1NR w KQ - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 37,
+"nodes": 84
+},
+{
+"fen": "r1bq1bnr/pp1np1kp/2pp4/1N3Pp1/P1P2P2/6PP/1PQPB3/R1B1K1NR b KQ - 0 11",
+"bm": "d8b6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 27,
+"nodes": 1961
+},
+{
+"fen": "r1bq1knr/p1p1p1bp/1p6/2np4/P3ppP1/2PPP3/1P5P/RNB1QKNR b - - 0 12",
+"bm": "f8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 31
+},
+{
+"fen": "r1bq1rk1/p1ppp1bp/7n/1p3pP1/Pn1P2P1/1P6/2PKP2P/RN1Q1BNR w - - 1 12",
+"bm": "g5g6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 26,
+"nodes": 458
+},
+{
+"fen": "r1bq1rk1/p1ppp1bp/7n/1p3pP1/Pn1P2P1/1PP5/3KP2P/RN1Q1BNR b - - 0 12",
+"bm": "g8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 26
+},
+{
+"fen": "r1bq3r/ppppk3/1bn1pn2/5ppp/6P1/NQP2N2/PP1PPP1P/R1BK3R w - - 2 12",
+"bm": "d1c2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 33,
+"nodes": 80
+},
+{
+"fen": "r1bqk1nr/pp1nb2p/2N1pp2/3p4/3P4/1PNQB3/P1PKPPPP/R4B1R b kq - 3 11",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 3,
+"legal": 26,
+"nodes": 4893
+},
+{
+"fen": "r1bqk1nr/pp1nb2p/2N2p2/3ppQ2/3P4/1PN1B3/P1PKPPPP/R4B1R b kq - 1 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 25,
+"nodes": 17
+},
+{
+"fen": "r1bqk2r/p1p2p2/1pnp1P1p/3n4/1b4p1/1PPNP2P/P2P2P1/RNBQK2R b KQkq - 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 25
+},
+{
+"fen": "r1bqk2r/p2n1pbp/1pppp3/5np1/1P2P1Q1/2NBBNP1/P1P2P1P/R4RK1 b kq - 1 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 37,
+"nodes": 26
+},
+{
+"fen": "r1bqk2r/p2p1p1p/1pn1p1p1/1Bpn2b1/5P2/1P2PN2/P1PPQ1PP/R1B1K2R w KQkq - 2 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 38,
+"nodes": 753
+},
+{
+"fen": "r1bqk2r/p2p1p1p/1pn1p1p1/1Bpn2b1/5PP1/1P2PN2/P1PPQ2P/R1B1K2R b KQkq g3 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 28
+},
+{
+"fen": "r1bqkb1r/3p1ppp/1p6/pP2p3/2p1n1P1/B1P1P1N1/P2PnPBP/R2QK1NR w KQkq - 4 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 753
+},
+{
+"fen": "r1bqkb1r/4np1p/n5p1/pppp4/P2p2PP/1PN1PP2/2P1N3/R1BQKB1R b KQkq h3 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 27
+},
+{
+"fen": "r1bqkb1r/p1p1pp2/3p4/6pp/1Ppn1P2/2N5/P1Q3BP/R1B1K1NR b KQkq - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 27
+},
+{
+"fen": "r1bqkb1r/p2ppN1p/6p1/1ppP4/1nP2pP1/2N4P/PP1nPP1R/R2QKB2 b Qkq - 1 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 25
+},
+{
+"fen": "r1bqkb1r/pp3p1p/4p2n/2p3p1/3QP1P1/3P4/PPP1NP1P/R3KBNR b KQkq - 2 11",
+"bm": "d8a5",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 28,
+"nodes": 10517
+},
+{
+"fen": "r1bqkbnr/p1pp1p1p/1p2p1p1/1P4B1/P2P1PP1/2P2n2/2Q1P2P/RN2KBNR w KQkq - 1 12",
+"bm": "e1f2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 4,
+"nodes": 96
+},
+{
+"fen": "r1bqkbnr/p2p3p/1p4p1/1Np1p3/P1PP1Q2/R7/1Pn1KpPP/2B2BNR b kq - 1 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"frozen-pawn"
+],
+"countdown": 1,
+"legal": 37,
+"nodes": 26
+},
+{
+"fen": "r1q1kbnr/ppp1pp1p/4b1p1/3p4/n2P1P1N/1P2B1P1/P1P1P2P/R2QKBNR b KQkq - 6 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 29,
+"nodes": 21
+},
+{
+"fen": "r1q1kbnr/ppp1pp1p/4b1p1/3p4/n2P1P1N/1P4P1/P1PBP2P/R2QKBNR w KQkq - 5 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 28,
+"nodes": 434
+},
+{
+"fen": "r1r4k/8/8/8/8/3q4/1K6/8 b - - 0 12",
+"bm": "h8g7",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"drop-stalemate",
+"mate-fails"
+],
+"countdown": 1,
+"legal": 48,
+"nodes": 26
+},
+{
+"fen": "r1r5/6k1/8/8/8/3q4/1K6/8 b - - 0 12",
+"bm": "c8c2",
+"kind": "only-win",
+"tags": [
+"drop-mate",
+"mate-fails"
+],
+"countdown": 1,
+"legal": 54,
+"nodes": 29
+},
+{
+"fen": "r2k1b1r/pppb1ppp/2q1p3/3p3n/P1PPN3/1P6/R1Q1PPPP/2B1KBR1 b - - 0 12",
+"bm": "d8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 27
+},
+{
+"fen": "r2k1b1r/pppb1ppp/2q1pn2/3p4/P1PPN3/8/RPQ1PPPP/2B1KBR1 b - - 3 11",
+"bm": "f8b4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 36,
+"nodes": 12948
+},
+{
+"fen": "r2k1bnr/3np1pp/1pP2q2/pBp1Pp2/P7/1P1P2B1/4NPPP/RN1QK2R b KQ - 1 12",
+"bm": "d8c7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 26,
+"nodes": 18
+},
+{
+"fen": "r2q1b1r/p2nk2p/2pp1pp1/3np3/1PB5/2P1P2P/P2P1PP1/RNB1K2R w KQ - 0 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 28,
+"nodes": 65
+},
+{
+"fen": "r2q1b1r/pbpn2p1/3pkn1p/1p2p3/1P1PpP2/6P1/P1PBP2P/R2QKBNR w KQ - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 24,
+"nodes": 64
+},
+{
+"fen": "r2q1bnr/2p2kp1/2np1p2/pp2p2p/1Q1N2b1/1PPP4/P3PPPP/RNB1KBR1 w Q - 1 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 35,
+"nodes": 87
+},
+{
+"fen": "r2qk1nr/p1p1bppp/2b1p3/1Q1p4/1P1P2n1/B1N2N1P/P1P1PPP1/R3KB1R b KQkq - 4 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 24
+},
+{
+"fen": "r2qk1nr/p1p1p1bp/3p1p2/np4B1/1P1P4/1PP5/2N1PPPP/R3KBNR w KQkq - 1 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 32,
+"nodes": 340
+},
+{
+"fen": "r2qk1nr/ppp4p/2n2pp1/1Bbbp3/3pPP2/1PN4P/P1PPN3/R1BQK2R w KQkq - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 28,
+"nodes": 418
+},
+{
+"fen": "r2qkb1r/p1p1pnp1/1pPp4/5b1p/5p2/2P1P2P/P2P1PB1/RNBQK2R w KQkq - 0 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 29,
+"nodes": 445
+},
+{
+"fen": "r2qkb1r/p3pp1p/1p1p1np1/2p3N1/2PP1P2/2n3P1/PP1NB2P/R1BQ1K1b b kq - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 28
+},
+{
+"fen": "r2qkb1r/pbppn2p/5Bp1/1N2p3/1pP5/1P2P1P1/P2Q1PBP/R3K1NR b KQkq - 0 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 30,
+"nodes": 20
+},
+{
+"fen": "r2qkb1r/pppbnppp/Q7/3pp3/2B3P1/1n2P3/P1P2P1P/RNB1K1NR w KQkq - 0 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 42,
+"nodes": 844
+},
+{
+"fen": "r2qkbnr/3nppp1/1p2b2p/p1pp1N1Q/3P4/1PP1P3/P2B1P1P/RN2KB1R w KQkq - 0 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 38,
+"nodes": 359
+},
+{
+"fen": "r2qkbnr/p1p2ppp/4p3/1p1p4/2bn1P2/1PN3KP/P1PBP1P1/R2Q1BNR b kq - 0 11",
+"bm": "d8h4",
+"kind": "only-win",
+"tags": [
+"king-escape"
+],
+"countdown": 3,
+"legal": 41,
+"nodes": 11922
+},
+{
+"fen": "r3k1nr/1bpp2pp/2nq1p2/pp2p3/PbPP4/RQ2KP1P/1P2P1P1/1NB2BNR b kq - 3 11",
+"bm": "d6d4",
+"kind": "only-win",
+"tags": [
+"king-escape"
+],
+"countdown": 3,
+"legal": 39,
+"nodes": 9520
+},
+{
+"fen": "r3kb1r/1b1n1pp1/1p1p1n2/p1p4p/2P3Q1/1P6/P3PPPP/RNB1KBNR b KQkq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 21
+},
+{
+"fen": "r3kb1r/p1pqn2p/2b1p3/1p1p1pp1/1P1nPP2/2BP1NPB/P1P2K1P/R2Q2NR b kq - 6 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 29,
+"nodes": 18
+},
+{
+"fen": "r3kb1r/p1pqn2p/2b1p3/1p1p1pp1/1P1nPP2/2BP2PB/P1PN1K1P/R2Q2NR w kq - 5 12",
+"bm": "d1h5",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 34,
+"nodes": 455
+},
+{
+"fen": "r3kb1r/p1pqp1pp/4bnp1/1B1p4/1p6/N4P2/PPPP1PPP/R1BQK1R1 b Qkq - 1 11",
+"bm": "d7b5",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 28,
+"nodes": 5300
+},
+{
+"fen": "r3kb1r/p1pqp1pp/5np1/1B1p4/1p4P1/N4P1b/PPPP1P1P/R1BQK1R1 b Qkq g3 0 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 28,
+"nodes": 18
+},
+{
+"fen": "r3kb1r/p1pqp1pp/5np1/1B1p4/1p6/N4P1b/PPPP1PPP/R1BQK1R1 w Qkq - 2 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 25,
+"nodes": 401
+},
+{
+"fen": "r3kb1r/p3pppp/1p1q4/2pp1b2/1P1P1Pn1/2PBPNP1/Pn2K2P/RNBQ3R b kq - 2 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 47,
+"nodes": 37
+},
+{
+"fen": "r3kb1r/p3pppp/7n/1p2n3/2B2P2/B2bP3/P1PK2PP/R2Q2NR b kq - 0 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 25
+},
+{
+"fen": "r3kb1r/p3pppp/7n/1p2n3/2B2P2/B2bP3/P1Pq2PP/R2QK1NR w KQkq - 0 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 2,
+"nodes": 52
+},
+{
+"fen": "r3kb1r/pb1q1ppp/1pppp3/2Pn4/3PP3/1P1Q1NP1/P2K1P1P/RNB2B1R b kq - 2 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 23
+},
+{
+"fen": "r3kb1r/pb1q1ppp/1pppp3/2Pn4/3PP3/1P3NP1/P1QK1P1P/RNB2B1R w kq - 1 12",
+"bm": "c5d6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 620
+},
+{
+"fen": "r3kbnr/2pbp2p/ppN2pp1/3p3q/2P1Q3/1P2P1P1/PB1P1PBP/RN2K2R b KQkq - 2 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 23
+},
+{
+"fen": "r3kbnr/2pbp2p/ppN2pp1/3pq3/2P5/1P2P1P1/PBQP1PBP/RN2K2R b KQkq - 0 11",
+"bm": "e5e3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 35,
+"nodes": 9897
+},
+{
+"fen": "r3kbnr/pb1p2pp/5p2/qppQp3/1PPP4/4P1n1/P1K2PPP/RNB2B1R b kq - 3 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 40,
+"nodes": 26
+},
+{
+"fen": "r6r/p1pkppb1/3q1np1/1p1p3p/1P1P2N1/1Q3P2/PP1NP2P/R1B1KB1R w KQ - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 30,
+"nodes": 78
+},
+{
+"fen": "rn1q1b1r/p1p1p2p/3pbk2/1p4p1/1PPP2n1/2N3P1/P3BP1P/R1B1K1NR w KQ - 1 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 32,
+"nodes": 79
+},
+{
+"fen": "rn1q1b1r/p1ppkp1p/5n2/1p2P1P1/4B1P1/1QP1B3/PP2P2P/RN2K1NR b KQ - 0 11",
+"bm": "f6e4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 23,
+"nodes": 1693
+},
+{
+"fen": "rn1q1bnB/p1pb3p/1p1k2p1/3pp3/PP3NP1/5P2/R1PPP2P/1N1QKB1R b K - 1 11",
+"bm": "d8h4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 35,
+"nodes": 2083
+},
+{
+"fen": "rn1q1bnB/p1pbk2p/1p4p1/3pp3/PP3NP1/5P2/R1PPP2P/1N1QKB1R w K - 2 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 31,
+"nodes": 74
+},
+{
+"fen": "rn1q1bnr/p2k2pp/1pp1ppQ1/3p4/2P4P/4PPP1/P2PN3/RNB1KBR1 w Q - 1 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 36,
+"nodes": 82
+},
+{
+"fen": "rn1q1bnr/ppp1k2p/8/4P1p1/bP1pB1p1/2Q5/PBP1PP1P/RN2K1NR b KQ - 1 11",
+"bm": "d4c3",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 33,
+"nodes": 3248
+},
+{
+"fen": "rn1q2nr/ppp1k2p/7b/4P1p1/bP1pB1p1/2Q5/PBP1PP1P/RN2K1NR w KQ - 2 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 39,
+"nodes": 94
+},
+{
+"fen": "rn1q3r/p1pp1kpp/1p1bppn1/1b1P4/1P3BP1/2P2B1N/P3PP1P/RN1QK1R1 b Q - 4 11",
+"bm": "d6f4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 40,
+"nodes": 3161
+},
+{
+"fen": "rn1q3r/p1pp1kpp/1p1bppn1/1b1P4/1P4P1/2P2B1N/P2BPP1P/RN1QK1R1 w Q - 3 11",
+"bm": "d2e3",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 27,
+"nodes": 9903
+},
+{
+"fen": "rn1qk2r/p2b1p1p/1pp1p2n/2b1N1p1/6Q1/1P1P4/P2K1PPP/RN3B1R b kq - 2 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 27,
+"nodes": 19
+},
+{
+"fen": "rn1qk2r/pb1pb1p1/1pp1p1p1/4np2/1P1N1P2/3PK3/P1P1P2P/R1BQ1BNR b kq - 1 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 21
+},
+{
+"fen": "rn1qkb1r/p1p1p1pp/4bn2/1p1p2N1/2P2p2/1P2PP2/P2PQ1PP/RN2KBR1 w Qkq - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 27,
+"nodes": 533
+},
+{
+"fen": "rn1qkb1r/p1p1p1pp/4bn2/1p1p2N1/2P2p2/1P2PPP1/P2PQ2P/RN2KBR1 b Qkq - 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 25
+},
+{
+"fen": "rn2k1nr/1p2qp2/2pbp2p/p2p2P1/1P4b1/1QPPPNP1/PB2K2P/RN3B1R b kq - 1 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 36,
+"nodes": 28
+},
+{
+"fen": "rn2k1nr/1pqb3p/4pp2/p1bp2p1/3P2P1/4PP2/PP5P/R1BQKBNR b KQkq - 2 11",
+"bm": "c7h2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 38,
+"nodes": 10649
+},
+{
+"fen": "rn2k1nr/p2q1ppp/3b4/1Pp2b2/1P1PpPP1/P1N1Q3/3P3P/R1B1KBNR b KQkq - 4 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 27
+},
+{
+"fen": "rn2k1nr/p2q2pp/1ppb4/3Ppb2/5pP1/1PNP1N2/P1PQ1PBP/R1B1K2R b KQkq - 6 11",
+"bm": "f5d3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 36,
+"nodes": 12670
+},
+{
+"fen": "rn2k1nr/pbqppp2/1pp4p/6p1/1b1P4/1P2BNPP/PRPQPP2/4KBNR b Kkq - 0 11",
+"bm": "e8f8",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 31,
+"nodes": 2551
+},
+{
+"fen": "rn2k2Q/pp1b1p1p/2pqp3/2Pp4/1b2n2P/1P2P3/P2PKPP1/RNB2BNR b q - 0 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 2,
+"nodes": 2
+},
+{
+"fen": "rn2k2r/p3np1p/1ppp1b2/4pPp1/1P2P1b1/6PN/PBPP1Q2/R2NKB1R b KQkq - 4 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 27,
+"nodes": 17
+},
+{
+"fen": "rn2kb1r/1p1b1ppp/2pp4/p3PP2/6Q1/2P5/Pq1P1K1P/RNB2BNR b kq - 0 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 24
+},
+{
+"fen": "rn2kb1r/p1ppq2p/1p3pp1/5P2/3p4/2N3P1/PPP1B2P/R1B1K1NR b KQkq - 0 11",
+"bm": "e7e3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 32,
+"nodes": 7004
+},
+{
+"fen": "rn2kb1r/p1q1pppp/1p1P4/2p3P1/8/2BPPN1b/PP2KnBP/RN1Q3R b kq - 5 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 35,
+"nodes": 27
+},
+{
+"fen": "rn2kb1r/p2b1ppp/2ppp3/1p2q3/P3nP2/R1P1P2P/1P1PB1P1/1NB1K1NR b Kkq - 1 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 29
+},
+{
+"fen": "rn2kb1r/p3pppp/3pb2n/1p3N2/2qP2PP/5P2/PPP1P1B1/R1BQK1NR b KQkq - 2 11",
+"bm": "c4d4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 34,
+"nodes": 12686
+},
+{
+"fen": "rn2kbnr/1pp1p3/5ppp/p2B4/1PqP1P1P/4P1Pb/P1P1NK2/R1BQ2NR w kq - 0 12",
+"bm": "d5e6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 33,
+"nodes": 773
+},
+{
+"fen": "rn2kbnr/1pp1p3/5ppp/p2B4/1PqP1P1P/P3P1Pb/2P1NK2/R1BQ2NR b kq - 0 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 40,
+"nodes": 32
+},
+{
+"fen": "rn2kbnr/p3pp1p/2p1b3/1N1p4/1p4p1/2P2Nq1/PP1PBP1P/R1BQ1K1R b kq - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 26
+},
+{
+"fen": "rn2kbnr/p3pp1p/2p1b3/1N1p4/1p4p1/2P2Nq1/PP1PBP1P/R1BQK2R w KQkq - 0 12",
+"bm": "f3e5",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 31,
+"nodes": 540
+},
+{
+"fen": "rn2kbnr/p3pp1p/2p1b3/1N1pq3/1p4p1/2P2NP1/PP1PBP1P/R1BQK2R b KQkq - 1 11",
+"bm": "g4f3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 37,
+"nodes": 6254
+},
+{
+"fen": "rn2kbnr/p3pp1p/2p1b3/1N1pq3/1p4p1/2PB1NP1/PP1P1P1P/R1BQK2R w KQkq - 0 11",
+"bm": "f3e5",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 4,
+"legal": 5,
+"nodes": 5591
+},
+{
+"fen": "rn2kbnr/p3pp1p/2p5/1B4q1/2p3p1/2N1PP2/PP1P2PP/R1BQ1RK1 b kq - 4 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 24
+},
+{
+"fen": "rn2kbnr/p3pq1p/2p2p2/1p3bp1/3P2P1/1QP2P1K/PP1PB2P/RNB3NR b kq - 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 31,
+"nodes": 25
+},
+{
+"fen": "rn2kbnr/p4p2/4p1p1/1pppN1qp/3P1Pb1/1P3Q1P/P1P1PKP1/RNB2B1R b kq - 1 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 24
+},
+{
+"fen": "rn2kbnr/pp3p2/3Np1Np/2pb2p1/2pP1PP1/3Q4/PP2P2P/1RB1KB1R b Kkq - 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 3,
+"nodes": 3
+},
+{
+"fen": "rn2kbnr/ppq1pp1p/4b1pB/2p5/2PP2PN/3K4/PP2PPBP/R2Q3R b kq - 3 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 28
+},
+{
+"fen": "rn2kbr1/1p1bp2p/p1p1Q1p1/3p1p1P/1P2n3/2P3P1/P2P2P1/RNB1KBNR w KQq - 1 12",
+"bm": "e1e2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 37,
+"nodes": 553
+},
+{
+"fen": "rn2kbr1/Ppq1pppp/4b3/5P2/2pp4/2P2K2/PB1NP1PP/R1Q2BNR b q - 0 12",
+"bm": "e8d7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 26
+},
+{
+"fen": "rn2kbr1/p1ppq2p/1p3pp1/5P2/3p2P1/2N5/PPP1B2P/R1B1K1NR b KQq - 0 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 26
+},
+{
+"fen": "rn2kbr1/ppq1pppp/1P2b3/5P2/2pp4/2P2K2/PB1NP1PP/R1Q2BNR w q - 1 12",
+"bm": "f5e6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 27,
+"nodes": 510
+},
+{
+"fen": "rn2qb1r/p1p1kppp/2bpp3/2Q5/5PP1/2PP4/PP1NP2P/R1B1KBNR w KQ - 2 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 41,
+"nodes": 94
+},
+{
+"fen": "rn3b1r/pp2pp1p/2P1kn2/1P6/Q3N1p1/7N/P2q1PPP/R1B1KB1R w KQ - 0 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 3,
+"nodes": 21
+},
+{
+"fen": "rn3bnr/p2kp1pp/1p2qpb1/2p4P/4pB2/2NP1PP1/PPPQ4/R3KBNR b KQ - 0 11",
+"bm": "e6g4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 31,
+"nodes": 3231
+},
+{
+"fen": "rn3bnr/pb1ppkp1/3q3p/2p2p2/1pP2P2/1P2P2P/P1NPQ1P1/1RB1KBNR w K - 3 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 26,
+"nodes": 77
+},
+{
+"fen": "rn4nr/pb1p1kpp/4pp2/2p5/1pQ1P1P1/1PPB1Nb1/P2P1P2/RNB1K2R w KQ - 2 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 37,
+"nodes": 81
+},
+{
+"fen": "rn4qr/p1pp1kpp/1p1bppn1/1b1P4/1P3BP1/2P2B1N/P3PP1P/RN1QK1R1 w Q - 5 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 34,
+"nodes": 84
+},
+{
+"fen": "rn5r/p1pb1kpp/3bp3/1p1p1p2/3P4/1Pn5/P3NPPP/RN1QKB1R w KQ - 0 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 23,
+"nodes": 66
+},
+{
+"fen": "rnB1k1nr/p4pp1/3p4/1p5p/1b1P1P2/1PP3P1/1q5P/RNBQK1NR b KQkq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 36,
+"nodes": 24
+},
+{
+"fen": "rnb1k1nr/1p2bp1p/2pp4/p3B3/3P2p1/2q5/P2NPPPP/RN1QKB1R b KQkq - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 44,
+"nodes": 33
+},
+{
+"fen": "rnb1k1nr/3pq2p/2Qb1pp1/p3p3/3NP1P1/1P6/P2P1PBP/RNB1K2R b KQkq - 0 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 26,
+"nodes": 17
+},
+{
+"fen": "rnb1k1nr/p1P1bppp/3p1q2/1p2p1P1/2P4P/8/P2PPP2/RNB1KBNR b KQkq h3 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap",
+"frozen-pawn"
+],
+"countdown": 1,
+"legal": 32,
+"nodes": 24
+},
+{
+"fen": "rnb1k1nr/p1p1qpp1/1p1b3p/3pp3/2P5/1PBP2P1/P3PP1P/RN1QKBNR b KQkq - 8 11",
+"bm": "e7g5",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 38,
+"nodes": 11886
+},
+{
+"fen": "rnb1k1nr/p2Q2p1/4pp2/2pP3p/5P2/2bB4/P2P2PP/q1B1K1NR b Kkq - 1 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 4,
+"nodes": 4
+},
+{
+"fen": "rnb1k1nr/p2p1p1p/1pp1p2b/2PP4/8/2P2pPB/P3PQ1P/RNB1K1NR b KQkq - 2 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 26,
+"nodes": 20
+},
+{
+"fen": "rnb1k1nr/p2p1ppp/2pqp3/1p6/1b1P2P1/1BNKP2N/PPP2P1P/R1BQ3R w kq - 4 12",
+"bm": "c3d5",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 34,
+"nodes": 658
+},
+{
+"fen": "rnb1k1nr/p2p1ppp/2pqp3/1p6/1bBP2P1/2NKP2N/PPP2P1P/R1BQ3R b kq - 5 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 26
+},
+{
+"fen": "rnb1k1nr/p2p4/2pq1p1p/1p2p3/1P1PPBpP/1Q3PP1/PP2K3/RN3BNR w kq - 0 12",
+"bm": "b3e6",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 2,
+"legal": 38,
+"nodes": 507
+},
+{
+"fen": "rnb1k1nr/p2pb2p/2p5/1p1Ppp1q/PPQ1P2P/5p2/2P2PPR/RNB1KB2 b Qkq - 2 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 24
+},
+{
+"fen": "rnb1k1nr/pp1pbpp1/2p5/4p2p/3PP3/1PB2qPP/P1P1N2R/RN1QKB2 w Qkq - 0 12",
+"bm": "e1d2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 24,
+"nodes": 633
+},
+{
+"fen": "rnb1k1nr/pp2pp1p/5bpQ/8/1p1q4/P2P4/2P1PPPP/RN2KBNR b KQkq - 1 11",
+"bm": "d4c3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 42,
+"nodes": 15471
+},
+{
+"fen": "rnb1k1nr/pp2pp1p/5bpQ/8/1p6/P1qP4/2PNPPPP/R3KBNR b KQkq - 3 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 38,
+"nodes": 33
+},
+{
+"fen": "rnb1k1r1/Np1p1ppp/4qn2/2b5/4Pp2/2PP4/P5PP/R1BQKBNR b KQq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 46,
+"nodes": 37
+},
+{
+"fen": "rnb1k1r1/ppqpb2p/5n2/2p1p1p1/2P2P2/5PPN/PPQP2BP/R1B2RK1 b q - 4 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 24
+},
+{
+"fen": "rnb1k2r/3p1p1p/2p2b1n/ppq1p1p1/PPP1P3/3P1P2/1B1N2PP/R2QKBNR w KQkq - 3 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 30,
+"nodes": 563
+},
+{
+"fen": "rnb1k2r/3p1p1p/2p2b1n/ppq1p1p1/PPPPP3/5P2/1B1N2PP/R2QKBNR b KQkq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 23
+},
+{
+"fen": "rnb1k2r/p2p1pbp/1pp5/1B2pQp1/1P2nN2/4P1P1/P1PN1P1P/R1B1K2R b KQkq - 1 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 31,
+"nodes": 21
+},
+{
+"fen": "rnb1kb1r/p2pp1pp/2p2P2/1q5n/PPp1P3/5P1P/2QPB3/RNB1K1NR b KQkq - 0 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 27
+},
+{
+"fen": "rnb1kb1r/p3pp1p/1q4p1/1p1p2P1/3P1P2/2n2N1P/PP2P3/1RBQKB1R b Kkq - 3 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 41,
+"nodes": 29
+},
+{
+"fen": "rnb1kb1r/ppp3pp/3ppnq1/7Q/1P6/3BP1PP/PBPN1P2/R3K1NR b KQkq - 1 11",
+"bm": "g6h5",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 27,
+"nodes": 13810
+},
+{
+"fen": "rnb1kbnr/2pp3p/6p1/pq1Pp1B1/1pP1P3/P3KP2/1P4PP/RN1Q1BNR b kq - 2 12",
+"bm": "e8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 31,
+"nodes": 23
+},
+{
+"fen": "rnb1kbnr/pp1q4/2p1ppp1/3p4/PPP5/5NP1/1B1PPPP1/RN2KB1R w KQkq - 0 12",
+"bm": "h1h7",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 34,
+"nodes": 482
+},
+{
+"fen": "rnb2B1r/p1pp1kpp/1p2p3/1B1q1p1n/1P6/4P3/PQP2PPP/RN2K1NR w - - 2 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 39,
+"nodes": 101
+},
+{
+"fen": "rnb2b1r/p1qkpp2/1p4pn/2pp3p/2PNN3/5PP1/PPQPP1BP/R1B1K2R w KQ - 5 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 37,
+"nodes": 87
+},
+{
+"fen": "rnb2b1r/p2k1p1p/1ppppnp1/1Nq5/6P1/3P1P2/PPP1P2P/RNBQKB1R w KQ - 0 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 32,
+"nodes": 83
+},
+{
+"fen": "rnb2b1r/pp4p1/3pkn1p/2P1pp2/7P/5QP1/P1P1PPBR/RNB1K3 b Q - 1 11",
+"bm": "f6e4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 29,
+"nodes": 2156
+},
+{
+"fen": "rnb2b1r/pp4p1/3pkn2/2P1pp1p/7P/5QP1/P1P1PPBR/RNB1K3 w Q - 0 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 40,
+"nodes": 90
+},
+{
+"fen": "rnb2bnr/1pp3pp/pP1k4/4pp2/1q2p1P1/5N2/P1PPBP1P/RNBQ1K1R w - - 0 12",
+"bm": "f1g2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 30,
+"nodes": 83
+},
+{
+"fen": "rnb2bnr/4k2p/p1ppp3/qp2B1p1/1P1N2p1/3PQ3/P1P1PPBP/RN2K2R w KQ - 2 12",
+"bm": "e1d2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 44,
+"nodes": 93
+},
+{
+"fen": "rnb2bnr/p1qkpp2/1p4p1/2pp3p/2PNN3/5PP1/PPQPP1BP/R1B1K2R b KQ - 4 11",
+"bm": "c7g3",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 31,
+"nodes": 2548
+},
+{
+"fen": "rnb2bnr/p2qp2p/1p2kpp1/1Qpp4/3P4/1PP2N2/P2NPPPP/R1B1KB1R w KQ - 3 11",
+"bm": "e1d1",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 33,
+"nodes": 7199
+},
+{
+"fen": "rnb2bnr/pp1kpp1p/1Qp5/1P1q2p1/2PPpBP1/7N/P3KP1P/RN3B1R b - - 4 11",
+"bm": "d5c4",
+"kind": "only-win",
+"tags": [],
+"countdown": 3,
+"legal": 28,
+"nodes": 1959
+},
+{
+"fen": "rnb2knr/3p1p1p/pqpPpbp1/1p6/1P1B1PPN/7P/P1PQP3/RN2KB1R b KQ - 1 12",
+"bm": "f8g7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 26,
+"nodes": 20
+},
+{
+"fen": "rnb2knr/p2p1p1p/1qpPpbp1/1p6/1P3PPN/4B2P/P1PQP3/RN2KB1R b KQ - 0 11",
+"bm": "f6h4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 32,
+"nodes": 4767
+},
+{
+"fen": "rnb2qnr/3pkp1p/pp3b2/2pP4/Q1P2p1p/5N2/PP1BP1P1/RN2KB1R w KQ - 6 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 38,
+"nodes": 75
+},
+{
+"fen": "rnb2rk1/p1p1b1pp/1p2pn2/8/3Pp1pq/2N2PN1/PPP2K1P/R1B1QB1R b - - 3 12",
+"bm": "g8f7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 39,
+"nodes": 26
+},
+{
+"fen": "rnb3nr/pp1pk2p/2p1Bb2/4qQ2/1P3P2/4P1P1/P1PP3P/RNB1K1NR b KQ - 0 11",
+"bm": "e5e3",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 34,
+"nodes": 3433
+},
+{
+"fen": "rnb3nr/ppppkppp/4q3/8/2PpP3/1P1PbPP1/P3N2P/RN1QKB1R w KQ - 0 11",
+"bm": "e2d4",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 4,
+"legal": 23,
+"nodes": 8411
+},
+{
+"fen": "rnb4r/ppq1ppbp/4k1p1/1Npp4/1P2PP2/2P1P3/PB1QB1PP/R3K1NR b KQ - 2 11",
+"bm": "c7f4",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 36,
+"nodes": 2555
+},
+{
+"fen": "rnbk1b1r/ppp3pp/3ppnq1/7Q/1P6/3BP1PP/PBPN1P2/R3K1NR w KQ - 2 12",
+"bm": "e1e2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 55,
+"nodes": 1067
+},
+{
+"fen": "rnbk2nr/ppqp4/2B3pp/2P1Np2/3p1b2/1P2P3/P4PPP/RNBQ1RK1 w - - 3 12",
+"bm": "e5g6",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 42,
+"nodes": 843
+},
+{
+"fen": "rnbk2nr/ppqp4/2B3pp/2P1Np2/3p1b2/1P2P3/P4PPP/RNBQR1K1 b - - 4 12",
+"bm": "d8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 29,
+"nodes": 25
+},
+{
+"fen": "rnbq1b1r/p2k3p/2pppp2/4P2B/5n2/3P1NP1/PPP2P1P/RNBQK2R b KQ - 1 11",
+"bm": "d8a5",
+"kind": "only-win",
+"tags": [
+"king-trap"
+],
+"countdown": 3,
+"legal": 29,
+"nodes": 1781
+},
+{
+"fen": "rnbq1bnr/pp2k2p/4pp2/2pp2p1/1PP1P1P1/5P2/P2PQ2P/RNB1KBNR w KQ c6 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 26,
+"nodes": 65
+},
+{
+"fen": "rnbq3r/p3n1pp/6k1/1ppPpp2/1b2PP2/8/PP1PN1PP/RNB1KB1R w KQ - 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 2,
+"legal": 19,
+"nodes": 56
+},
+{
+"fen": "rnbqk1nr/pp1p2pp/2p4B/1Nb1p3/3PP2P/5P2/PPPnN3/R2QK2R b KQkq - 2 11",
+"bm": "d2e4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 37,
+"nodes": 14843
+},
+{
+"fen": "rnbqk2r/p1Q1p2p/6pb/1p1p1pN1/2p5/1PP2PP1/P2PPn1P/RNB1KB1R w KQkq - 1 12",
+"bm": "e1f2",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 39,
+"nodes": 680
+},
+{
+"fen": "rnbqk2r/p1pp3p/1p3nN1/3p1pp1/8/bPB5/P1P1PPPP/RN1QKBR1 b Qkq - 3 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 31,
+"nodes": 22
+},
+{
+"fen": "rnbqk2r/p1ppn3/7b/5pp1/1pPPPB1p/P7/1P1NBPPP/RN1QK2R b KQkq - 3 12",
+"bm": "e8f7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 28,
+"nodes": 19
+},
+{
+"fen": "rnbqk2r/p2p1p1p/1p2p1p1/1Bpn2b1/5P2/1P2PN2/P1PPQ1PP/R1B1K2R b KQkq - 1 11",
+"bm": "g5h4",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 32,
+"nodes": 9969
+},
+{
+"fen": "rnbqk2r/pp1p3p/2p5/3Ppp2/1b3p2/B3PN2/P1PNQnPP/R3KB1R w KQkq - 4 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 29,
+"nodes": 598
+},
+{
+"fen": "rnbqk2r/pp1p3p/2p5/3Ppp2/5p2/B1b1PN2/P1PNQnPP/R3KB1R b KQkq - 3 11",
+"bm": "f2d3",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 3,
+"legal": 34,
+"nodes": 6894
+},
+{
+"fen": "rnbqkb1r/p5p1/1p5p/3npp2/5P2/N1PpN3/PP1PP1PP/R1B1KB1R w KQkq e6 0 12",
+"bm": "e1f2",
+"kind": "only-save",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 2,
+"legal": 23,
+"nodes": 600
+},
+{
+"fen": "rnbqkb2/p2ppp1r/8/1p3B1p/1P2Pp2/8/PB1PNKPP/RN1Q3R b q - 0 11",
+"bm": "e7e5",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 3,
+"legal": 21,
+"nodes": 1445
+},
+{
+"fen": "rnn1k2B/pb1p1p1p/2pqp3/1pb2Pp1/1P2Q1P1/4P3/P1PP3P/RN2KBNR b KQq - 0 12",
+"bm": "e8e7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 28,
+"nodes": 23
+},
+{
+"fen": "rnnqkb1r/pb1p3p/4pp2/1Bp3N1/P4PPP/2P1P3/3PK3/RNBQ3R b kq - 2 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 30,
+"nodes": 24
+},
+{
+"fen": "rnq1kb1r/p3pppp/3pb2n/1p3N2/P2P2PP/5P2/1PP1P1B1/R1BQK1NR b KQkq a3 0 12",
+"bm": "e8d7",
+"kind": "only-win",
+"tags": [
+"king-escape",
+"king-trap"
+],
+"countdown": 1,
+"legal": 33,
+"nodes": 27
+},
+{
+"fen": "rq2k1nr/p2b1p1p/1pn2bp1/2ppp3/B1P1P2P/1P1P3R/P1Q1KPP1/RNB3N1 b kq - 3 12",
+"bm": "e8e7",
+"kind": "only-save",
+"tags": [
+"king-escape"
+],
+"countdown": 1,
+"legal": 34,
+"nodes": 26
+}
+]
+}

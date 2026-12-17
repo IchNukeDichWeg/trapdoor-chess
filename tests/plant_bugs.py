@@ -74,9 +74,23 @@ BUGS = [
      "        if (b[PAWN] & (RANK_BB(0) | RANK_BB(7)))\n", "        if (0)\n"),
     ("perft depth not capped", "uci.c",
      "d < 0 || d > MAX_DEPTH", "d < 0"),
+    ("eval: pawn advance counted from White's side for Black too", "eval.c",
+     "s += 3 * (c == WHITE ? r - 1 : 6 - r);", "s += 3 * (r - 1);"),
+    ("search: the side whose king fell is scored as the winner", "search.c",
+     "return winner == p->side ? MATE - ply : -MATE + ply;",
+     "return winner == p->side ? -MATE + ply : MATE - ply;"),
+    ("search: both kings falling scored as a loss", "search.c",
+     "    if (p->result == RES_DRAW)\n        return 0;",
+     "    if (p->result == RES_DRAW)\n        return -MATE + ply;"),
+    ("qsearch: mate scored as a draw", "search.c",
+     "    if (!n)\n        return p->checkers ? -MATE + ply : 0;\n    /* in check",
+     "    if (!n)\n        return 0;\n    /* in check"),
+    ("search: stalemate scored as a loss", "search.c",
+     "    if (!n)\n        return p->checkers ? -MATE + ply : 0;\n    if (p->halfmove",
+     "    if (!n)\n        return -MATE + ply;\n    if (p->halfmove"),
 ]
 
-SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench"]
+SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics"]
 
 
 def run(cmd, timeout=900):
@@ -94,9 +108,12 @@ def check(build):
     res["perft"] = run([PY, f"{T}/test_perft.py", rel])[0] != 0
     res["divide"] = run([PY, f"{T}/test_divide.py", rel])[0] != 0
     res["fuzz"] = run([PY, f"{T}/fuzz.py", rel])[0] != 0
-    rc, _ = run([dbg, "bench"], timeout=300)
-    res["asserts"] = rc != 0   # an assert aborts the debug build
+    # an assert aborts the debug build; perftbench makes every leaf
+    res["asserts"] = (run([dbg, "bench"], timeout=300)[0] != 0 or
+                      run([dbg, "perftbench"], timeout=300)[0] != 0)
     res["bench"] = run([PY, f"{T}/test_bench.py", rel])[0] != 0
+    res["symmetry"] = run([PY, f"{T}/test_symmetry.py", rel])[0] != 0
+    res["tactics"] = run([PY, f"{T}/test_tactics.py", rel])[0] != 0
     return res
 
 

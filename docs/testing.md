@@ -19,7 +19,9 @@ point the same suite at a broken build.
 | `tests/fuzz.py` | 4.2, 4.3 | 10,000 seeded random games through the oracle and all three builds side by side: legal move set, game status, countdown and FEN at every ply; both keys as one-to-one maps to the oracle's keys. Half the games start from the fixture FENs and resend `position fen ... moves ...` every ply | 45 s |
 | debug build asserts | 4.3 | `pos_verify` after every `pos_make`: occupancy, mailbox, repetition key from scratch, checkers, canonical e.p., no rim pieces and no castling after the drop, the result matches the kings | inside the other suites |
 | `tests/test_match.py` | M2 | a 1,000-pair match between two random movers: all 2,000 games replayed in the oracle give the recorded result and termination, W/D/L and the pentanomial follow from the per-game scores, every ending type occurs (one king falls, both fall, mate, stalemate, threefold, 50-move, insufficient material); an engine that plays an illegal move, sends a bare `bestmove`, crashes or does not answer loses with either colour; insufficient material on 8 hand positions and the Elo formula on fixed values | 15 s |
-| `tests/test_bench.py` | 4.6 | `bench` prints the same node count on every build, equal to `tests/bench_signature.txt` | 2 s |
+| `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt` | 6 s |
+| `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
+| `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
 slow to recompute them on every run, so `tests/gen_divide_fixtures.py`
@@ -50,37 +52,84 @@ source in the scratch folder and requires every suite to pass there (the
 control run), so a suite that fails for an unrelated reason cannot score
 every bug as caught. Then it copies `src/` once per bug, makes a one-line
 change, builds, and runs the suites against that build. A hang past the
-timeout counts as caught. Nothing in the repository changes. About 9
-minutes. Result on 17.12.2026, all 22 caught:
+timeout counts as caught. Nothing in the repository changes. About 12
+minutes. Result on 17.12.2026, all 27 caught:
 
-| Planted bug | fen | perft | divide | fuzz | asserts | bench |
-|---|---|---|---|---|---|---|
-| promotion stays on rank 8/1 after the drop | - | - | caught | caught | - | caught |
-| knights may land on dropped squares | - | - | caught | caught | caught | caught |
-| frozen rank-7 pawn may step onto the rim | - | - | caught | caught | - | - |
-| no double step after the drop | - | - | caught | caught | - | caught |
-| pinned bishop/queen moves off the pin line | - | caught | caught | caught | - | caught |
-| double check allows non-king moves | - | caught | caught | caught | - | - |
-| board mask applied on Black's 12th move (rule 8) | - | - | caught | caught | - | caught |
-| floor drops one ply early | - | - | caught | caught | caught | caught |
-| one fallen king is not a loss | - | - | caught | caught | caught | caught |
-| no e.p. across the drop | - | - | caught | caught | - | caught |
-| rook captured at home keeps its castling right | - | - | - | caught | - | - |
-| incremental key misses the castling change | - | - | - | caught | caught | - |
-| raw e.p. square kept (key and FEN) | - | - | caught | caught | caught | - |
-| countdown missing from the TT key | - | - | - | caught | - | - |
-| stalemate scored as a loss | - | - | - | caught | - | - |
-| threefold counted at two | - | - | - | caught | - | - |
-| 50-move rule one ply late | - | - | - | caught | - | - |
-| FEN with the side not to move in check accepted | caught | - | - | - | - | - |
-| FEN material limit removed (move-list overflow) | caught | - | - | - | - | - |
-| FEN e.p. square not checked | caught | - | - | - | - | - |
-| FEN pawn on rank 1/8 accepted | caught | - | - | - | - | - |
-| perft depth not capped | caught | - | - | - | - | - |
+| Planted bug | fen | perft | divide | fuzz | asserts | bench | symmetry | tactics |
+|---|---|---|---|---|---|---|---|---|
+| promotion stays on rank 8/1 after the drop | - | - | caught | caught | - | caught | - | - |
+| knights may land on dropped squares | - | - | caught | caught | caught | caught | caught | - |
+| frozen rank-7 pawn may step onto the rim | - | - | caught | caught | - | - | caught | - |
+| no double step after the drop | - | - | caught | caught | - | caught | - | - |
+| pinned bishop/queen moves off the pin line | - | caught | caught | caught | caught | caught | caught | - |
+| double check allows non-king moves | - | caught | caught | caught | - | caught | caught | - |
+| board mask applied on Black's 12th move (rule 8) | - | - | caught | caught | - | caught | - | caught |
+| floor drops one ply early | - | - | caught | caught | caught | caught | caught | caught |
+| one fallen king is not a loss | - | - | caught | caught | caught | caught | caught | caught |
+| no e.p. across the drop | - | - | caught | caught | - | caught | - | - |
+| rook captured at home keeps its castling right | - | - | - | caught | - | caught | - | - |
+| incremental key misses the castling change | - | - | - | caught | caught | caught | caught | - |
+| raw e.p. square kept (key and FEN) | - | - | caught | caught | caught | caught | caught | - |
+| countdown missing from the TT key | - | - | - | caught | - | caught | - | - |
+| stalemate scored as a loss | - | - | - | caught | - | - | - | - |
+| threefold counted at two | - | - | - | caught | - | - | - | - |
+| 50-move rule one ply late | - | - | - | caught | - | - | - | - |
+| FEN with the side not to move in check accepted | caught | - | - | - | - | - | - | - |
+| FEN material limit removed (move-list overflow) | caught | - | - | - | - | - | - | - |
+| FEN e.p. square not checked | caught | - | - | - | - | - | - | - |
+| FEN pawn on rank 1/8 accepted | caught | - | - | - | - | - | - | - |
+| perft depth not capped | caught | - | - | - | - | - | - | - |
+| eval: pawn advance counted from White's side for Black too | - | - | - | - | - | caught | caught | - |
+| search: the side whose king fell is scored as the winner | - | - | - | - | - | caught | - | caught |
+| search: both kings falling scored as a loss | - | - | - | - | - | caught | - | caught |
+| qsearch: mate scored as a draw | - | - | - | - | - | caught | - | caught |
+| search: stalemate scored as a loss | - | - | - | - | - | caught | - | - |
 
-"asserts" means the debug build's `bench` exited with an error (an assert
-aborts it). The fuzz is the only suite that sees the game-level rules
+"asserts" means the debug build's `bench` or `perftbench` exited with an
+error (an assert aborts it). The fuzz is the only suite that sees the game-level rules
 (repetition, the 50-move rule, stalemate scoring) and the TT key, and the
 FEN suite is the only one that sees input checks. If a change makes the
 fuzz slower or smaller, or drops a FEN case, those rows lose their only
 guard.
+
+Stalemate scored as a loss inside the search is caught only by the bench
+signature, which changes for any search change, so that catch says little.
+The tactics suite has no position where a stalemate must be avoided. Its
+proof can only tell a win, a loss and "anything else" apart, and a
+stalemate falls under "anything else", like a game that goes on.
+
+## The drop tactics suite (gate 4.5)
+
+`tools/gen_tactics.py` takes positions 1-4 plies before the drop from 300
+seeded random games, plus 4 hand positions. For each, the oracle searches
+every line to the drop and keeps the position only when exactly one move
+wins by force by the drop (`only-win`), or exactly one move avoids a forced
+loss (`only-save`). 1,200 candidates gave 212 positions in 102 s on the
+M5 Pro. A plain negamax and the alpha-beta proof give the same 212. Further
+from the drop the Python proof is too slow: 60 games of positions 5-6 plies
+out proved nothing within 200,000 oracle nodes each.
+
+| Kind or tag | Positions |
+|---|---|
+| only-win | 115 |
+| only-save | 97 |
+| king-escape (the mover's king on the rim) | 186 |
+| king-trap (the other king on the rim) | 132 |
+| frozen-pawn | 4 |
+| drop-mate (the answer mates on 6x6) | 2 |
+| drop-stalemate (the only escape stalemates) | 2 |
+| mate-fails (another move mates on 8x8 but is not the answer) | 2 |
+
+The four hand positions cover the themes random games miss: the 12th-move
+mate that loses (`r1r4k/8/8/8/8/3q4/1K6/8 b - - 0 12`, 12...Qc2 mates on
+8x8 but Kh8 falls), the guard that falls (`r1r5/6k1/8/8/8/3q4/1K6/8 b - - 0
+12`, 12...Qc2 is only check, 12...Rc2 mates), the stalemate made by the
+drop, and a mate on the 6x6 board.
+
+Solved within 20,000 nodes (the gate budget): the search 212, Player
+greedy 106, Player random 9. The search already solves all 212 at 5,000
+nodes. The drop-aware parts (qsearch at countdown 1, doomed material, the
+king-lost score, the rescue bonus) do not change the count at any budget
+from 1,500 to 4,000 nodes: with the drop at most 4 plies away, full-width
+search reaches it anyway. So the suite checks that drop outcomes are
+scored right. Whether the heuristics gain Elo needs an SPRT.
