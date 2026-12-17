@@ -1,0 +1,91 @@
+# TrapDoorEngine build and test entry points.
+#
+#   make release    optimized build for this machine      -> build/trapdoor
+#   make portable   optimized build, no CPU-specific flags -> build/trapdoor-portable
+#   make debug      asserts on, -O1 -g                     -> build/trapdoor-debug
+#   make sanitize   address + undefined sanitizers         -> build/trapdoor-sanitize
+#   make pgo        profile-guided build (trains on bench) -> build/trapdoor-pgo (clang only)
+#   make test       every correctness suite; run before each commit
+#                   (add each new suite under tests/ to this target)
+#   make test-full  the same with the long variants
+#
+# Build variants are separate targets, not variables, so nothing about the
+# build depends on the environment.
+
+CC      := cc
+PYTHON  := python3
+SRCS    := $(wildcard src/*.c)
+HDRS    := $(wildcard src/*.h)
+BUILD   := build
+
+ARCH := $(shell uname -m)
+ifeq ($(ARCH),arm64)
+  NATIVE := -mcpu=native
+else ifeq ($(ARCH),aarch64)
+  NATIVE := -mcpu=native
+else
+  NATIVE := -march=native
+endif
+
+WARN    := -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter
+OPT     := -O3 -DNDEBUG -flto
+LDLIBS  := -lpthread -lm
+
+# Apple clang must merge with its own llvm-profdata (behind xcrun); a Homebrew
+# llvm-profdata on PATH can write a profile version Apple clang rejects.
+ifeq ($(shell uname -s),Darwin)
+  PROFDATA := xcrun llvm-profdata
+else
+  PROFDATA := llvm-profdata
+endif
+
+.PHONY: all release portable debug sanitize pgo test test-full clean no-src
+
+all: release
+
+no-src:
+	@if [ -z "$(SRCS)" ]; then echo "no C sources in src/ yet"; exit 1; fi
+
+release: no-src $(BUILD)/trapdoor
+portable: no-src $(BUILD)/trapdoor-portable
+debug: no-src $(BUILD)/trapdoor-debug
+sanitize: no-src $(BUILD)/trapdoor-sanitize
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/trapdoor: $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ $(SRCS) $(LDLIBS)
+
+$(BUILD)/trapdoor-portable: $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(WARN) $(OPT) -o $@ $(SRCS) $(LDLIBS)
+
+$(BUILD)/trapdoor-debug: $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(WARN) -O1 -g -o $@ $(SRCS) $(LDLIBS)
+
+$(BUILD)/trapdoor-sanitize: $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(WARN) -O1 -g -fno-omit-frame-pointer \
+		-fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-o $@ $(SRCS) $(LDLIBS)
+
+# Clang PGO: instrumented build, one bench run as training, merged profile,
+# final build. Its own output name, so a benchmark of build/trapdoor is never
+# silently the PGO binary. The bench signature must equal the release one.
+pgo: no-src | $(BUILD)
+	rm -f $(BUILD)/*.profraw $(BUILD)/trapdoor.profdata
+	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-generate \
+		-o $(BUILD)/trapdoor-instr $(SRCS) $(LDLIBS)
+	LLVM_PROFILE_FILE=$(BUILD)/pgo-%p.profraw $(BUILD)/trapdoor-instr bench
+	$(PROFDATA) merge -output=$(BUILD)/trapdoor.profdata $(BUILD)/*.profraw
+	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-use=$(BUILD)/trapdoor.profdata \
+		-o $(BUILD)/trapdoor-pgo $(SRCS) $(LDLIBS)
+	rm -f $(BUILD)/trapdoor-instr $(BUILD)/*.profraw
+
+test:
+	$(PYTHON) oracle/test_trapdoor.py
+
+test-full:
+	$(PYTHON) oracle/test_trapdoor.py --full
+
+clean:
+	rm -rf $(BUILD)
