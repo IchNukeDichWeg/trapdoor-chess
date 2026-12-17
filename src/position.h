@@ -65,6 +65,10 @@ void pos_fen(const Pos *p, char *out);             /* out >= 100 bytes */
 void pos_make(const Pos *p, Move m, Pos *child);
 uint64_t pos_rkey_scratch(const Pos *p);
 int pos_verify(const Pos *p);                      /* 1 = consistent */
+/* colours swapped and the board mirrored top to bottom, same countdown.
+ * Builds positions no FEN can give (Black to move at an even countdown),
+ * for the colour-symmetry gate (4.4). */
+void pos_flip(const Pos *p, Pos *f);
 Bitboard pos_attackers(const Pos *p, int sq, int by, Bitboard occ);
 int pos_status(const Pos *p, int *termination);    /* RES_*, mate/stalemate/drop */
 

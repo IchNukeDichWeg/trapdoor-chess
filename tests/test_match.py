@@ -2,7 +2,7 @@
 
     python3 tests/test_match.py build/trapdoor
 
-1. A 1,000-pair match between two builds (random movers, different seeds).
+1. A 1,000-pair match between two builds (Player random, different seeds).
    Every game is replayed through the oracle: its moves must be legal and
    end in exactly the recorded result and termination, and W/D/L and the
    pentanomial must follow from the per-game scores. Every ending type must
@@ -69,7 +69,8 @@ def main():
         print(f"  {'ok  ' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}")
 
     data = run_match(engine, engine, 1000,
-                     ["--a-opt", "RandomSeed=1", "--b-opt", "RandomSeed=2"],
+                     ["--a-opt", "Player=random", "--a-opt", "RandomSeed=1",
+                      "--b-opt", "Player=random", "--b-opt", "RandomSeed=2"],
                      os.path.join(tmp, "m.json"))
     games = data["games"]
     bad = 0
@@ -102,7 +103,8 @@ def main():
     check("every ending type occurs", ENDINGS <= seen, f"missing {sorted(ENDINGS - seen)}")
 
     for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2")):
-        d = run_match(engine, FAKE, 2, ["--b-opt", f"Mode={mode}", "--timeout", timeout],
+        d = run_match(engine, FAKE, 2, ["--a-opt", "Player=random", "--b-opt", f"Mode={mode}",
+                                        "--timeout", timeout],
                       os.path.join(tmp, f"{mode}.json"))
         ok = d["wdl"] == [4, 0, 0] and all(
             g["result"] == ("1-0" if g["a_white"] else "0-1") for g in d["games"])

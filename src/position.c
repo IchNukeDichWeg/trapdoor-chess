@@ -402,6 +402,26 @@ void pos_fen(const Pos *p, char *out)
 }
 
 /* ---- debug consistency check (the incremental-vs-scratch gate) ---------- */
+void pos_flip(const Pos *p, Pos *f)
+{
+    memset(f, 0, sizeof *f);
+    for (int sq = 0; sq < 64; sq++)
+        f->board[sq] = EMPTY;
+    for (int sq = 0; sq < 64; sq++)
+        if (p->board[sq] != EMPTY)
+            put_piece(f, (1 - p->board[sq] / 6) * 6 + p->board[sq] % 6, sq ^ 56);
+    f->side = (int8_t)!p->side;
+    f->ep = (int8_t)(p->ep >= 0 ? p->ep ^ 56 : -1);
+    f->castling = (uint8_t)(((p->castling & 3) << 2) | ((p->castling >> 2) & 3));
+    f->countdown = p->countdown;
+    f->result = p->result == RES_WHITE ? RES_BLACK : p->result == RES_BLACK ? RES_WHITE : p->result;
+    f->termination = p->termination;
+    f->halfmove = p->halfmove;
+    f->fullmove = p->fullmove;
+    f->rkey = pos_rkey_scratch(f);
+    f->checkers = compute_checkers(f);
+}
+
 int pos_verify(const Pos *p)
 {
     Bitboard occ[2] = {0, 0};

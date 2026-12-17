@@ -1,0 +1,28 @@
+/* search.h -- iterative deepening PVS with quiescence and a TT. */
+#pragma once
+#include "position.h"
+
+#define MAX_PLY 128
+#define MATE 32000
+#define MATE_BOUND (MATE - MAX_PLY)   /* |score| above this is a mate score */
+
+typedef struct {
+    int depth;            /* 0 = no limit */
+    uint64_t nodes;       /* 0 = no limit */
+    int movetime;         /* ms, 0 = none */
+    int wtime, btime, winc, binc, movestogo;   /* ms; wtime/btime < 0 = none */
+} Limits;
+
+typedef struct {
+    Move best;
+    int score, depth;
+    uint64_t nodes;
+} SearchResult;
+
+void search_init(void);
+void tt_resize(int mb);
+void search_clear(void);   /* TT, history, killers: a new game */
+
+/* hist[0..n] is the game so far, hist[n] the position to search.
+ * print: send info lines. */
+SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print);

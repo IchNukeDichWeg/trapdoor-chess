@@ -9,15 +9,27 @@
  *   state        one line for the fuzz driver: countdown, game status, both
  *                keys, legal moves, FEN
  *   d            board, FEN, keys
- *   bench        fixed perft set, prints the node signature and speed
- *                (a perft bench until the search lands in M3)
- * Until M3, `go` answers with a reproducible random legal move (option
- * RandomSeed), only so the match runner has something to play. */
+ *   bench        fixed search set to a fixed depth: node signature (4.6)
+ *   perftbench   fixed perft set: node signature and move generator speed
+ *   eval         static evaluation, side to move's view
+ *   symtest N S  N seeded random games; at every ply the colour-flipped
+ *                position must give the same eval and the mirrored moves,
+ *                and every 389th ply the same depth-4 search score
+ * go takes depth, nodes, movetime and wtime/btime/winc/binc/movestogo.
+ * With no limit at all (plain go, go infinite) it thinks about 1 s: there
+ * is no stop command before the input thread of M7. searchmoves is not
+ * supported and ends the parsing.
+ * Option Player: "search" (default); "random", a reproducible random legal
+ * move (seed RandomSeed); "greedy", the move with the best material one
+ * ply ahead (ties by RandomSeed). The last two are opponents for the M3
+ * gate and test players for the match runner. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "eval.h"
 #include "movegen.h"
+#include "search.h"
 #include "uci.h"
 
 #define MAX_GAME 4096
@@ -29,6 +41,8 @@ typedef struct {
 
 static Game game;
 static uint64_t random_seed = 0;   /* UCI option RandomSeed */
+enum { PLAYER_SEARCH, PLAYER_RANDOM, PLAYER_GREEDY };
+static int player = PLAYER_SEARCH;  /* UCI option Player */
 
 static double now_s(void)
 {
@@ -228,7 +242,7 @@ static const struct { const char *fen; int depth; } BENCH[] = {
     {"4k3/2p5/3p4/1PP1P3/4K3/8/8/8 b - - 0 12", 7},
 };
 
-static void cmd_bench(void)
+static void cmd_perftbench(void)
 {
     char err[128];
     uint64_t total = 0;
@@ -238,6 +252,46 @@ static void cmd_bench(void)
         pos_set_fen(&p, BENCH[i].fen, err, sizeof err);
         total += perft(&p, BENCH[i].depth);
     }
+    double dt = now_s() - t0;
+    printf("Nodes searched: %llu\n", (unsigned long long)total);
+    printf("nps: %.0f\n", dt > 0 ? total / dt : 0.0);
+    printf("time: %.3f s\n", dt);
+}
+
+/* positions for the search bench: the perft set plus middlegames before
+ * the drop and endgames after it */
+static const char *SEARCH_BENCH[] = {
+    START_FEN,
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+    "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+    "r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 11",
+    "r2q1rk1/pb1nbppp/1p2pn2/2pp4/3P4/1PNBPN2/PBQ2PPP/R4RK1 b - - 0 11",
+    "r3r1k1/1b1nbppp/pq2pn2/1ppp4/3P4/1PNBPN2/PBQ1KPPP/R6R w - - 0 12",
+    "4k3/2p5/3p4/1PP1P3/4K3/8/8/8 b - - 0 12",
+    "8/2k5/2p1n3/3p4/3P4/2N1B3/3K4/8 w - - 0 20",
+    "8/3k4/2q5/8/5Q2/4K3/8/8 w - - 0 25",
+    "8/2kr4/2p5/8/4P3/3R4/3K4/8 b - - 0 30",
+};
+#define SEARCH_BENCH_DEPTH 7
+
+static void cmd_bench(void)
+{
+    char err[128];
+    uint64_t total = 0;
+    double t0 = now_s();
+    Limits lim = {SEARCH_BENCH_DEPTH, 0, 0, -1, -1, 0, 0, 0};
+    for (size_t i = 0; i < sizeof SEARCH_BENCH / sizeof SEARCH_BENCH[0]; i++) {
+        static Pos hist[1];
+        if (!pos_set_fen(&hist[0], SEARCH_BENCH[i], err, sizeof err)) {
+            printf("info string error bench position %zu: %s\n", i, err);
+            exit(1);
+        }
+        search_clear();
+        total += search_run(hist, 0, &lim, 0).nodes;
+    }
+    search_clear();
     double dt = now_s() - t0;
     printf("Nodes searched: %llu\n", (unsigned long long)total);
     printf("nps: %.0f\n", dt > 0 ? total / dt : 0.0);
@@ -263,22 +317,184 @@ static int parse_depth(const char *s)
 /* M2 placeholder until the search lands (M3): a reproducible random legal
  * move, chosen from the position's TT key, the game length and RandomSeed,
  * so the match runner has two engines to play. */
-static void cmd_go(void)
+static uint64_t mix(uint64_t x)
 {
-    const Pos *p = &game.pos[game.n];
-    Move ml[MAX_MOVES];
-    int n = gen_legal(p, ml);
-    if (!n) {
-        printf("bestmove 0000\n");
-        return;
-    }
-    uint64_t x = pos_tt_key(p) ^ (random_seed * 0x9E3779B97F4A7C15ULL) ^ (uint64_t)game.n;
     x ^= x >> 33;
     x *= 0xFF51AFD7ED558CCDULL;
     x ^= x >> 33;
+    return x;
+}
+
+static int material(const Pos *p, int c)
+{
+    int s = 0;
+    for (int pt = PAWN; pt <= QUEEN; pt++)
+        s += PIECE_VALUE[pt] * popcount(p->pcs[c][pt]);
+    return s;
+}
+
+/* Player random and greedy: reproducible from the position, the game
+ * length and RandomSeed */
+static Move pick_simple(const Pos *p, const Move *ml, int n)
+{
+    uint64_t x = pos_tt_key(p) ^ (random_seed * 0x9E3779B97F4A7C15ULL) ^ (uint64_t)game.n;
+    if (player == PLAYER_RANDOM)
+        return ml[mix(x) % (uint64_t)n];
+    int best = -1000000000, nbest = 0;
+    Move ties[MAX_MOVES];
+    for (int i = 0; i < n; i++) {
+        Pos c;
+        pos_make(p, ml[i], &c);
+        int term, res = pos_status(&c, &term), s;
+        if (res == RES_DRAW)
+            s = 0;
+        else if (res != RES_NONE)
+            s = (res == RES_WHITE) == (p->side == WHITE) ? 1000000 : -1000000;
+        else
+            s = material(&c, p->side) - material(&c, !p->side);
+        if (s > best) {
+            best = s;
+            nbest = 0;
+        }
+        if (s == best)
+            ties[nbest++] = ml[i];
+    }
+    return ties[mix(x) % (uint64_t)nbest];
+}
+
+static void cmd_go(char *args)
+{
+    const Pos *p = &game.pos[game.n];
+    Limits lim = {0, 0, 0, -1, -1, 0, 0, 0};
+    static const char *VALUED[] = {"depth", "nodes", "movetime", "wtime", "btime",
+                                   "winc", "binc", "movestogo", "mate"};
+    for (char *t = strtok(args, " \t"); t; t = strtok(NULL, " \t")) {
+        int valued = 0;
+        for (size_t k = 0; k < sizeof VALUED / sizeof VALUED[0]; k++)
+            valued |= !strcmp(t, VALUED[k]);
+        if (!valued) {
+            /* infinite, ponder: no stop command yet (M7), so they are
+             * ignored and the other limits, or the 1 s default, apply */
+            if (!strcmp(t, "searchmoves"))
+                break;
+            continue;
+        }
+        char *v = strtok(NULL, " \t");
+        if (!v)
+            break;
+        long long x = atoll(v);
+        if (x < 0)
+            x = 0;
+        if (!strcmp(t, "depth")) lim.depth = x > MAX_PLY ? MAX_PLY : (int)x;
+        else if (!strcmp(t, "nodes")) lim.nodes = (uint64_t)x;
+        else if (!strcmp(t, "movetime")) lim.movetime = x > 1 << 30 ? 1 << 30 : (int)x;
+        else if (!strcmp(t, "wtime")) lim.wtime = x > 1 << 30 ? 1 << 30 : (int)x;
+        else if (!strcmp(t, "btime")) lim.btime = x > 1 << 30 ? 1 << 30 : (int)x;
+        else if (!strcmp(t, "winc")) lim.winc = x > 1 << 30 ? 1 << 30 : (int)x;
+        else if (!strcmp(t, "binc")) lim.binc = x > 1 << 30 ? 1 << 30 : (int)x;
+        else if (!strcmp(t, "movestogo")) lim.movestogo = x > 1000 ? 1000 : (int)x;
+    }
+    Move ml[MAX_MOVES];
+    int n = game_status(&game, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
+    Move m = 0;
+    if (n && player != PLAYER_SEARCH)
+        m = pick_simple(p, ml, n);
+    else if (n)
+        m = search_run(game.pos, game.n, &lim, 1).best;
     char u[6];
-    move_uci(ml[x % (uint64_t)n], u);
-    printf("bestmove %s\n", u);
+    if (m)
+        move_uci(m, u);
+    printf("bestmove %s\n", m ? u : "0000");
+}
+
+/* gate 4.4: the flipped position must have the same eval (side to move's
+ * view) and the mirrored move list. Returns 0 if consistent. */
+static int sym_check(const Pos *p, char *why, int whylen)
+{
+    Pos f, ff;
+    pos_flip(p, &f);
+    pos_flip(&f, &ff);
+    if (!pos_verify(&f) || ff.rkey != p->rkey || memcmp(ff.board, p->board, 64))
+        return snprintf(why, whylen, "flip is not consistent"), 1;
+    int e1 = eval(p), e2 = eval(&f);
+    if (e1 != e2)
+        return snprintf(why, whylen, "eval %d, flipped %d", e1, e2), 1;
+    Move a[MAX_MOVES], b[MAX_MOVES];
+    int na = gen_legal(p, a), nb = gen_legal(&f, b);
+    if (na != nb)
+        return snprintf(why, whylen, "%d moves, flipped %d", na, nb), 1;
+    for (int i = 0; i < na; i++) {
+        Move m = MAKE_MOVE(MOVE_FROM(a[i]) ^ 56, MOVE_TO(a[i]) ^ 56, MOVE_PROMO(a[i]));
+        int found = 0;
+        for (int j = 0; j < nb && !found; j++)
+            found = b[j] == m;
+        if (!found)
+            return snprintf(why, whylen, "mirrored move missing"), 1;
+    }
+    return 0;
+}
+
+static void cmd_symtest(char *args)
+{
+    int games = 0;
+    unsigned long long seed = 1;
+    sscanf(args, "%d %llu", &games, &seed);
+    if (games < 0 || games > 1000000)
+        games = 0;
+    uint64_t x = seed, plies = 0, fails = 0, searched = 0;
+    char err[128], why[96], fen[128];
+    for (int g = 0; g < games; g++) {
+        Pos p;
+        pos_set_fen(&p, START_FEN, err, sizeof err);
+        for (int ply = 0; ply < 300; ply++) {
+            plies++;
+            int bad = sym_check(&p, why, sizeof why);
+            if (!bad && plies % 389 == 0 && p.result == RES_NONE) {
+                /* the search too: same score at a fixed depth from a clean
+                 * state (killers, history, TT), on the flipped position */
+                Limits lim = {4, 0, 0, -1, -1, 0, 0, 0};
+                Pos f;
+                pos_flip(&p, &f);
+                search_clear();
+                int s1 = search_run(&p, 0, &lim, 0).score;
+                search_clear();
+                int s2 = search_run(&f, 0, &lim, 0).score;
+                if (s1 != s2)
+                    bad = snprintf(why, sizeof why, "depth 4 score %d, flipped %d", s1, s2);
+                searched++;
+            }
+            if (bad) {
+                if (fails++ < 5) {
+                    pos_fen(&p, fen);
+                    printf("info string symtest FAIL %s: %s\n", fen, why);
+                }
+            }
+            Move ml[MAX_MOVES];
+            int n = p.result == RES_NONE ? gen_legal(&p, ml) : 0;
+            if (!n || p.halfmove >= 100)
+                break;
+            x = mix(x + 0x9E3779B97F4A7C15ULL);
+            /* 80 % toward the centre, so games survive the drop */
+            Move m = ml[x % (uint64_t)n];
+            if ((x >> 40) % 10 < 8) {
+                int best = -1;
+                for (int i = 0; i < n; i++) {
+                    int to = MOVE_TO(ml[i]);
+                    int c = ((INNER >> to) & 1) * 4 + (int)((x >> (i % 32)) & 3);
+                    if (c > best) {
+                        best = c;
+                        m = ml[i];
+                    }
+                }
+            }
+            Pos c;
+            pos_make(&p, m, &c);
+            p = c;
+        }
+    }
+    search_clear();
+    printf("symtest %d games %llu positions (%llu searched) %llu failures\n", games,
+           (unsigned long long)plies, (unsigned long long)searched, (unsigned long long)fails);
 }
 
 void uci_init(void)
@@ -304,18 +520,31 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "uci")) {
         printf("id name TrapDoorEngine\nid author IchNukeDichWeg\n");
         printf("option name UCI_Variant type combo default trapdoor var trapdoor\n");
+        printf("option name Hash type spin default 64 min 1 max 4096\n");
+        printf("option name Player type combo default search var search var random var greedy\n");
         printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
         printf("uciok\n");
     } else if (!strcmp(cmd, "isready")) {
         printf("readyok\n");
     } else if (!strcmp(cmd, "ucinewgame")) {
         uci_init();
+        search_clear();
     } else if (!strcmp(cmd, "setoption")) {
         char *v = strstr(args, "value ");
         if (strstr(args, "UCI_Variant") && v && strncmp(v + 6, "trapdoor", 8))
             printf("info string error only UCI_Variant trapdoor is supported\n");
         if (strstr(args, "RandomSeed") && v)
             random_seed = strtoull(v + 6, NULL, 10);
+        if (strstr(args, "name Hash") && v) {
+            long mb = strtol(v + 6, NULL, 10);
+            tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
+        }
+        if (strstr(args, "name Player") && v) {
+            if (!strncmp(v + 6, "search", 6)) player = PLAYER_SEARCH;
+            else if (!strncmp(v + 6, "random", 6)) player = PLAYER_RANDOM;
+            else if (!strncmp(v + 6, "greedy", 6)) player = PLAYER_GREEDY;
+            else printf("info string error Player is search, random or greedy\n");
+        }
     } else if (!strcmp(cmd, "position")) {
         cmd_position(args);
     } else if (!strcmp(cmd, "push")) {
@@ -344,13 +573,19 @@ int uci_command(char *line)
         }
         printf("\n");
     } else if (!strcmp(cmd, "go")) {
-        cmd_go();
+        cmd_go(args);
     } else if (!strcmp(cmd, "state")) {
         cmd_state();
     } else if (!strcmp(cmd, "d")) {
         cmd_d();
     } else if (!strcmp(cmd, "bench")) {
         cmd_bench();
+    } else if (!strcmp(cmd, "perftbench")) {
+        cmd_perftbench();
+    } else if (!strcmp(cmd, "eval")) {
+        printf("eval %d\n", eval(&game.pos[game.n]));
+    } else if (!strcmp(cmd, "symtest")) {
+        cmd_symtest(args);
     } else if (*cmd) {
         printf("info string unknown command %s\n", cmd);
     }

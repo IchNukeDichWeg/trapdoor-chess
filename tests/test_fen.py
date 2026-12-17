@@ -7,7 +7,8 @@ per side, a bounded move list, the side not to move out of check, a
 countdown of 0..24) depend on it. Each bad FEN below once crashed the engine
 or made it disagree with the oracle (review of 17.12.2026). Also checks that
 a refused `position` command leaves the previous game untouched, and that
-`go` answers with a legal, reproducible move.
+`go` answers with a legal move: Player random reproducibly from its seed,
+the search within a node or depth limit.
 """
 
 import sys
@@ -96,8 +97,9 @@ def main():
     fails += not ok
     print(f"  {'ok  ' if ok else 'FAIL'} castling rights without king and rook dropped")
 
-    # go (the random mover until M3): a legal move, the same one for the
-    # same seed and position, "0000" when there is none
+    # go, Player random: a legal move, the same one for the same seed and
+    # position, "0000" when there is none
+    eng.send("setoption name Player value random")
     eng.position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
     legal = eng.state()[5]
     picks = []
@@ -111,6 +113,21 @@ def main():
     ok = ok and eng.until("bestmove")[-1] == "bestmove 0000"
     fails += not ok
     print(f"  {'ok  ' if ok else 'FAIL'} go: legal, reproducible, 0000 without moves ({picks})")
+
+    # go, Player search: legal moves within node and depth limits, 0000 at
+    # a stalemate and after a king fell
+    eng.send("setoption name Player value search")
+    ok = True
+    for lim in ("nodes 3000", "depth 4", "nodes 1"):
+        eng.position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+        eng.send(f"go {lim}")
+        ok = ok and eng.until("bestmove")[-1].split()[1] in legal
+    for fen in ("8/6k1/8/8/2q5/8/1K6/8 w - - 0 13", "8/2k5/8/8/8/8/8/8 w - - 0 13"):
+        eng.position(fen)
+        eng.send("go nodes 1000")
+        ok = ok and eng.until("bestmove")[-1] == "bestmove 0000"
+    fails += not ok
+    print(f"  {'ok  ' if ok else 'FAIL'} search go: legal at nodes/depth limits, 0000 when the game is over")
 
     # a refused position command keeps the previous game
     eng.position("4k3/8/8/8/8/8/8/4K3 w - - 0 1", ["e1e2"])

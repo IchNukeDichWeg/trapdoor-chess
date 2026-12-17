@@ -4,12 +4,14 @@
 #include <stdio.h>
 #include <string.h>
 #include "position.h"
+#include "search.h"
 #include "uci.h"
 
 int main(int argc, char **argv)
 {
     static char line[1 << 16];
     pos_init();
+    search_init();
     uci_init();
     if (argc > 1) {
         line[0] = 0;
