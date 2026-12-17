@@ -133,3 +133,22 @@ king-lost score, the rescue bonus) do not change the count at any budget
 from 1,500 to 4,000 nodes: with the drop at most 4 plies away, full-width
 search reaches it anyway. So the suite checks that drop outcomes are
 scored right. Whether the heuristics gain Elo needs an SPRT.
+
+`--opt Name=Value` sets a UCI option first. Every M4 feature, alone and all
+together, keeps 212/212 at 20,000 nodes; only RFP with the drop guard off
+(`PruneGuardCD=0`) loses one.
+
+## The search-feature campaign (M4)
+
+`tools/campaign.py` runs one SPRT per feature, in a fixed order, each on top
+of the features confirmed before it, with the same binary on both sides.
+The instrument is fixed per campaign and stored in `campaigns/m4_search.json`
+with the binary's bench signature; a resume with another binary or another
+instrument stops. `--plan` shows what runs next, `--report` prints the
+results as table rows. Ctrl-C stops it without recording the test in
+progress.
+
+The match runner sends `ucinewgame` before every game, so the same engine on
+both sides plays the same game twice with colours swapped. `test_match.py`
+checks that every pair then scores exactly 1. That is also the check for a
+test whose option changes nothing: its pairs all land in the middle.
