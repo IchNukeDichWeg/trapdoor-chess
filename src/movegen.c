@@ -1,0 +1,150 @@
+/* movegen.c -- legal move generation with check and pin masks.
+ *
+ * Trap Door differences from standard chess, all in this file:
+ *   - every target set is ANDed with the board mask (INNER after the drop),
+ *     so nothing moves onto a dropped square;
+ *   - promotion is to the last rank of the current board: rank 8 / rank 1
+ *     before the drop, rank 7 / rank 2 after it, and it is mandatory. A pawn
+ *     already on that rank at the drop has no target left and is frozen;
+ *   - castling only while countdown > 0 (the drop also clears the rights).
+ * Legality of the move that triggers the drop is judged here, on the 8x8
+ * board before the drop; pos_make applies the drop afterwards. */
+#include "movegen.h"
+
+static inline Bitboard promo_mask(int us, int dropped)
+{
+    if (!dropped)
+        return us == WHITE ? RANK_BB(7) : RANK_BB(0);
+    return (us == WHITE ? RANK_BB(6) : RANK_BB(1)) & INNER;
+}
+
+static inline int add_targets(Move *ml, int n, int from, Bitboard t)
+{
+    while (t)
+        ml[n++] = MAKE_MOVE(from, pop_lsb(&t), 0);
+    return n;
+}
+
+int gen_legal(const Pos *p, Move *ml)
+{
+    if (p->result != RES_NONE)
+        return 0;
+    int n = 0, us = p->side, them = us ^ 1;
+    const Bitboard *b = p->pcs[us];
+    Bitboard own = p->occ[us], opp = p->occ[them], all = p->all;
+    Bitboard bmask = pos_board_mask(p);
+    Bitboard kbb = b[KING];
+    int ksq = kbb ? lsb(kbb) : -1;
+    Bitboard checkmask = ~0ULL, pinned = 0;
+
+    if (ksq >= 0) {
+        Bitboard t = KING_ATT[ksq] & ~own & bmask;
+        Bitboard occ = all ^ kbb;   /* the king does not shield itself */
+        while (t) {
+            int s = pop_lsb(&t);
+            if (!pos_attackers(p, s, them, occ))
+                ml[n++] = MAKE_MOVE(ksq, s, 0);
+        }
+        if (more_than_one(p->checkers))
+            return n;
+        if (p->checkers)
+            checkmask = BETWEEN[ksq][lsb(p->checkers)] | p->checkers;
+        const Bitboard *o = p->pcs[them];
+        Bitboard snipers = (rook_att(ksq, 0) & (o[ROOK] | o[QUEEN])) |
+                           (bishop_att(ksq, 0) & (o[BISHOP] | o[QUEEN]));
+        while (snipers) {
+            Bitboard between = BETWEEN[ksq][pop_lsb(&snipers)] & all;
+            if (between && !more_than_one(between))
+                pinned |= between & own;
+        }
+    }
+    Bitboard target = ~own & bmask & checkmask;
+
+    /* knights: a pinned knight never has a move along the pin line */
+    Bitboard pcs = b[KNIGHT] & ~pinned;
+    while (pcs) {
+        int s = pop_lsb(&pcs);
+        n = add_targets(ml, n, s, KNIGHT_ATT[s] & target);
+    }
+    pcs = b[BISHOP] | b[QUEEN];
+    while (pcs) {
+        int s = pop_lsb(&pcs);
+        Bitboard t = bishop_att(s, all) & target;
+        if (pinned >> s & 1)
+            t &= LINE[ksq][s];
+        n = add_targets(ml, n, s, t);
+    }
+    pcs = b[ROOK] | b[QUEEN];
+    while (pcs) {
+        int s = pop_lsb(&pcs);
+        Bitboard t = rook_att(s, all) & target;
+        if (pinned >> s & 1)
+            t &= LINE[ksq][s];
+        n = add_targets(ml, n, s, t);
+    }
+
+    /* pawns */
+    Bitboard pmask = promo_mask(us, p->countdown == 0);
+    Bitboard start = us == WHITE ? RANK_BB(1) : RANK_BB(6);
+    int up = us == WHITE ? 8 : -8;
+    pcs = b[PAWN];
+    while (pcs) {
+        int s = pop_lsb(&pcs);
+        Bitboard t = PAWN_ATT[us][s] & opp & bmask;
+        int one = s + up;
+        if (one >= 0 && one < 64 && (bmask >> one & 1) && !(all >> one & 1)) {
+            t |= 1ULL << one;
+            int two = one + up;
+            if ((start >> s & 1) && (bmask >> two & 1) && !(all >> two & 1))
+                t |= 1ULL << two;
+        }
+        t &= checkmask;
+        if (pinned >> s & 1)
+            t &= LINE[ksq][s];
+        while (t) {
+            int to = pop_lsb(&t);
+            if (pmask >> to & 1) {
+                ml[n++] = MAKE_MOVE(s, to, QUEEN);
+                ml[n++] = MAKE_MOVE(s, to, ROOK);
+                ml[n++] = MAKE_MOVE(s, to, BISHOP);
+                ml[n++] = MAKE_MOVE(s, to, KNIGHT);
+            } else {
+                ml[n++] = MAKE_MOVE(s, to, 0);
+            }
+        }
+        /* e.p.: p->ep is set only when a legal capture exists, but there may
+         * be two capturers and only one of them legal, so test each one */
+        if (p->ep >= 0 && (PAWN_ATT[us][s] >> p->ep & 1)) {
+            int capsq = p->ep - up;
+            int ok = 1;
+            if (ksq >= 0) {
+                Bitboard occ = (all ^ (1ULL << s) ^ (1ULL << capsq)) | (1ULL << p->ep);
+                Pos q = *p;
+                q.pcs[them][PAWN] ^= 1ULL << capsq;
+                ok = !pos_attackers(&q, ksq, them, occ);
+            }
+            if (ok)
+                ml[n++] = MAKE_MOVE(s, p->ep, 0);
+        }
+    }
+
+    /* castling: before the drop only, king on its home square, not in check */
+    if (p->castling && p->countdown && !p->checkers) {
+        int home = us == WHITE ? 4 : 60;
+        int ks = us == WHITE ? CASTLE_WK : CASTLE_BK;
+        int qs = us == WHITE ? CASTLE_WQ : CASTLE_BQ;
+        if (kbb == 1ULL << home) {
+            if ((p->castling & ks) && (b[ROOK] >> (home + 3) & 1) &&
+                !(all & (3ULL << (home + 1))) &&
+                !pos_attackers(p, home + 1, them, all) &&
+                !pos_attackers(p, home + 2, them, all))
+                ml[n++] = MAKE_MOVE(home, home + 2, 0);
+            if ((p->castling & qs) && (b[ROOK] >> (home - 4) & 1) &&
+                !(all & (7ULL << (home - 3))) &&
+                !pos_attackers(p, home - 1, them, all) &&
+                !pos_attackers(p, home - 2, them, all))
+                ml[n++] = MAKE_MOVE(home, home - 2, 0);
+        }
+    }
+    return n;
+}

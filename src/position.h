@@ -1,0 +1,83 @@
+/* position.h -- one Trap Door position, copy-make.
+ *
+ * State beyond standard chess:
+ *   countdown  plies until the floor drops: 24 at the start, 1 before
+ *              Black's 12th move, 0 after the drop. Set from the FEN
+ *              fullmove number; the authority from then on.
+ *   result     set by the drop when a king falls ("King exploded" /
+ *              "Kings exploded"); such a position has no legal moves.
+ *
+ * Two keys. rkey is the repetition key: pieces, side, castling and the e.p.
+ * square only when an e.p. capture is legal (ep is kept canonical, so it is
+ * -1 otherwise). chess.com ignores the countdown for repetition, so rkey
+ * leaves it out. The TT key adds Z_COUNT[countdown]: a rook on a4 is safe at
+ * countdown 9 and lost at countdown 1.
+ *
+ * Unmake is free: pos_make writes the child into a separate Pos and the
+ * caller keeps the parent. */
+#pragma once
+#include <stdint.h>
+#include "bitboard.h"
+
+typedef uint16_t Move;   /* from | to << 6 | promo << 12, promo = KNIGHT..QUEEN */
+#define MOVE_FROM(m) ((m) & 63)
+#define MOVE_TO(m) (((m) >> 6) & 63)
+#define MOVE_PROMO(m) ((m) >> 12)
+#define MAKE_MOVE(f, t, p) ((Move)((f) | ((t) << 6) | ((p) << 12)))
+
+#define MAX_MOVES 512   /* the known maximum for a legal position is 218 */
+#define EMPTY 12          /* board[] code for an empty square; else c * 6 + pt */
+#define DROP_MOVE 12      /* the floor drops after Black's move with this number */
+#define START_COUNTDOWN 24
+
+enum { RES_NONE, RES_WHITE, RES_BLACK, RES_DRAW };   /* RES_WHITE = 1-0 */
+enum {
+    TERM_NONE, TERM_KING_EXPLODED, TERM_KINGS_EXPLODED, TERM_CHECKMATE,
+    TERM_STALEMATE, TERM_THREEFOLD, TERM_FIFTY
+};
+
+enum { CASTLE_WK = 1, CASTLE_WQ = 2, CASTLE_BK = 4, CASTLE_BQ = 8 };
+
+typedef struct {
+    Bitboard pcs[2][6];
+    Bitboard occ[2];
+    Bitboard all;
+    Bitboard checkers;      /* enemy pieces giving check to the side to move */
+    uint64_t rkey;          /* repetition key, no countdown */
+    uint8_t board[64];
+    int8_t side;
+    int8_t ep;              /* -1, or a square with a legal e.p. capture */
+    uint8_t castling;
+    uint8_t countdown;
+    uint8_t result;         /* RES_*, set only by a king falling */
+    uint8_t termination;    /* TERM_KING(S)_EXPLODED with result */
+    uint16_t halfmove;
+    uint16_t fullmove;
+} Pos;
+
+extern uint64_t Z_COUNT[START_COUNTDOWN + 1];
+
+#define START_FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+void pos_init(void);                               /* tables + Zobrist */
+int pos_set_fen(Pos *p, const char *fen, char *err, int errlen);
+void pos_fen(const Pos *p, char *out);             /* out >= 100 bytes */
+void pos_make(const Pos *p, Move m, Pos *child);
+uint64_t pos_rkey_scratch(const Pos *p);
+int pos_verify(const Pos *p);                      /* 1 = consistent */
+Bitboard pos_attackers(const Pos *p, int sq, int by, Bitboard occ);
+int pos_status(const Pos *p, int *termination);    /* RES_*, mate/stalemate/drop */
+
+static inline uint64_t pos_tt_key(const Pos *p)
+{
+    return p->rkey ^ Z_COUNT[p->countdown];
+}
+
+static inline Bitboard pos_board_mask(const Pos *p)
+{
+    return p->countdown ? ~0ULL : INNER;
+}
+
+void move_uci(Move m, char *out);                  /* out >= 6 bytes */
+const char *result_str(int res);
+const char *termination_str(int term);
