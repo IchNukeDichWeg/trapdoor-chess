@@ -80,7 +80,10 @@ makes every legal move, so the fuzz checks every child position too.
 UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys) and `bench`. `UCI_Variant` accepts only `trapdoor`.
-`go` arrives with the search in M3.
+Until the search lands in M3, `go` answers with a random legal move, chosen
+from the TT key, the game length and the `RandomSeed` option, so the same
+seed and game always give the same move. It exists only so the match runner
+has engines to play.
 
 `bench` is a perft over nine positions on both sides of the drop until the
 search exists. Its node count is the bench signature.

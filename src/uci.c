@@ -10,7 +10,9 @@
  *                keys, legal moves, FEN
  *   d            board, FEN, keys
  *   bench        fixed perft set, prints the node signature and speed
- *                (a perft bench until the search lands in M3) */
+ *                (a perft bench until the search lands in M3)
+ * Until M3, `go` answers with a reproducible random legal move (option
+ * RandomSeed), only so the match runner has something to play. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,7 @@ typedef struct {
 } Game;
 
 static Game game;
+static uint64_t random_seed = 0;   /* UCI option RandomSeed */
 
 static double now_s(void)
 {
@@ -257,6 +260,27 @@ static int parse_depth(const char *s)
     return (int)d;
 }
 
+/* M2 placeholder until the search lands (M3): a reproducible random legal
+ * move, chosen from the position's TT key, the game length and RandomSeed,
+ * so the match runner has two engines to play. */
+static void cmd_go(void)
+{
+    const Pos *p = &game.pos[game.n];
+    Move ml[MAX_MOVES];
+    int n = gen_legal(p, ml);
+    if (!n) {
+        printf("bestmove 0000\n");
+        return;
+    }
+    uint64_t x = pos_tt_key(p) ^ (random_seed * 0x9E3779B97F4A7C15ULL) ^ (uint64_t)game.n;
+    x ^= x >> 33;
+    x *= 0xFF51AFD7ED558CCDULL;
+    x ^= x >> 33;
+    char u[6];
+    move_uci(ml[x % (uint64_t)n], u);
+    printf("bestmove %s\n", u);
+}
+
 void uci_init(void)
 {
     char err[128];
@@ -280,6 +304,7 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "uci")) {
         printf("id name TrapDoorEngine\nid author IchNukeDichWeg\n");
         printf("option name UCI_Variant type combo default trapdoor var trapdoor\n");
+        printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
         printf("uciok\n");
     } else if (!strcmp(cmd, "isready")) {
         printf("readyok\n");
@@ -289,6 +314,8 @@ int uci_command(char *line)
         char *v = strstr(args, "value ");
         if (strstr(args, "UCI_Variant") && v && strncmp(v + 6, "trapdoor", 8))
             printf("info string error only UCI_Variant trapdoor is supported\n");
+        if (strstr(args, "RandomSeed") && v)
+            random_seed = strtoull(v + 6, NULL, 10);
     } else if (!strcmp(cmd, "position")) {
         cmd_position(args);
     } else if (!strcmp(cmd, "push")) {
@@ -316,6 +343,8 @@ int uci_command(char *line)
             printf(i ? " %s" : "%s", u);
         }
         printf("\n");
+    } else if (!strcmp(cmd, "go")) {
+        cmd_go();
     } else if (!strcmp(cmd, "state")) {
         cmd_state();
     } else if (!strcmp(cmd, "d")) {

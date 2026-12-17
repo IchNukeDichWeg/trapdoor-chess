@@ -6,7 +6,8 @@ The engine refuses FENs no game can reach, because its invariants (one king
 per side, a bounded move list, the side not to move out of check, a
 countdown of 0..24) depend on it. Each bad FEN below once crashed the engine
 or made it disagree with the oracle (review of 17.12.2026). Also checks that
-a refused `position` command leaves the previous game untouched.
+a refused `position` command leaves the previous game untouched, and that
+`go` answers with a legal, reproducible move.
 """
 
 import sys
@@ -94,6 +95,22 @@ def main():
     ok = eng.state()[3] == stale[3]
     fails += not ok
     print(f"  {'ok  ' if ok else 'FAIL'} castling rights without king and rook dropped")
+
+    # go (the random mover until M3): a legal move, the same one for the
+    # same seed and position, "0000" when there is none
+    eng.position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+    legal = eng.state()[5]
+    picks = []
+    for seed in (7, 7, 8):
+        eng.send(f"setoption name RandomSeed value {seed}")
+        eng.send("go")
+        picks.append(eng.until("bestmove")[-1].split()[1])
+    ok = all(m in legal for m in picks) and picks[0] == picks[1]
+    eng.position("8/6k1/8/8/2q5/8/1K6/8 w - - 0 13")   # stalemate
+    eng.send("go")
+    ok = ok and eng.until("bestmove")[-1] == "bestmove 0000"
+    fails += not ok
+    print(f"  {'ok  ' if ok else 'FAIL'} go: legal, reproducible, 0000 without moves ({picks})")
 
     # a refused position command keeps the previous game
     eng.position("4k3/8/8/8/8/8/8/4K3 w - - 0 1", ["e1e2"])

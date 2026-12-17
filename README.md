@@ -16,7 +16,7 @@ integration.
 |-----------|------|-------|
 | M0 | Project setup, oracle, `make test` | done |
 | M1 | Board, legal move generation, drop, keys, perft over UCI | done |
-| M2 | Referee, match runner, SPRT, opening EPD | next |
+| M2 | Referee, match runner, SPRT, opening EPD | in progress: SPRT and a random-move `go` done |
 | M3 | Search core and drop-aware hand-written eval | |
 | M4 | Full search feature set, each toggle measured | |
 | M5 | Texel-tuned eval | |
