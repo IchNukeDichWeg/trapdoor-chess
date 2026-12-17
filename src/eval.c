@@ -20,6 +20,8 @@
  *   king lost     a king that cannot be rescued in time is a lost game:
  *                 +-KING_LOST_SCORE, and 0 if both kings are doomed (both
  *                 kings falling is a draw).
+ *   king slack    a king on the rim that can still escape: 300 / 120 / 40
+ *                 when 0 / 1 / 2 moves are left to spare.
  */
 #include "eval.h"
 
@@ -55,18 +57,29 @@ static int rescue_cost(const Pos *p, int c, int pt, int sq)
     return (t & free_inner) ? 1 : 2;
 }
 
-/* Material colour c will lose at the drop, and whether its king falls. */
+/* A king on the rim that can still escape, by spare moves (slack). With
+ * no slack one check or block costs the tempo that loses the game: the
+ * first M3 matches lost 4 of 1,000 games to the greedy player that way,
+ * all with the king left on e1 (17.12.2026). */
+static const int KING_SLACK_PENALTY[3] = {300, 120, 40};
+
+/* Material colour c will lose at the drop plus its king's risk penalty,
+ * and whether its king falls. */
 static int doomed(const Pos *p, int c, int *king_lost)
 {
     int moves = c == p->side ? (p->countdown + 1) / 2 : p->countdown / 2;
+    int risk = 0;
     *king_lost = 0;
     Bitboard k = p->pcs[c][KING] & RIM;
     if (k) {
         int cost = rescue_cost(p, c, KING, lsb(k));
-        if (cost > moves)
+        if (cost > moves) {
             *king_lost = 1;
-        else
+        } else {
+            if (moves - cost < 3)
+                risk = KING_SLACK_PENALTY[moves - cost];
             moves -= cost;
+        }
     }
     /* most valuable type first; within a type the cheapest rescues first,
      * so the count never depends on square order (the colour-symmetry gate
@@ -88,7 +101,7 @@ static int doomed(const Pos *p, int c, int *king_lost)
             }
         lost += by_cost[2] * PIECE_VALUE[pt];
     }
-    return lost * (32 - p->countdown) / 32;
+    return lost * (32 - p->countdown) / 32 + risk;
 }
 
 static int side_score(const Pos *p, int c)
