@@ -88,6 +88,7 @@ TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanit
 
 test: release debug sanitize
 	$(PYTHON) oracle/test_trapdoor.py
+	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
 	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-debug --quick
@@ -102,6 +103,7 @@ test: release debug sanitize
 # divide on the debug build, 50,000 fuzz games.
 test-full: release debug sanitize
 	$(PYTHON) oracle/test_trapdoor.py --full
+	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
 	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_perft.py $(BUILD)/trapdoor-debug
