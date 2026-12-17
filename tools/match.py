@@ -88,6 +88,14 @@ class Player:
         finally:
             dog.cancel()
 
+    def new_game(self):
+        """ucinewgame before every game: the second game of a pair must not
+        start with the hash and history of the first, or two identical
+        engines do not play mirror games."""
+        self.send("ucinewgame")
+        self.send("isready")
+        self.wait_for("readyok")
+
     def bestmove(self, opening, moves, go):
         self.send(f"position fen {opening}" + (" moves " + " ".join(moves) if moves else ""))
         self.send(go)
@@ -121,6 +129,11 @@ def play_game(players, opening, go, max_plies):
     """players[0] plays White. Returns (result, termination, moves)."""
     game = td.Game(opening)
     moves = []
+    for p in players:
+        try:
+            p.new_game()
+        except (RuntimeError, OSError):
+            p.restart()   # still dead: its first move request loses the game
     while True:
         st = game.status()
         if st:

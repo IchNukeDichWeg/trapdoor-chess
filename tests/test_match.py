@@ -102,6 +102,11 @@ def main():
     seen = {g["termination"] for g in games}
     check("every ending type occurs", ENDINGS <= seen, f"missing {sorted(ENDINGS - seen)}")
 
+    # ucinewgame before each game: the same engine on both sides plays the
+    # same game twice with colours swapped, so every pair scores exactly 1
+    d = run_match(engine, engine, 30, ["--go", "go nodes 2000"], os.path.join(tmp, "mirror.json"))
+    check("identical engines play mirror pairs", d["ptnml"] == [0, 0, 30, 0, 0], str(d["ptnml"]))
+
     for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2")):
         d = run_match(engine, FAKE, 2, ["--a-opt", "Player=random", "--b-opt", f"Mode={mode}",
                                         "--timeout", timeout],
