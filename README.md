@@ -22,11 +22,13 @@ integration.
 | M5 | Texel-tuned eval | |
 | M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | |
 | M6 | NNUE, iterated | |
+| M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | |
 | M7 | Opening book, time management, Lazy SMP scaling | |
 
-M5b is not in the original prompt. It comes before M6 because the net
-needs a lot of self-play, and faster search means more games per hour.
-Node-identical speedups must keep the bench signature.
+M5b and M6b are not in the original prompt. M5b comes before M6 because
+the net needs a lot of self-play, and faster search means more games per
+hour. M6b speeds up the net itself, which is the most expensive part once
+it is in. Node-identical speedups must keep the bench signature.
 
 ## Layout
 
