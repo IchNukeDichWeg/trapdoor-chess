@@ -1,0 +1,635 @@
+{
+ "instrument": {
+  "go": "go nodes 50000",
+  "openings": "openings/trapdoor_2-6_seed2_20k.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 20000
+ },
+ "bench": 4231203,
+ "results": [
+  {
+   "test": "LMR",
+   "options": {
+    "LMR": "true"
+   },
+   "base": {},
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    29,
+    41,
+    228,
+    71,
+    137
+   ],
+   "llr": 2.953,
+   "date": "17.12.2026 21:45",
+   "seconds": 44
+  },
+  {
+   "test": "NullMove",
+   "options": {
+    "NullMove": "true"
+   },
+   "base": {
+    "LMR": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    166,
+    218,
+    1180,
+    293,
+    228
+   ],
+   "llr": 2.945,
+   "date": "17.12.2026 21:46",
+   "seconds": 223
+  },
+  {
+   "test": "RFP",
+   "options": {
+    "RFP": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    82,
+    132,
+    525,
+    152,
+    178
+   ],
+   "llr": 2.949,
+   "date": "17.12.2026 21:50",
+   "seconds": 127
+  },
+  {
+   "test": "Futility",
+   "options": {
+    "Futility": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    281,
+    491,
+    1922,
+    486,
+    390
+   ],
+   "llr": 2.957,
+   "date": "17.12.2026 21:52",
+   "seconds": 436
+  },
+  {
+   "test": "LMP",
+   "options": {
+    "LMP": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    65,
+    142,
+    555,
+    172,
+    149
+   ],
+   "llr": 2.952,
+   "date": "17.12.2026 21:59",
+   "seconds": 145
+  },
+  {
+   "test": "Aspiration",
+   "options": {
+    "Aspiration": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    76,
+    122,
+    526,
+    191,
+    144
+   ],
+   "llr": 2.945,
+   "date": "17.12.2026 22:02",
+   "seconds": 151
+  },
+  {
+   "test": "CheckExt",
+   "options": {
+    "CheckExt": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true"
+   },
+   "verdict": "REJECTED",
+   "ptnml": [
+    481,
+    806,
+    2502,
+    772,
+    426
+   ],
+   "llr": -2.953,
+   "date": "17.12.2026 22:04",
+   "seconds": 712
+  },
+  {
+   "test": "IIR",
+   "options": {
+    "IIR": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    751,
+    1408,
+    4629,
+    1471,
+    849
+   ],
+   "llr": 2.971,
+   "date": "17.12.2026 22:16",
+   "seconds": 1259
+  },
+  {
+   "test": "HistGravity",
+   "options": {
+    "HistGravity": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    317,
+    616,
+    2050,
+    684,
+    391
+   ],
+   "llr": 2.946,
+   "date": "17.12.2026 22:37",
+   "seconds": 521
+  },
+  {
+   "test": "LMRHist",
+   "options": {
+    "LMRHist": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    387,
+    650,
+    2421,
+    748,
+    449
+   ],
+   "llr": 2.961,
+   "date": "17.12.2026 22:46",
+   "seconds": 703
+  },
+  {
+   "test": "ContHist",
+   "options": {
+    "ContHist": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    896,
+    1560,
+    5747,
+    1676,
+    972
+   ],
+   "llr": 2.954,
+   "date": "17.12.2026 22:58",
+   "seconds": 1604
+  },
+  {
+   "test": "CaptHist",
+   "options": {
+    "CaptHist": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    800,
+    1594,
+    5483,
+    1604,
+    926
+   ],
+   "llr": 2.952,
+   "date": "17.12.2026 23:24",
+   "seconds": 1436
+  },
+  {
+   "test": "SEEPrune",
+   "options": {
+    "SEEPrune": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    129,
+    237,
+    897,
+    279,
+    209
+   ],
+   "llr": 2.947,
+   "date": "17.12.2026 23:48",
+   "seconds": 251
+  },
+  {
+   "test": "QsSEE",
+   "options": {
+    "QsSEE": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    81,
+    187,
+    663,
+    240,
+    153
+   ],
+   "llr": 2.97,
+   "date": "17.12.2026 23:52",
+   "seconds": 201
+  },
+  {
+   "test": "Delta",
+   "options": {
+    "Delta": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    723,
+    1349,
+    5015,
+    1487,
+    779
+   ],
+   "llr": 2.945,
+   "date": "17.12.2026 23:56",
+   "seconds": 1526
+  },
+  {
+   "test": "Improving",
+   "options": {
+    "Improving": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true"
+   },
+   "verdict": "REJECTED",
+   "ptnml": [
+    120,
+    206,
+    505,
+    139,
+    63
+   ],
+   "llr": -2.954,
+   "date": "18.12.2026 00:21",
+   "seconds": 176
+  },
+  {
+   "test": "CorrHist",
+   "options": {
+    "CorrHist": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    202,
+    414,
+    1370,
+    446,
+    290
+   ],
+   "llr": 2.964,
+   "date": "18.12.2026 00:24",
+   "seconds": 474
+  },
+  {
+   "test": "ProbCut",
+   "options": {
+    "ProbCut": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true",
+    "CorrHist": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    1564,
+    2871,
+    11064,
+    2875,
+    1626
+   ],
+   "llr": -0.484,
+   "date": "18.12.2026 00:32",
+   "seconds": 3005
+  },
+  {
+   "test": "Singular",
+   "options": {
+    "Singular": "true"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true",
+    "CorrHist": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    161,
+    278,
+    1062,
+    376,
+    213
+   ],
+   "llr": 2.945,
+   "date": "18.12.2026 01:22",
+   "seconds": 284
+  },
+  {
+   "test": "NullMinCD=3",
+   "options": {
+    "NullMinCD": "3"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true",
+    "CorrHist": "true",
+    "Singular": "true"
+   },
+   "verdict": "REJECTED",
+   "ptnml": [
+    381,
+    1237,
+    7064,
+    1254,
+    337
+   ],
+   "llr": -2.962,
+   "date": "18.12.2026 01:27",
+   "seconds": 1689
+  },
+  {
+   "test": "PruneGuardCD=1",
+   "options": {
+    "PruneGuardCD": "1"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true",
+    "CorrHist": "true",
+    "Singular": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    34,
+    85,
+    489,
+    146,
+    94
+   ],
+   "llr": 2.958,
+   "date": "18.12.2026 01:55",
+   "seconds": 137
+  },
+  {
+   "test": "QsDropAll=false",
+   "options": {
+    "QsDropAll": "false"
+   },
+   "base": {
+    "LMR": "true",
+    "NullMove": "true",
+    "RFP": "true",
+    "Futility": "true",
+    "LMP": "true",
+    "Aspiration": "true",
+    "IIR": "true",
+    "HistGravity": "true",
+    "LMRHist": "true",
+    "ContHist": "true",
+    "CaptHist": "true",
+    "SEEPrune": "true",
+    "QsSEE": "true",
+    "Delta": "true",
+    "CorrHist": "true",
+    "Singular": "true",
+    "PruneGuardCD": "1"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    205,
+    563,
+    2180,
+    635,
+    264
+   ],
+   "llr": 2.95,
+   "date": "18.12.2026 01:57",
+   "seconds": 628
+  }
+ ]
+}
