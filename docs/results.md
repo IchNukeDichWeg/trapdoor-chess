@@ -34,3 +34,40 @@ different instruments are never pooled.
 | 17.12.2026 | Apple M5 Pro | M4 bench, depth 7 | each option alone vs 4,231,203 | Aspiration 4,052,091; CheckExt 7,533,909; NullMove 2,673,151; RFP 694,177; Futility 2,765,774; LMP 1,898,721; LMR 591,762; HistGravity 4,299,613; SEEPrune 3,253,517; QsSEE 3,787,386; Delta 3,359,073; IIR 4,172,000; CaptHist 4,657,915; ContHist 4,223,674; ProbCut 2,751,769; Singular 4,530,694; QsDropAll off 4,066,756; all together 153,208 |
 | 17.12.2026 | Apple M5 Pro | `tools/match.py`, 17 workers, seed 2 openings | game rate, LMR on vs off | go nodes 5000: 160 games/s; 20000: 42 games/s; 50000: 18 games/s. LMR at those budgets (400 pairs, runner without ucinewgame): +47.19 +/- 20.84, +61.88 +/- 20.98, +91.06 +/- 20.14; at 50000 with ucinewgame, 500 pairs: +86.89 +/- 18.52 |
 | 17.12.2026 | Apple M5 Pro | SPRT [0, 4] normalized, simulated with the 50k-node pair spread, 30 runs each | pairs to a verdict | 0 Elo: median 14,600, 11 of 30 reach 20,000 without one; +10: 2,300; +25: 1,050; +60: 500 |
+
+## M4 search-feature campaign (18.12.2026)
+
+Apple M5 Pro, 17 workers, `tools/campaign.py`, go nodes 50000,
+`openings/trapdoor_2-6_seed2_20k.epd`, SPRT [0, 4] normalized, at most
+20,000 pairs, binary at bench 4,231,203 (4f4e4ce..d8aac45), about 4.4 h.
+Each test ran on top of every CONFIRMED test above it. Every run but
+ProbCut stopped at a bound, so its Elo is a verdict, not an effect size.
+State: `campaigns/m4_search.json`.
+
+| Test | Verdict | Pairs | Elo | LLR | Ptnml |
+|---|---|---|---|---|---|
+| LMR | CONFIRMED | 506 | +86.18 +/- 18.36 | +2.953 | 29 / 41 / 228 / 71 / 137 |
+| NullMove | CONFIRMED | 2,085 | +16.59 +/- 7.45 | +2.945 | 166 / 218 / 1180 / 293 / 228 |
+| RFP | CONFIRMED | 1,069 | +34.56 +/- 11.53 | +2.949 | 82 / 132 / 525 / 152 / 178 |
+| Futility | CONFIRMED | 3,570 | +10.37 +/- 5.77 | +2.957 | 281 / 491 / 1922 / 486 / 390 |
+| LMP | CONFIRMED | 1,083 | +31.85 +/- 10.68 | +2.952 | 65 / 142 / 555 / 172 / 149 |
+| Aspiration | CONFIRMED | 1,059 | +33.73 +/- 11.03 | +2.945 | 76 / 122 / 526 / 191 / 144 |
+| CheckExt | REJECTED | 4,987 | -5.02 +/- 4.93 | -2.953 | 481 / 806 / 2502 / 772 / 426 |
+| IIR | CONFIRMED | 9,108 | +4.94 +/- 3.60 | +2.971 | 751 / 1408 / 4629 / 1471 / 849 |
+| HistGravity | CONFIRMED | 4,058 | +9.25 +/- 5.39 | +2.946 | 317 / 616 / 2050 / 684 / 391 |
+| LMRHist | CONFIRMED | 4,655 | +8.29 +/- 5.04 | +2.961 | 387 / 650 / 2421 / 748 / 449 |
+| ContHist | CONFIRMED | 10,851 | +4.29 +/- 3.25 | +2.954 | 896 / 1560 / 5747 / 1676 / 972 |
+| CaptHist | CONFIRMED | 10,407 | +4.37 +/- 3.29 | +2.952 | 800 / 1594 / 5483 / 1604 / 926 |
+| SEEPrune | CONFIRMED | 1,751 | +20.06 +/- 8.38 | +2.947 | 129 / 237 / 897 / 279 / 209 |
+| QsSEE | CONFIRMED | 1,324 | +25.90 +/- 9.45 | +2.970 | 81 / 187 / 663 / 240 / 153 |
+| Delta | CONFIRMED | 9,353 | +4.64 +/- 3.42 | +2.945 | 723 / 1349 / 5015 / 1487 / 779 |
+| Improving | REJECTED | 1,033 | -30.52 +/- 10.75 | -2.954 | 120 / 206 / 505 / 139 / 63 |
+| CorrHist | CONFIRMED | 2,722 | +13.28 +/- 6.65 | +2.964 | 202 / 414 / 1370 / 446 / 290 |
+| ProbCut | NULL | 20,000 | +1.11 +/- 2.32 | -0.484 | 1564 / 2871 / 11064 / 2875 / 1626 |
+| Singular | CONFIRMED | 2,090 | +16.80 +/- 7.54 | +2.945 | 161 / 278 / 1062 / 376 / 213 |
+| NullMinCD=3 | REJECTED | 10,273 | -1.20 +/- 2.43 | -2.962 | 381 / 1237 / 7064 / 1254 / 337 |
+| PruneGuardCD=1 | CONFIRMED | 848 | +37.22 +/- 10.79 | +2.958 | 34 / 85 / 489 / 146 / 94 |
+| QsDropAll=false | CONFIRMED | 3,847 | +8.58 +/- 4.90 | +2.950 | 205 / 563 / 2180 / 635 / 264 |
+
+With the confirmed defaults (91a5e41) the bench is 89,757, tactics 212/212
+at 20,000 nodes, and symtest over 3,000 games finds 0 failures.

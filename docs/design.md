@@ -109,9 +109,12 @@ spends more time around moves 8-13.
 
 ## Search features (M4)
 
-Every feature from PROMPT 5.2 has its own UCI option (`uci` lists them)
-and stays off until its SPRT accepts it. With every option at its default
-the search is the M3 core, node for node. Starting values come from Pygin's
+Every feature from PROMPT 5.2 has its own UCI option (`uci` lists them).
+The defaults follow the campaign of 18.12.2026 (docs/results.md): on
+unless REJECTED or NULL. CheckExt, Improving and ProbCut are off,
+NullMinCD stays 5, PruneGuardCD is 1, and QsDropAll is off. With every
+option off, QsDropAll on and PruneGuardCD 2, the search is the M3 core,
+node for node. Starting values come from Pygin's
 `csearch.c` and are not tuned here. The engine answers an option name it
 does not know with `info string error unknown option`, and the match runner
 stops on that, because a misspelt name would leave two identical engines
@@ -139,8 +142,8 @@ playing and the test would read as NULL.
 | `CorrHist` | correction history on the pruning eval, bucketed by pawns and countdown | +-64 cp |
 | `ProbCut` | a capture that beats beta + margin at depth - 4 cuts the node (no TT store, as Pygin) | 200 cp, depth >= 5 |
 | `Singular` | extend the TT move when every other move fails below TT score - 2 x depth; multicut | depth >= 6 |
-| `PruneGuardCD` | no RFP, futility, LMP, SEE pruning, ProbCut, delta or QsSEE while the countdown is 1 to this | 2 |
-| `QsDropAll` | quiescence searches every move at countdown 1 (the M3 behaviour) | on |
+| `PruneGuardCD` | no RFP, futility, LMP, SEE pruning, ProbCut, delta or QsSEE while the countdown is 1 to this | 1 (started at 2) |
+| `QsDropAll` | quiescence searches every move at countdown 1 (the M3 behaviour) | off since the campaign |
 
 How they meet the drop:
 
@@ -149,9 +152,10 @@ How they meet the drop:
   1-4 either (`NullMinCD`, PROMPT 5.2). A null move resets the halfmove
   clock, so no repetition reaches across it.
 - Forward pruning trusts the static eval, which prices the drop only
-  roughly. `PruneGuardCD` keeps it away from the last two plies before the
+  roughly. `PruneGuardCD` keeps it away from the last plies before the
   drop. With the guard at 0, RFP loses one of the 212 drop tactics even at
-  20,000 nodes; with it at 2, every feature keeps all 212.
+  20,000 nodes. The campaign started at 2 and confirmed 1 over it; with 1
+  and every confirmed feature on, the tactics stay at 212.
 - Singular starts at depth 6. Pygin uses 7, but the campaign's 50,000-node
   searches reach depth 7-8, so at 7 the test would almost never run.
 - With `Improving`, futility uses the larger margin on an improving node,

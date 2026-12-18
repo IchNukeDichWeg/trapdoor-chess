@@ -18,7 +18,7 @@ integration.
 | M1 | Board, legal move generation, drop, keys, perft over UCI | done |
 | M2 | Referee, match runner, SPRT, opening EPD | done 17.12.2026 |
 | M3 | Search core and drop-aware hand-written eval | done 17.12.2026 |
-| M4 | Full search feature set, each toggle measured | features built, campaign to run |
+| M4 | Full search feature set, each toggle measured | done 18.12.2026 |
 | M5 | Texel-tuned eval | |
 | M6 | NNUE, iterated | |
 | M7 | Opening book, time management, Lazy SMP scaling | |
