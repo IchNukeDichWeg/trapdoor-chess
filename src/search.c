@@ -4,21 +4,22 @@
  * the countdown, mate-distance pruning, move ordering by TT move, MVV-LVA,
  * killers, history and a rescue bonus.
  *
- * M4 features, each behind a UCI option (OPTS below, with its status).
- * Every toggle is off unless an SPRT accepted it; with all of them off the
- * search is node-identical to the M3 core (the bench signature proves it).
+ * M4 features, each behind a UCI option (OPTS below, with its verdict).
+ * An option is on only if its SPRT accepted it; with all of them off (and
+ * QsDropAll on, PruneGuardCD 2) the search is node-identical to the M3 core.
  * Starting values come from Pygin's csearch.c and are not re-tuned here.
  * Drop rules for all of them (PROMPT 5.2):
  *   - no null move at countdown 1-4: a null move also takes a ply off the
  *     countdown, and it must never be the move that drops the floor;
  *   - no futility-type pruning (RFP, futility, LMP, SEE pruning, ProbCut)
- *     at countdown 1-2, where the eval cannot price the drop well enough.
+ *     at countdown 1 (PruneGuardCD; PROMPT 5.2 started at 1-2, and 1 won
+ *     the SPRT), where the eval cannot price the drop well enough.
  *
  * Drop awareness:
  *   - A king that fell is terminal at that ply (pos->result), checked
  *     before mate and stalemate, the same order as the rules.
  *   - Quiescence searches every move, not only captures, when the next move
- *     (QsDropAll, on by default)
+ *     (QsDropAll, off by default since its SPRT)
  *     triggers the drop (countdown 1): any move crosses it, and the rim
  *     pieces and kings it removes decide the line.
  *   - Before the drop a quiet move from a rim square to an inner square
@@ -49,44 +50,47 @@
 #define EVAL_NONE (-INF - 1)
 
 /* ---- options --------------------------------------------------------- */
-static int opt_qs_drop_all = 1, opt_aspiration, opt_check_ext, opt_null,
-           opt_rfp, opt_futility, opt_lmp, opt_lmr, opt_hist_gravity,
-           opt_lmr_hist, opt_see_prune, opt_qs_see, opt_delta, opt_iir,
-           opt_improving, opt_capt_hist, opt_cont_hist, opt_corr_hist,
-           opt_probcut, opt_singular;
+/* Defaults are the M4 campaign verdicts (campaigns/m4_search.json, go nodes
+ * 50000, SPRT [0, 4] normalized, 18.12.2026): CONFIRMED options are on,
+ * REJECTED and NULL ones off. */
+static int opt_qs_drop_all = 0, opt_aspiration = 1, opt_check_ext, opt_null = 1,
+           opt_rfp = 1, opt_futility = 1, opt_lmp = 1, opt_lmr = 1, opt_hist_gravity = 1,
+           opt_lmr_hist = 1, opt_see_prune = 1, opt_qs_see = 1, opt_delta = 1, opt_iir = 1,
+           opt_improving, opt_capt_hist = 1, opt_cont_hist = 1, opt_corr_hist = 1,
+           opt_probcut, opt_singular = 1;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
-static int opt_guard_cd = 2;      /* no futility-type pruning at countdown 1..this */
+static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
-/* One UCI option per toggle (PROMPT 5.2). status: "pending" until its SPRT,
- * then "confirmed" or "rejected"; docs/results.md has the numbers. */
+/* One UCI option per toggle (PROMPT 5.2), with its campaign verdict;
+ * docs/results.md has the numbers. */
 static const struct {
     const char *name;
     int *var;
     int min, max;   /* max 1: a check option */
     const char *status;
 } OPTS[] = {
-    {"QsDropAll", &opt_qs_drop_all, 0, 1, "M3 behaviour, on; off is pending"},
-    {"Aspiration", &opt_aspiration, 0, 1, "pending"},
-    {"CheckExt", &opt_check_ext, 0, 1, "pending"},
-    {"NullMove", &opt_null, 0, 1, "pending"},
-    {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; lower is pending"},
-    {"RFP", &opt_rfp, 0, 1, "pending"},
-    {"Futility", &opt_futility, 0, 1, "pending"},
-    {"LMP", &opt_lmp, 0, 1, "pending"},
-    {"LMR", &opt_lmr, 0, 1, "pending"},
-    {"HistGravity", &opt_hist_gravity, 0, 1, "pending"},
-    {"LMRHist", &opt_lmr_hist, 0, 1, "pending, acts only with LMR"},
-    {"SEEPrune", &opt_see_prune, 0, 1, "pending"},
-    {"QsSEE", &opt_qs_see, 0, 1, "pending"},
-    {"Delta", &opt_delta, 0, 1, "pending"},
-    {"IIR", &opt_iir, 0, 1, "pending"},
-    {"Improving", &opt_improving, 0, 1, "pending, acts through RFP, futility and LMR"},
-    {"CaptHist", &opt_capt_hist, 0, 1, "pending"},
-    {"ContHist", &opt_cont_hist, 0, 1, "pending"},
-    {"CorrHist", &opt_corr_hist, 0, 1, "pending, acts through the pruning eval"},
-    {"ProbCut", &opt_probcut, 0, 1, "pending"},
-    {"Singular", &opt_singular, 0, 1, "pending"},
-    {"PruneGuardCD", &opt_guard_cd, 0, 25, "2 per PROMPT 5.2"},
+    {"QsDropAll", &opt_qs_drop_all, 0, 1, "off CONFIRMED (the M3 behaviour was on)"},
+    {"Aspiration", &opt_aspiration, 0, 1, "CONFIRMED"},
+    {"CheckExt", &opt_check_ext, 0, 1, "REJECTED"},
+    {"NullMove", &opt_null, 0, 1, "CONFIRMED"},
+    {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; 3 REJECTED"},
+    {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
+    {"Futility", &opt_futility, 0, 1, "CONFIRMED"},
+    {"LMP", &opt_lmp, 0, 1, "CONFIRMED"},
+    {"LMR", &opt_lmr, 0, 1, "CONFIRMED"},
+    {"HistGravity", &opt_hist_gravity, 0, 1, "CONFIRMED"},
+    {"LMRHist", &opt_lmr_hist, 0, 1, "CONFIRMED, acts only with LMR"},
+    {"SEEPrune", &opt_see_prune, 0, 1, "CONFIRMED"},
+    {"QsSEE", &opt_qs_see, 0, 1, "CONFIRMED"},
+    {"Delta", &opt_delta, 0, 1, "CONFIRMED"},
+    {"IIR", &opt_iir, 0, 1, "CONFIRMED"},
+    {"Improving", &opt_improving, 0, 1, "REJECTED, acts through RFP, futility and LMR"},
+    {"CaptHist", &opt_capt_hist, 0, 1, "CONFIRMED"},
+    {"ContHist", &opt_cont_hist, 0, 1, "CONFIRMED"},
+    {"CorrHist", &opt_corr_hist, 0, 1, "CONFIRMED, acts through the pruning eval"},
+    {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
+    {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
+    {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
 };
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
 
