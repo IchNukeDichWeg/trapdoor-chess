@@ -215,7 +215,7 @@ The colour-symmetry gate found an early version of this term that spent
 the moves in square order within a type. A mirrored board could then save a
 different number of pieces (72 of 188,492 positions disagreed).
 
-## Training data (M5)
+## Training data and the tuner (M5)
 
 `datagen PATH GAMES SEED NODES` plays self-play games into one file: 4-8
 random moves from the start position, then a search of NODES nodes per
@@ -232,6 +232,16 @@ a seed per shard, so the data does not depend on the number of workers.
 8 GB of disk are free. That and Ctrl-C lose only the shards in progress, and
 the same command goes on. `meta.json` in the data directory holds the bench signature, the nodes and
 the seed, and a run that does not match it stops.
+
+`tools/texel.c` (`make texel`) fits the weights to the game results with
+Newton's method. The eval is linear in its weights, so the logistic loss has
+one minimum and 3-4 steps reach it. Pygin's tuner needs coordinate descent
+for the same job. A Gaussian prior around the hand values keeps weights the
+data says little about where they were (`--sigma`, 50 cp). The win-rate
+scale is fitted on the hand weights first and then held, because the search
+margins are in centipawns. One game in ten is held out, always whole games,
+and two games with the same random opening (the same game) land on the same
+side.
 
 ## Protocol
 

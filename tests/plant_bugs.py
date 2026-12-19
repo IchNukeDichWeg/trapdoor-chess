@@ -98,6 +98,10 @@ BUGS = [
      "return popcount(p->all) <= 3;", "return 0;"),
     ("data: the hash survives into the next game", "datagen.c",
      "    search_clear();\n    for (;;) {", "    for (;;) {"),
+    ("data: the trace of the tempo has one sign", "eval.c",
+     "TRACE(w->tempo[0], t * cd);", "TRACE(w->tempo[0], cd);"),
+    ("data: the trace of lost material ignores the count", "eval.c",
+     "TRACE(w->lost[1][pt], sign * n * (TAPER - cd));", "TRACE(w->lost[1][pt], n ? sign * (TAPER - cd) : 0);"),
 ]
 
 SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data"]
@@ -125,7 +129,8 @@ def check(build):
     res["symmetry"] = run([PY, f"{T}/test_symmetry.py", rel])[0] != 0
     res["tactics"] = run([PY, f"{T}/test_tactics.py", rel])[0] != 0
     # both builds: the second must write the bytes of the first
-    res["data"] = run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0
+    res["data"] = (run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0 or
+                   run([PY, f"{T}/test_texel.py", rel, os.path.join(build, "texel")])[0] != 0)
     return res
 
 
@@ -134,6 +139,8 @@ def build(scratch, tag, plant=None):
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(os.path.join(ROOT, "src"), os.path.join(d, "src"))
     shutil.copy(os.path.join(ROOT, "Makefile"), d)
+    os.makedirs(os.path.join(d, "tools"))
+    shutil.copy(os.path.join(ROOT, "tools", "texel.c"), os.path.join(d, "tools"))
     if plant:
         name, fname, old, new = plant
         path = os.path.join(d, "src", fname)
@@ -142,7 +149,7 @@ def build(scratch, tag, plant=None):
             print(f"  plant failed, pattern count {text.count(old)}: {name}")
             sys.exit(2)
         open(path, "w").write(text.replace(old, new))
-    rc, out = run(["make", "-s", "-C", d, "release", "debug"])
+    rc, out = run(["make", "-s", "-C", d, "release", "debug", "texel"])
     if rc:
         print(f"  build failed: {tag}\n{out}")
         sys.exit(2)

@@ -98,6 +98,25 @@ The tactics suite has no position where a stalemate must be avoided. Its
 proof can only tell a win, a loss and "anything else" apart, and a
 stalemate falls under "anything else", like a game that goes on.
 
+The M5 bugs were run on 19.12.2026 against the suites in this table only;
+the eval row ran again because its line of code moved.
+
+| Planted bug | datagen | texel | symmetry | bench |
+|---|---|---|---|---|
+| eval: pawn advance counted from White's side for Black too | - | - | caught | caught |
+| data: the result is White's for both sides | caught | - | - | - |
+| data: the check flag is never set | caught | - | - | - |
+| data: bare kings play on | caught | - | - | - |
+| data: the hash survives into the next game | caught | - | - | - |
+| data: the trace of the tempo has one sign | - | caught | - | - |
+| data: the trace of lost material ignores the count | - | caught | - | - |
+
+`tests/test_datagen.py` decodes a data file with its own reader and replays
+every game through the oracle: position, countdown, check flag, move and
+result must all agree. `tests/test_texel.py` runs the tuner's self-test,
+which compares the trace with the eval on every position and has to find
+hidden weights again, and feeds it six damaged files, which it must refuse.
+
 ## The drop tactics suite (gate 4.5)
 
 `tools/gen_tactics.py` takes positions 1-4 plies before the drop from 300
