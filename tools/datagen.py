@@ -2,6 +2,7 @@
 
     python3 tools/datagen.py data/m5 --games 150000 --nodes 5000
     python3 tools/datagen.py data/v1 --until 14:00 --nodes 20000
+    python3 tools/datagen.py data/v2 --until 07:00 --nodes 20000 --net nets/NAME.nnue
 
 Writes DIR/shard_00000.tdd, shard_00001.tdd, ... with GAMES_PER_SHARD games
 each (format: src/data.h). Every shard has its own seed, made from --seed
@@ -11,9 +12,12 @@ written as .part and renamed when it is complete.
 --until stops at that local time (tomorrow if it has passed today), with or
 without --games. The run also stops when the disk has less than MIN_FREE_GB left.
 Ctrl-C and both of these drop the unfinished shards and keep the rest; the
-same command goes on from there. DIR/meta.json records the nodes, the seed
-and the bench signature, and a run that does not match it stops, because
-data from two engines must not land in one directory unnoticed. A second run
+same command goes on from there. DIR/meta.json records the nodes, the seed,
+the hash of the net and the bench signature (with the net), and a run that
+does not match it stops, because data from two engines must not land in one
+directory unnoticed. --net is copied to DIR/net.nnue and the engines load the
+copy: every shard starts a new engine, so a file that changes during the run
+would otherwise mix two nets. The copy is checked before every shard. A second run
 in the same directory is refused while the first one is going.
 """
 
@@ -21,6 +25,7 @@ import argparse
 import datetime
 import fcntl
 import glob
+import hashlib
 import itertools
 import json
 import os
@@ -36,14 +41,24 @@ MIN_FREE_GB = 8
 HASH_MB = 16     # 5,000 nodes do not fill more, and it is cleared every game
 
 
-def bench(engine):
-    out = subprocess.run([engine, "bench"], capture_output=True, text=True, timeout=120).stdout
+def file_hash(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def bench(engine, net):
+    script = (f"setoption name EvalFile value {net}\n" if net else "") + "bench\nquit\n"
+    out = subprocess.run([engine], input=script, capture_output=True, text=True, timeout=120).stdout
+    for line in out.splitlines():
+        if line.startswith("info string error"):     # else it would play without the net
+            sys.exit(line)
     return int(out.split("Nodes searched:")[1].split()[0])
 
 
 class Run:
-    def __init__(self, a, todo):
+    def __init__(self, a, todo, net_hash):
         self.a, self.todo = a, iter(todo)
+        self.net, self.net_hash = os.path.join(a.dir, "net.nnue"), net_hash
         self.lock = threading.Lock()
         self.games = self.positions = 0      # of this run, for the rate
         self.stopped = None     # why the run ends before its last shard
@@ -67,6 +82,8 @@ class Run:
         part = path + ".part"
         if os.path.exists(part):
             os.remove(part)
+        if self.net_hash and file_hash(self.net) != self.net_hash:
+            raise RuntimeError(f"{self.net} changed during the run")
         # its own session: Ctrl-C reaches this script only, which then stops
         # the engines itself
         with self.lock:     # with the lock, so stop() cannot miss a new engine
@@ -76,7 +93,8 @@ class Run:
                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
             self.procs.add(p)
         seed = self.a.seed * 1000000 + shard
-        p.stdin.write(f"setoption name Hash value {HASH_MB}\n"
+        use = f"setoption name EvalFile value {self.net}\n" if self.net_hash else ""
+        p.stdin.write(f"{use}setoption name Hash value {HASH_MB}\n"
                       f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}\nquit\n")
         p.stdin.close()
         done, last = False, 0
@@ -113,6 +131,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    ap.add_argument("--net", help="a .nnue file; without it the hand-written eval plays")
     a = ap.parse_args()
     a.engine = os.path.abspath(a.engine)
     if " " in a.dir:
@@ -129,9 +148,17 @@ def main():
         if end <= now:
             end += datetime.timedelta(days=1)
         end = end.timestamp()
-    os.makedirs(a.dir, exist_ok=True)
+    net = None
+    if a.net is not None:       # an empty name is an error too, not "no net"
+        try:
+            with open(a.net, "rb") as f:
+                net = f.read()
+        except OSError as e:
+            sys.exit(f"--net: {e}")
     meta = {"format": 1, "nodes": a.nodes, "seed": a.seed, "hash_mb": HASH_MB,
-            "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine)}
+            "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine, a.net),
+            "net": None if net is None else hashlib.sha256(net).hexdigest()}
+    os.makedirs(a.dir, exist_ok=True)
     lock = open(os.path.join(a.dir, "lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -139,14 +166,23 @@ def main():
         sys.exit(f"another run is writing to {a.dir}")
     mpath = os.path.join(a.dir, "meta.json")
     if os.path.exists(mpath):
-        old = json.load(open(mpath))
+        try:
+            old = {"net": None, **json.load(open(mpath))}   # v1 is older than --net
+        except ValueError:
+            sys.exit(f"{mpath} is damaged")
         if old != meta:
             sys.exit(f"{mpath} says {old}, this run is {meta}: use another directory")
     elif glob.glob(os.path.join(a.dir, "*.tdd")):
         sys.exit(f"{a.dir} holds data without a meta.json")
     else:
-        with open(mpath, "w") as f:
+        with open(mpath + ".part", "w") as f:
             json.dump(meta, f, indent=1)
+        os.replace(mpath + ".part", mpath)
+    if net is not None:
+        copy = os.path.join(a.dir, "net.nnue")
+        with open(copy + ".part", "wb") as f:
+            f.write(net)
+        os.replace(copy + ".part", copy)
 
     def there(s):
         return os.path.exists(os.path.join(a.dir, f"shard_{s:05d}.tdd"))
@@ -165,7 +201,7 @@ def main():
     print(f"{f'{total:,} games' if total else 'no game limit'}"
           f"{f', until {a.until}' if end else ''}, {kept:,} games already there, "
           f"{workers} workers", flush=True)
-    run = Run(a, todo)
+    run = Run(a, todo, meta["net"])
     threads = [threading.Thread(target=run.worker, daemon=True) for _ in range(workers)]
     t0 = last = time.time()
     for t in threads:

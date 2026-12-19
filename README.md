@@ -120,6 +120,8 @@ python3 tools/train.py run data/v1.pack --name v1
 
 The net lands in `nets/`, with its hash in the name, and the UCI option
 `EvalFile` loads it. A net counts as better only after it wins an SPRT match.
+`tools/datagen.py` with `--net nets/NAME.nnue` then makes the data for the
+next one.
 
 ## Results
 

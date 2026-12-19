@@ -115,7 +115,14 @@ the eval row ran again because its line of code moved.
 
 `tests/test_datagen.py` decodes a data file with its own reader and replays
 every game through the oracle: position, countdown, check flag, move and
-result must all agree. `tests/test_texel.py` runs the tuner's self-test,
+result must all agree. It also runs `tools/datagen.py` with a random net: the
+shards must match what the engine writes with that net, and another net, no
+net, a damaged net or a changed copy must stop the run. Ten bugs planted in
+the script by hand were all caught: net not loaded, hash not recorded, hash
+not compared, the original file loaded instead of the copy, copy not checked,
+damaged copy, engine error ignored, empty name accepted, crash on a damaged
+`meta.json`, data from before `--net` refused.
+`tests/test_texel.py` runs the tuner's self-test,
 which compares the trace with the eval on every position and has to find
 hidden weights again, and feeds it six damaged files, which it must refuse.
 

@@ -230,8 +230,24 @@ replayed from its records. NNUE training (M6) will read the same files.
 a seed per shard, so the data does not depend on the number of workers.
 `--until HH:MM` stops it at a local time, and it also stops when less than
 8 GB of disk are free. That and Ctrl-C lose only the shards in progress, and
-the same command goes on. `meta.json` in the data directory holds the bench signature, the nodes and
-the seed, and a run that does not match it stops.
+the same command goes on. `meta.json` in the data directory holds the bench
+signature, the nodes, the seed and the hash of the net, and a run that does
+not match it stops.
+
+`--net FILE` makes the engines play with a net. The script copies the file
+to `net.nnue` in the data directory and loads the copy, so the data keeps the
+net that made it. Measured on 19.12.2026 with 17 workers on an Apple M5 Pro,
+3,400 games per row, engine 479c4d8 and net `v1k200_f6b03b6ffed0`:
+
+| Eval | Nodes per move | Positions per second | Median depth | Positions left after packing |
+|---|---|---|---|---|
+| net | 20,000 | 2,080 | 10 | 61 % |
+| net | 10,000 | 3,320 | 9 | 60 % |
+| hand-written | 20,000 | 5,330 | 11 | 61 % |
+
+The rates are low, because in such a short run some workers finish early.
+With all workers busy to the end, 10,000 nodes with the net gave 4,060
+positions per second over 70 seconds. No game was a copy of another one.
 
 `tools/texel.c` (`make texel`) fits the weights to the game results with
 Newton's method. The eval is linear in its weights, so the logistic loss has
