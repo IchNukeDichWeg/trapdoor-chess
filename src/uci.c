@@ -388,6 +388,30 @@ static void cmd_go(char *args)
     printf("bestmove %s\n", m ? u : "0000");
 }
 
+/* gen_noisy must give the captures and promotions of gen_legal, and
+ * has_legal whether it gives anything. Returns 0 if consistent. */
+static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
+{
+    Move q[MAX_MOVES];
+    int nq = gen_noisy(p, q), want = 0;
+    for (int i = 0; i < na; i++) {
+        int from = MOVE_FROM(a[i]), to = MOVE_TO(a[i]), found = 0;
+        if (p->board[to] == EMPTY && !MOVE_PROMO(a[i]) &&
+            !(to == p->ep && p->board[from] % 6 == PAWN))
+            continue;
+        want++;
+        for (int j = 0; j < nq && !found; j++)
+            found = q[j] == a[i];
+        if (!found)
+            return snprintf(why, whylen, "gen_noisy misses a move"), 1;
+    }
+    if (nq != want)
+        return snprintf(why, whylen, "gen_noisy gives %d moves, not %d", nq, want), 1;
+    if (has_legal(p) != (na > 0))
+        return snprintf(why, whylen, "has_legal is wrong with %d moves", na), 1;
+    return 0;
+}
+
 /* gate 4.4: the flipped position must have the same eval (side to move's
  * view) and the mirrored move list. Returns 0 if consistent. */
 static int sym_check(const Pos *p, char *why, int whylen)
@@ -412,8 +436,15 @@ static int sym_check(const Pos *p, char *why, int whylen)
         if (!found)
             return snprintf(why, whylen, "mirrored move missing"), 1;
     }
-    return 0;
+    return gen_check(p, a, na, why, whylen) || gen_check(&f, b, nb, why, whylen);
 }
+
+/* what random games never reach: stalemate with a pinned pawn that has an
+ * empty square in front of it, before and after the drop */
+static const char *SYM_FENS[] = {
+    "8/k7/8/2bb4/8/8/6P1/5n1K w - - 0 5",
+    "8/1k6/8/2bb4/8/5P2/4n1K1/8 w - - 0 20",
+};
 
 static void cmd_symtest(char *args)
 {
@@ -424,6 +455,21 @@ static void cmd_symtest(char *args)
         games = 0;
     uint64_t x = seed, plies = 0, fails = 0, searched = 0;
     char err[128], why[96], fen[128];
+    for (size_t i = 0; i < sizeof SYM_FENS / sizeof SYM_FENS[0]; i++) {
+        Pos p;
+        int term;
+        int bad = !pos_set_fen(&p, SYM_FENS[i], err, sizeof err);
+        if (bad)
+            snprintf(why, sizeof why, "bad FEN");
+        else if (pos_status(&p, &term) != RES_DRAW)
+            bad = snprintf(why, sizeof why, "not a stalemate");
+        else
+            bad = sym_check(&p, why, sizeof why);
+        if (bad) {
+            fails++;
+            printf("info string symtest FAIL %s: %s\n", SYM_FENS[i], why);
+        }
+    }
     for (int g = 0; g < games; g++) {
         Pos p;
         pos_set_fen(&p, START_FEN, err, sizeof err);

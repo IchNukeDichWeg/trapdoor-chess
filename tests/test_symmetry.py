@@ -8,7 +8,9 @@ centre) and at every ply builds the colour-flipped position directly (a
 flipped position with Black to move at an even countdown cannot come from
 a FEN). The flip must be consistent, give the same eval from the side to
 move's view and the mirrored move list, and every 389th ply the same
-depth-4 search score from a clean state. Release plays 10,000 games, the
+depth-4 search score from a clean state. At every ply gen_noisy must also
+give exactly the captures and promotions of gen_legal, and has_legal must
+say whether there is a move. Release plays 10,000 games, the
 slower debug and sanitize builds 2,000.
 """
 

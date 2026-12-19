@@ -25,7 +25,9 @@ static inline int add_targets(Move *ml, int n, int from, Bitboard t)
     return n;
 }
 
-int gen_legal(const Pos *p, Move *ml)
+/* noisy = 1 leaves out quiet moves: what stays is every capture, e.p. and
+ * every promotion. One copy of the rules, compiled twice. */
+static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int noisy)
 {
     if (p->result != RES_NONE)
         return 0;
@@ -33,12 +35,13 @@ int gen_legal(const Pos *p, Move *ml)
     const Bitboard *b = p->pcs[us];
     Bitboard own = p->occ[us], opp = p->occ[them], all = p->all;
     Bitboard bmask = pos_board_mask(p);
+    Bitboard wanted = noisy ? opp : ~own;
     Bitboard kbb = b[KING];
     int ksq = kbb ? lsb(kbb) : -1;
     Bitboard checkmask = ~0ULL, pinned = 0;
 
     if (ksq >= 0) {
-        Bitboard t = KING_ATT[ksq] & ~own & bmask;
+        Bitboard t = KING_ATT[ksq] & wanted & bmask;
         Bitboard occ = all ^ kbb;   /* the king does not shield itself */
         while (t) {
             int s = pop_lsb(&t);
@@ -58,7 +61,7 @@ int gen_legal(const Pos *p, Move *ml)
                 pinned |= between & own;
         }
     }
-    Bitboard target = ~own & bmask & checkmask;
+    Bitboard target = wanted & bmask & checkmask;
 
     /* knights: a pinned knight never has a move along the pin line */
     Bitboard pcs = b[KNIGHT] & ~pinned;
@@ -98,6 +101,8 @@ int gen_legal(const Pos *p, Move *ml)
             if ((start >> s & 1) && (bmask >> two & 1) && !(all >> two & 1))
                 t |= 1ULL << two;
         }
+        if (noisy)
+            t &= opp | pmask;
         t &= checkmask;
         if (pinned >> s & 1)
             t &= LINE[ksq][s];
@@ -129,7 +134,7 @@ int gen_legal(const Pos *p, Move *ml)
     }
 
     /* castling: before the drop only, king on its home square, not in check */
-    if (p->castling && p->countdown && !p->checkers) {
+    if (!noisy && p->castling && p->countdown && !p->checkers) {
         int home = us == WHITE ? 4 : 60;
         int ks = us == WHITE ? CASTLE_WK : CASTLE_BK;
         int qs = us == WHITE ? CASTLE_WQ : CASTLE_BQ;
@@ -147,4 +152,39 @@ int gen_legal(const Pos *p, Move *ml)
         }
     }
     return n;
+}
+
+int gen_legal(const Pos *p, Move *ml)
+{
+    return gen(p, ml, 0);
+}
+
+int gen_noisy(const Pos *p, Move *ml)
+{
+    return gen(p, ml, 1);
+}
+
+int has_legal(const Pos *p)
+{
+    if (p->result != RES_NONE)
+        return 0;
+    int us = p->side, them = us ^ 1;
+    Bitboard kbb = p->pcs[us][KING];
+    if (!p->checkers && kbb) {
+        /* a pawn that shares no line with the king cannot be pinned, and
+         * it can nearly always be found and pushed */
+        int ksq = lsb(kbb);
+        Bitboard free = ~(rook_att(ksq, 0) | bishop_att(ksq, 0));
+        Bitboard pawns = p->pcs[us][PAWN] & free;
+        Bitboard to = us == WHITE ? pawns << 8 : pawns >> 8;
+        if (to & ~p->all & pos_board_mask(p))
+            return 1;
+        /* any step of the king onto a square no enemy attacks */
+        Bitboard t = KING_ATT[ksq] & ~p->occ[us] & pos_board_mask(p);
+        while (t)
+            if (!pos_attackers(p, pop_lsb(&t), them, p->all ^ kbb))
+                return 1;
+    }
+    Move ml[MAX_MOVES];
+    return gen_legal(p, ml) != 0;
 }

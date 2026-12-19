@@ -478,16 +478,20 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
         return eval(p);
     Move ml[MAX_MOVES];
     int sc[MAX_MOVES];
-    int n = gen_legal(p, ml);
-    if (!n)
-        return p->checkers ? -MATE + ply : 0;
     /* in check, or the next move drops the floor: every move counts */
     int all = p->checkers || (p->countdown == 1 && opt_qs_drop_all);
-    int best = -INF, stand = -INF;
-    if (!all) {
+    int best = -INF, stand = -INF, n;
+    if (all) {
+        n = gen_legal(p, ml);
+        if (!n)
+            return p->checkers ? -MATE + ply : 0;
+    } else {
         best = stand = eval(p);
         if (best >= beta)
-            return best;
+            return has_legal(p) ? best : 0;
+        n = gen_noisy(p, ml);
+        if (!n && !has_legal(p))
+            return 0;
         if (best > alpha)
             alpha = best;
     }
@@ -495,8 +499,6 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     score_moves(p, ml, sc, n, 0, ply);
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i, p->side);
-        if (!all && !is_capture(p, m) && !MOVE_PROMO(m))
-            continue;
         if (prune && !MOVE_PROMO(m)) {
             int to = MOVE_TO(m);
             int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
