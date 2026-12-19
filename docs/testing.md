@@ -198,3 +198,9 @@ On the M5 Pro, M4 against M3 ran at 1.6 games/s with 9 workers:
         --go "go movetime 100" --workers $(($(sysctl -n hw.ncpu)/2))
 
 On Linux, `nproc` replaces `sysctl -n hw.ncpu`.
+
+`tools/speed.py ENGINE_A ENGINE_B` compares the speed of two engines on the
+same fixed-depth searches. It alternates them on one core and counts nodes
+per CPU second, and it says when the node counts differ. The same engine
+against itself measures within 0.3 % on the idle M5 Pro (19.12.2026, depth
+10 to 13). It takes about 45 s with the defaults.
