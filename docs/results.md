@@ -153,3 +153,26 @@ stop), `openings/trapdoor_2-6_seed2_20k.epd`, m5b (64051c9) against m5
 
 Ends: checkmate 1,414, threefold 400, insufficient material 102, kings
 exploded 39, 50-move 23, stalemate 18, king exploded 4.
+
+## First nets against the hand-written eval, M6 (19.12.2026)
+
+Two nets with H 256, 30 epochs on 60.5M positions of `data/v1`, about 35
+minutes each on an Apple M5 Pro. They differ only in `--k`, the scale that
+turns a score into an expected result: 400 for `v1_de6c9b76fcd4`, 200 for
+`v1k200_f6b03b6ffed0`. Their validation losses use different scales, so only
+the matches compare them.
+
+All matches: engine 479c4d8, opponent m5b (64051c9) unless noted,
+`openings/trapdoor_2-6_seed2_20k.epd`, fixed number of pairs, no early stop.
+
+| Match | Limit | Pairs | W / D / L | Elo | LLR [0, 4] at the end | Ptnml |
+|---|---|---|---|---|---|---|
+| v1 against m5b | 50,000 nodes | 1,000 | 1,571 / 250 / 179 | +298.62 +/- 16.38 | +6.350, CONFIRMED | 0 / 2 / 181 / 240 / 577 |
+| v1k200 against m5b | 50,000 nodes | 1,000 | 1,602 / 234 / 164 | +314.63 +/- 16.99 | +6.171, CONFIRMED | 0 / 0 / 166 / 230 / 604 |
+| v1k200 against v1 | 50,000 nodes | 1,500 | 1,112 / 804 / 1,084 | +3.24 +/- 6.63 | +0.407, no decision | 38 / 242 / 930 / 234 / 56 |
+| v1k200 against m5b | 100 ms per move, 9 workers | 300 | 391 / 115 / 94 | +188.54 +/- 22.03 | +2.051, no decision | 0 / 3 / 99 / 96 / 102 |
+
+Both nets beat the hand-written eval at equal nodes, and the two are equal
+within the error. The timed match is lower because a net about halves the
+nodes per second. It was too short for the test to reach its bound of 2.944,
+although the error bar is far from zero.
