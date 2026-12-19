@@ -19,7 +19,7 @@ integration.
 | M2 | Referee, match runner, SPRT, opening EPD | done 17.12.2026 |
 | M3 | Search core and drop-aware hand-written eval | done 17.12.2026 |
 | M4 | Full search feature set, each toggle measured | done 18.12.2026 |
-| M5 | Texel-tuned eval | |
+| M5 | Texel-tuned eval | done 19.12.2026 |
 | M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | |
 | M6 | NNUE, iterated | |
 | M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | |

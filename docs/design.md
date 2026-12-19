@@ -245,7 +245,14 @@ side.
 
 The fit on 120,000 games (6.2M usable positions) is `EVAL_WEIGHTS_TUNED` in
 `src/eval_weights.h`. The UCI option `TunedEval` switches between the two
-tables. It is off until the SPRT against the hand weights.
+tables. It is on since the SPRT against the hand weights on 19.12.2026, and
+a fixed run of 1,000 pairs at 50,000 nodes per move gave +128.95 +/- 12.25
+Elo (docs/results.md). The tuner still starts from the hand weights.
+
+The first NNUE data set has 1,429,000 games at 20,000 nodes per move, and
+146,690 of them are exact copies of other games. Games with only 4 random
+moves cause almost all of it: 285,679 games, 148,554 different ones.
+Training must drop the copies.
 
 ## Protocol
 

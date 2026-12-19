@@ -91,7 +91,7 @@ static const struct {
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
-    {"TunedEval", &opt_tuned_eval, 0, 1, "pending, the M5 gate (eval.h)"},
+    {"TunedEval", &opt_tuned_eval, 0, 1, "CONFIRMED, the M5 gate; off = the hand weights"},
 };
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
 

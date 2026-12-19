@@ -85,3 +85,35 @@ early stop), `openings/trapdoor_2-6_seed2_20k.epd`, frozen engines m4
 Ends: checkmate 1,767, threefold 128, insufficient material 42, kings
 exploded 34, king exploded 23, 50-move 5, stalemate 1. No engine failures
 and no illegal moves. This is self-play Elo against one opponent at 100 ms.
+
+## Tuned eval against the hand weights, M5 gate (19.12.2026)
+
+Apple M5 Pro, 17 workers, the same binary (dc6db05) with `TunedEval` on
+against off, `openings/trapdoor_2-6_seed2_20k.epd`. The SPRT stopped at a
+bound, so its Elo is too high and only its verdict counts. The fixed run
+gives the size.
+
+| Run | Pairs | Elo | Normalized | LLR | Ptnml |
+|---|---|---|---|---|---|
+| go nodes 50000, SPRT [0, 4] normalized | 402 | +142.28 +/- 19.38 | +197.19 | +2.951, CONFIRMED | 5 / 17 / 162 / 97 / 121 |
+| go nodes 50000, fixed | 1,000 | +128.95 +/- 12.25 | +175.67 | | 17 / 58 / 404 / 240 / 281 |
+| go nodes 5000, fixed | 1,000 | +113.49 +/- 13.69 | | | 54 / 61 / 399 / 172 / 314 |
+
+The 50,000-node runs share their first 402 openings, so they are not two
+independent results. The 5,000-node run picked the engine for the NNUE data
+and used two builds that differ only in the weights. Both sides run the same
+eval code on a fixed node count, and no timed match was run.
+
+The fit: 120,000 games at 5,000 nodes per move, 10,051,139 positions,
+6,178,140 of them usable. Loss on the held-out games:
+
+| Phase | Positions | Hand | Tuned |
+|---|---|---|---|
+| countdown 24-13 | 61,476 | 0.64244 | 0.59707 |
+| countdown 12-7 | 54,307 | 0.61898 | 0.54991 |
+| countdown 6-2 | 38,481 | 0.57040 | 0.50330 |
+| after the drop | 453,849 | 0.40988 | 0.40026 |
+| all | 608,113 | 0.46222 | 0.44004 |
+
+With `TunedEval` on the bench is 129,793, tactics 212/212 at 20,000 nodes,
+and symtest over 3,000 games finds 0 failures.
