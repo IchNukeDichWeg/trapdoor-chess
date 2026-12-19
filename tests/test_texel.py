@@ -4,8 +4,9 @@
 
 Makes a small data file, then: the tuner's own test (the eval trace agrees
 with the eval on every position, and the fit finds hidden weights again), a
-real fit that lowers the training loss and writes a full table, and damaged
-files, which must all be refused.
+real fit that lowers the training loss and writes a full table, scored opening
+positions, which must change nothing, and damaged files, which must all be
+refused.
 """
 
 import os
@@ -43,6 +44,13 @@ def main():
         text = open(table).read() if os.path.exists(table) else ""
         numbers = re.findall(r"-?\d+", re.sub(r"/\*.*?\*/|#define.*", "", text))
         check("the table has every weight", len(numbers) == N_WEIGHTS, f"{len(numbers)} numbers")
+
+        scored = os.path.join(tmp, "b.tdd")
+        subprocess.run([engine, f"datagen {scored} 300 3 300 openings"], capture_output=True,
+                       timeout=300)
+        out = [run("--selftest", f).stdout.replace(f, "") for f in (data, scored)]
+        check("scored openings are skipped like other openings", out[0] == out[1] and
+              open(data, "rb").read() != open(scored, "rb").read(), out[1][-300:])
 
         raw = open(data, "rb").read()
         at = 16 + 40 * 100      # one record in the middle

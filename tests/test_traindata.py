@@ -2,14 +2,15 @@
 
     python3 tests/test_traindata.py build/trapdoor build/libnnuedata.so
 
-Needs numpy, like tools/train.py. Generates 80 self-play games and packs them
+Needs numpy, like tools/train.py. Generates 80 self-play games, some with
+scored opening positions, and packs them
 three times: as they are; with other opening moves in front of the same
 position, as when two openings transpose (copies, to be dropped); and with
 other scores, as from a longer search (not copies). Compares with a second
 implementation in this file:
   pack    which positions are kept, in order, the counts, whole games on one
           side of the training / validation split, games with the same start
-          on the same side;
+          on the same side, scored opening positions used once;
   batch   king buckets, feature numbers, countdown, stack and target of
           every position, side to move first;
   eval    a net's score of a sample equals the engine's `eval` of the
@@ -75,10 +76,10 @@ def main():
         data = os.path.join(tmp, "data")
         os.mkdir(data)
         shard = os.path.join(data, "shard_00000.tdd")
-        subprocess.run([engine, f"datagen {shard} {GAMES} 7 {NODES}"], check=True,
+        subprocess.run([engine, f"datagen {shard} {GAMES} 7 {NODES} openings"], check=True,
                        stdout=subprocess.DEVNULL, timeout=300)
         raw = open(shard, "rb").read()
-        for n, change in ((1, lambda r: r[:4] + (r[4] ^ 1,) + r[5:] if not r[10] else r),
+        for n, change in ((1, lambda r: r[:4] + (r[4] ^ 1,) + r[5:] if not r[10] or r[11] else r),
                           (2, lambda r: r[:3] + (r[3] + 1,) + r[4:] if abs(r[3]) < 31000 and r[10]
                            else r)):
             with open(os.path.join(data, f"shard_0000{n}.tdd"), "wb") as f:
@@ -95,31 +96,36 @@ def main():
 
         games = records(shard) + records(os.path.join(data, "shard_00002.tdd"))
         want, skipped = [], dict.fromkeys(train.SKIPPED, 0)
-        doomable = 0
+        doomable, seen = 0, set()
         for g in games:
             keep = []
-            for occ, pcs, _, score, move, _, cd, flags, ep, _, depth, _ in g:
+            for occ, pcs, _, score, move, _, cd, flags, ep, _, depth, extra in g:
                 board, to, frm = board_of(occ, pcs), move >> 6 & 63, move & 63
                 at = dict(board)
                 if depth == 0:
                     skipped["opening"] += 1
                 elif flags >> 7:
                     skipped["in check"] += 1
-                elif to in at or move >> 12 or (to == ep and at[frm] % 6 == 0 and (to - frm) % 8):
+                elif extra & 2 if extra else (
+                        to in at or move >> 12 or (to == ep and at[frm] % 6 == 0 and (to - frm) % 8)):
                     skipped["capture or promotion"] += 1
                 elif abs(score) > 32000 - 10:
                     skipped["short mate"] += 1
+                elif extra and (occ, pcs, cd, flags & 0x79, ep) in seen:
+                    skipped["repeated opening position"] += 1
                 else:
+                    if extra:
+                        seen.add((occ, pcs, cd, flags & 0x79, ep))
                     if 0 < cd <= 3 and any(p % 6 == 5 and not (0 < s % 8 < 7 and 0 < s // 8 < 7)
                                            for s, p in board):
                         doomable += 1     # kept only if both kings can escape
-                    keep.append((occ, pcs, score, cd, depth, flags & 1, flags >> 1 & 3))
+                    keep.append((occ, pcs, score, cd, depth, flags & 1, flags >> 1 & 3, extra & 1))
             want.append(keep)
         got = []
         for raw in sets:
             for b in raw.reshape(-1, 32):
-                occ, pcs, score, cd, depth, side, res, _ = struct.unpack("<Q16shBBBBH", b.tobytes())
-                got.append((occ, pcs, score, cd, depth, side, res))
+                occ, pcs, score, cd, depth, side, res, only, _ = struct.unpack("<Q16shBBBBBB", b.tobytes())
+                got.append((occ, pcs, score, cd, depth, side, res, only))
         n_train = len(sets[0]) // 32
         # the packed lists, cut back into games
         left, sides, at = [list(got[:n_train]), list(got[n_train:])], [], [0, 0]
@@ -142,8 +148,13 @@ def main():
         check(sides[:GAMES] == sides[GAMES:], "games with the same start on the same side")
         check(counts["games"] == 3 * GAMES and counts["copied games"] == GAMES,
               f"{counts['copied games']} of {counts['games']} games are copies")
-        check(all(counts[k] == skipped[k] for k in ("in check", "capture or promotion",
-                                                    "short mate", "opening")), "counts of what is left out")
+        check(all(counts[k] == skipped[k] for k in ("in check", "capture or promotion", "short mate",
+                                                    "opening", "repeated opening position")),
+              "counts of what is left out")
+        early = [g for g in got if g[7]]
+        check(len(early) == len(seen) > 20 and max(g[3] for g in early) == 24 and
+              skipped["repeated opening position"] > len(early),
+              f"{len(early)} scored opening positions, {skipped['repeated opening position']} repeated")
 
         lib = train.library()
         args = types.SimpleNamespace(reach=REACH, far=FAR, k=K)
@@ -151,7 +162,7 @@ def main():
         us, them, cds, stacks, targets = train.Batches(lib, raw, args).make(np.arange(len(got)))
         bad = [0] * 5
         worst = 0.0
-        for i, (occ, pcs, score, cd, depth, side, res) in enumerate(got):
+        for i, (occ, pcs, score, cd, depth, side, res, only) in enumerate(got):
             board = board_of(occ, pcs)
             for half, have in ((side, us[i]), (1 - side, them[i])):
                 king = next(s for s, p in board if p == half * 6 + 5)
@@ -166,7 +177,7 @@ def main():
             bad[1] += cds[i] != cd
             bad[2] += stacks[i] != ((0 if cd > 16 else 1 if cd > 8 else 2 if cd > 4 else 3) if cd
                                     else 4 if n > 15 else 5 if n > 10 else 6 if n > 6 else 7)
-            w = FAR if cd > depth else REACH
+            w = 1 if only else FAR if cd > depth else REACH
             worst = max(worst, abs(targets[i] - (w / (1 + math.exp(-score / K)) + (1 - w) * res / 2)))
         check(not any(bad), f"features, countdown and stack of {len(got)} positions {bad[:3]}")
         check(worst < 1e-5, f"targets within {worst:.1e}")

@@ -131,11 +131,12 @@ static void load(const char *path, Skips *sk)
             die("bad result or score in", where);
         if (r.game != game)
             game = r.game, opening = 0;
-        if (r.depth == 0)
+        int random = r.depth == 0 || r.extra & REC_RANDOM;
+        if (random)
             opening = hash2(opening, r.move);
         sk->records++;
         int to = MOVE_TO(r.move);
-        if (r.depth == 0) { sk->opening++; continue; }
+        if (random) { sk->opening++; continue; }
         if (p.checkers) { sk->check++; continue; }
         if (p.board[to] != EMPTY || MOVE_PROMO(r.move) ||
             (to == p.ep && p.board[MOVE_FROM(r.move)] % 6 == PAWN)) { sk->noisy++; continue; }

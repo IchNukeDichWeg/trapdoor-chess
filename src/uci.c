@@ -15,7 +15,8 @@
  *   symtest N S  N seeded random games; at every ply the colour-flipped
  *                position must give the same eval and the mirrored moves,
  *                and every 389th ply the same depth-4 search score
- *   datagen PATH GAMES SEED NODES   self-play records into a new file
+ *   datagen PATH GAMES SEED NODES [decided] [openings]
+ *                self-play records into a new file
  *                (datagen.c); tools/datagen.py runs many of these
  * go takes depth, nodes, movetime and wtime/btime/winc/binc/movestogo.
  * With no limit at all (plain go, go infinite) it thinks about 1 s: there

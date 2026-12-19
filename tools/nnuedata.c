@@ -8,7 +8,10 @@
  * Left out:
  *   - copied games: the same position after the random opening and the same
  *     moves and scores from there. The search is deterministic, so the same
- *     opening moves in another order give one too (20 % of data/v1 in all);
+ *     opening moves in another order give one too (20 % of data/v1 in all).
+ *     Copies that the decided rule of datagen.c ended at different plies are
+ *     not found. With 6-10 random moves those are under 1 % of 5M games, and
+ *     they stay on the same side of the split;
  *   - random opening moves, which have no score;
  *   - positions in check, and those whose move is a capture or a promotion:
  *     the search never takes a static eval of the first, and the second
@@ -16,6 +19,10 @@
  *   - short mates (MATE_NEAR), which are tactics and not an evaluation;
  *   - positions where a king cannot leave the rim in time: eval() scores
  *     those without the net.
+ * Opening positions that were searched (REC_RANDOM) train on their score only:
+ * random moves came after them, so the result says little. Many games share
+ * the first plies, so each such position is used once.
+ *
  * One game in VAL_GAMES goes to validation, whole, because the positions of
  * a game share its result. The position after the opening decides which, so
  * games from the same start (two data sets, other node counts) stay together. */
@@ -30,7 +37,7 @@
 
 #define VAL_GAMES 50
 #define MATE_NEAR 10           /* plies to mate, from the score */
-#define SEEN_BITS 24
+#define SEEN_BITS 27           /* 1 GB, for 67M games and opening positions */
 
 typedef struct {
     uint64_t occ;
@@ -38,13 +45,14 @@ typedef struct {
     int16_t score;             /* side to move's view */
     uint8_t countdown, depth;
     uint8_t side, result;      /* result 0 loss, 1 draw, 2 win */
-    uint8_t pad[2];
+    uint8_t score_only, pad;
 } Sample;
 _Static_assert(sizeof(Sample) == 32, "train.py reads 32-byte samples");
 
 /* counts[]: records read, games, copies, opening, check, noisy, mate,
- * doomed king, written for training, written for validation */
-enum { N_READ, N_GAMES, N_COPIES, N_OPENING, N_CHECK, N_NOISY, N_MATE, N_DOOMED,
+ * doomed king, repeated opening position, written for training, written for
+ * validation */
+enum { N_READ, N_GAMES, N_COPIES, N_OPENING, N_CHECK, N_NOISY, N_MATE, N_DOOMED, N_REPEAT,
        N_TRAIN, N_VAL, N_COUNTS_OUT };
 
 static uint64_t *seen;
@@ -93,6 +101,8 @@ static int first_time(uint64_t key)
 
 static int noisy(const Record *r)
 {
+    if (r->extra & REC_RANDOM)   /* the move is not the search's */
+        return (r->extra & REC_NOISY) != 0;
     int to = MOVE_TO(r->move), from = MOVE_FROM(r->move);
     if (r->occ >> to & 1 || MOVE_PROMO(r->move))
         return 1;
@@ -104,8 +114,7 @@ static int noisy(const Record *r)
            (r->pieces[pc / 2] >> (pc % 2 * 4) & 15) % 6 == PAWN;
 }
 
-/* the position after the random opening */
-static uint64_t start_key(const Record *r)
+static uint64_t position_key(const Record *r)
 {
     uint64_t half[2];
     memcpy(half, r->pieces, 16);
@@ -169,10 +178,10 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
     for (size_t i = 0, end; !why && i < n; i = end) {
         uint64_t start = 0, key = 0;
         for (end = i; end < n && rec[end].game == rec[i].game; end++) {
-            if (!rec[end].depth)
+            if (!rec[end].depth || rec[end].extra & REC_RANDOM)
                 continue;
-            if (!start)
-                start = key = start_key(&rec[end]);
+            if (!start)     /* the position after the random opening */
+                start = key = position_key(&rec[end]);
             key = mix(key, (uint64_t)rec[end].move << 16 | (uint16_t)rec[end].score);
         }
         counts[N_READ] += end - i;
@@ -193,6 +202,15 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
                 why = "a damaged record";
                 break;
             }
+            if (kind == N_TRAIN && r->extra & REC_RANDOM) {
+                fresh = first_time(mix(position_key(r), 11));
+                if (fresh < 0) {
+                    why = "more positions than the table holds (SEEN_BITS)";
+                    break;
+                }
+                if (!fresh)
+                    kind = N_REPEAT;
+            }
             if (kind != N_TRAIN) {
                 counts[kind]++;
                 continue;
@@ -206,6 +224,7 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
             s->depth = r->depth;
             s->side = REC_SIDE(r);
             s->result = REC_RESULT(r);
+            s->score_only = (r->extra & REC_RANDOM) != 0;
         }
         counts[val ? N_VAL : N_TRAIN] += m;
         if (!why && fwrite(sample, sizeof *sample, m, out[val]) != m)
@@ -255,7 +274,8 @@ const char *nd_eval(const char *path, const Sample *all, const int64_t *idx, int
  * numbers, filled up with NN_INPUTS. The target is a win rate: the search
  * score through a sigmoid of width k, blended with the game result. The
  * score weighs `reach` when the search could see past the drop (or the drop
- * is over) and `far` when it could not (PROMPT 6.2). */
+ * is over) and `far` when it could not (PROMPT 6.2). A score_only sample has
+ * no result to blend. */
 void nd_batch(const Sample *all, const int64_t *idx, int n, float k, float reach, float far,
               int32_t *us, int32_t *them, int32_t *count, int32_t *stack, float *target)
 {
@@ -278,7 +298,7 @@ void nd_batch(const Sample *all, const int64_t *idx, int n, float k, float reach
         }
         count[i] = s->countdown;
         stack[i] = nn_stack(s->countdown, np);
-        float w = s->countdown > s->depth ? far : reach;
+        float w = s->score_only ? 1.0f : s->countdown > s->depth ? far : reach;
         target[i] = w / (1.0f + expf(-(float)s->score / k)) + (1.0f - w) * s->result * 0.5f;
     }
 }

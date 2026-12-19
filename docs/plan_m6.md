@@ -70,9 +70,14 @@ Generator changes (step 9), each behind its own option:
    to win won games. Saves about 16 % of the searches.
 2. End a game at a mate score within 10 plies, where the position would be
    dropped anyway. This is mostly covered by the first one.
-3. Spread the random moves over the first 24 plies, so that searches happen at
-   every countdown. A position before the last random move trains on its score
-   only, because the result also depends on the random moves after it. Positions
-   of the first plies repeat often and need a copy check per position.
+3. Search the random opening positions in one game in four and train them on
+   their score only. This gives real data for countdown 19 and 20. At 21-24
+   only 7,602, 400, 20 and 1 different positions exist, so the copied rows
+   stay. Positions of the first plies repeat often and need a copy check per
+   position. (The first
+   idea was to spread the random moves over the first 24 plies. That would take
+   the result away from most positions before the drop.)
+
+1 and 3 are written since 20.12.2026: `--stop-decided` and `--score-openings`.
 
 Positions in check stay out: the search never asks for a static eval there.

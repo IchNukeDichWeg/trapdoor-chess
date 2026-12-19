@@ -10,6 +10,14 @@ records carry. Also: 6-10 random opening moves per game, the same arguments
 give the same bytes (also after another search), another seed gives other
 games, and an existing file is never overwritten.
 
+The two options must not change anything else, so their games are compared
+with the games of the plain file:
+  decided   a game is the start of the plain game. It stops at the 6th ply in a
+            row with 1,000 cp or more for one side after the drop, never
+            elsewhere, and that side has won; some games go on to the end;
+  openings  only opening records of some games differ. Their score and the
+            capture flag equal those of `go` on the same positions.
+
 The last part runs tools/datagen.py on the first build with a random net:
 the shard must have the bytes the engine writes with that net loaded, and
 other bytes than without it; meta.json holds the hash; another net (also one
@@ -100,6 +108,90 @@ def check_game(recs):
     return None
 
 
+def decided_at(recs):
+    """number of records when the game is decided, or None"""
+    run, last = 0, 0
+    for i, r in enumerate(recs):
+        score = -r[3] if r[7] & 1 else r[3]
+        side = 0 if r[6] or r[10] == 0 or abs(score) < 1000 else 1 if score > 0 else -1
+        run = run + 1 if side and side == last else abs(side)
+        last = side
+        if run == 6:
+            return i + 1, 2 if (side < 0) == (r[7] & 1) else 0
+    return None
+
+
+def options(path, tmp, plain):
+    """the checks of the two options: (what, ok)"""
+    def make(name, words):
+        out = os.path.join(tmp, name)
+        line = subprocess.run([path, f"datagen {out} {GAMES} 1 {NODES} {words}"], timeout=300,
+                              capture_output=True, text=True).stdout.splitlines()[-1]
+        return read(out) if line.startswith("datagen done") else line
+
+    strip = lambda r: r[:7] + (r[7] & ~6,) + r[8:]    # without the result
+    stopped = full = bad = 0
+    games = make("decided", "decided")
+    for p, d in zip(plain, games):
+        end = decided_at(p)
+        if len(d) < len(p):
+            bad += (end is None or len(d) != end[0] or d[-1][7] >> 1 & 3 != end[1] or
+                    any((r[7] >> 1 & 3) != (end[1] if (r[7] ^ d[-1][7]) & 1 == 0 else 2 - end[1])
+                        for r in d))
+            stopped += 1
+        else:
+            bad += d != p
+            full += end is not None and end[0] < len(p)
+        bad += list(map(strip, d)) != list(map(strip, p[:len(d)]))
+    yield f"decided: {stopped} games stopped, {full} not, {bad} wrong", \
+        not bad and len(games) == GAMES and stopped > 2 * full > 0
+
+    games = make("openings", "openings")
+    scored = bad = noisy = searched = 0
+    for p, o in zip(plain, games):
+        n = sum(r[10] == 0 for r in p)
+        bad += o[n:] != p[n:]
+        if o[:n] == p[:n]:
+            continue
+        scored += 1
+        bad += [r[:3] + r[4:10] for r in o[:n]] != [r[:3] + r[4:10] for r in p[:n]]
+        g, script = td.Game(), ["ucinewgame"]
+        moves, boards = [], []
+        for r in o[:n]:
+            script += [f"position startpos moves {' '.join(moves)}" if moves else "position startpos",
+                       f"go nodes {NODES}"]
+            boards.append(g.pos.fen())
+            moves.append(td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63)
+                         + " nbrq"[r[4] >> 12].strip())
+            g.push_uci(moves[-1])
+        out = subprocess.run([path], input="\n".join(script + ["quit", ""]), capture_output=True,
+                             text=True, timeout=300).stdout.splitlines()
+        score, i = None, 0
+        for line in out:
+            if " score " in line:
+                w = line.split()
+                depth, score = int(w[w.index("depth") + 1]), w[w.index("score") + 1:][:2]
+            elif line.startswith("bestmove"):
+                r, best = o[i], line.split()[1]
+                at = td.Game(boards[i]).pos
+                to, frm = td.parse_sq(best[2:4]), td.parse_sq(best[:2])
+                take = bool(at.piece_at(to) or len(best) == 5 or
+                            (at.piece_at(frm)[1] == td.PAWN and best[0] != best[2]))
+                bad += r[11] != 1 + 2 * take or r[10] != depth or (
+                    score[0] == "cp" and int(score[1]) != r[3])
+                noisy += take
+                searched += 1
+                i += 1
+        bad += i != n
+    yield f"openings: {scored} of {len(games)} games scored, {searched} positions, " \
+          f"{noisy} with a capture, {bad} wrong", not bad and 0 < scored < GAMES / 2 and noisy > 0
+    both = make("both", "openings decided")
+    yield "both options together", both == [o[:len(d)] if len(d) == len(o) else
+        [a[:7] + (a[7] & ~6 | b[7] & 6,) + a[8:] for a, b in zip(o, d)]
+        for o, d in zip(games, read(os.path.join(tmp, "decided")))]
+    yield "an unknown option is refused", str(make("other", "dcided")).startswith("info string error")
+
+
 def driver(engine, tmp):
     """tools/datagen.py with a net; returns the number of failed checks"""
     fails = 0
@@ -119,22 +211,22 @@ def driver(engine, tmp):
         os.chmod(path, 0o755)
         return path
 
-    def start(name, net, games=200, engine=engine, says=""):
+    def start(name, net, games=200, engine=engine, says="", words=()):
         out = os.path.join(tmp, name)
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "datagen.py"), out,
                             "--games", str(games), "--nodes", "60", "--engine", engine,
-                            "--workers", "1"] + (["--net", net] if net is not None else []),
+                            "--workers", "1", *words] + (["--net", net] if net is not None else []),
                            capture_output=True, text=True, timeout=300)
         shards = [os.path.join(out, f"shard_0000{s}.tdd") for s in (0, 1)]
         if says:    # refused, for this reason
             return r.returncode == 1 and says in r.stderr and not os.path.exists(shards[1])
         return r.returncode, [open(s, "rb").read() if os.path.exists(s) else None for s in shards]
 
-    def by_hand(net, shard):
-        out = os.path.join(tmp, f"hand{shard}{bool(net)}")
+    def by_hand(net, shard, words=""):
+        out = os.path.join(tmp, f"hand{shard}{bool(net)}{words.replace(' ', '_')}")
         use = f"setoption name EvalFile value {net}\n" if net else ""
         subprocess.run([engine], input=f"{use}setoption name Hash value 16\n"
-                       f"datagen {out} 200 {1000000 + shard} 60\nquit\n",
+                       f"datagen {out} 200 {1000000 + shard} 60 {words}\nquit\n",
                        capture_output=True, text=True, timeout=300)
         return open(out, "rb").read()
 
@@ -143,7 +235,8 @@ def driver(engine, tmp):
     copy = open(os.path.join(tmp, "with", "net.nnue"), "rb").read()
     rc_plain, (plain, _) = start("plain", None)
     old = os.path.join(tmp, "plain", "meta.json")       # as data/v1 has it
-    short = {k: v for k, v in json.load(open(old)).items() if k != "net"}
+    short = {k: v for k, v in json.load(open(old)).items()
+             if k not in ("net", "stop_decided", "score_openings")}
     with open(old, "w") as f:
         json.dump(short, f)
     moved = shutil.copy(nets[0], os.path.join(tmp, "moved.nnue"))
@@ -157,6 +250,12 @@ def driver(engine, tmp):
     shutil.copytree(os.path.join(tmp, "with"), os.path.join(tmp, "cut"))
     with open(os.path.join(tmp, "cut", "meta.json"), "w") as f:
         f.write('{"format": 1,')
+    # an engine from before the options: it reads four words and ignores the rest
+    deaf = os.path.join(tmp, "deaf")
+    with open(deaf, "w") as f:
+        f.write(f"#!/bin/sh\nif [ $# -gt 0 ]; then \"{engine}\" \"$@\" | sed 's/ .decided. .openings.//'\n"
+                f"else sed '/^datagen/s/ decided//;/^datagen/s/ openings//' | \"{engine}\"; fi\n")
+    os.chmod(deaf, 0o755)
     changes = shutil.copy(nets[0], os.path.join(tmp, "changes.nnue"))
     refused = "use another directory"
     checks = {
@@ -180,6 +279,16 @@ def driver(engine, tmp):
                   "changed during the run"),
         "the same net goes on, also from another place":
             start("with", moved, 400) == (0, [with_net, by_hand(nets[0], 1)]),
+        "--stop-decided": start("stop", None, words=["--stop-decided"])
+            == (0, [by_hand(None, 0, "decided"), None]),
+        "--score-openings": start("score", None, words=["--score-openings"])
+            == (0, [by_hand(None, 0, "openings"), None]),
+        "an engine that ignores the options is refused":
+            all(start("by_deaf", None, engine=deaf, words=[w], says="is older than")
+                for w in ("--stop-decided", "--score-openings"))
+            and start("by_deaf", None, engine=deaf) == (0, [plain, None]),
+        "another option is refused": start("stop", None, 400, words=["--score-openings"], says=refused)
+            and start("plain", None, 400, words=["--stop-decided"], says=refused),
         "data older than --net goes on": start("plain", None, 400) == (0, [plain, by_hand(None, 1)]),
     }
     for what, ok in checks.items():
@@ -204,21 +313,26 @@ def main():
                 continue
             games = read(a)
             bad = [(i, e) for i, e in enumerate(map(check_game, games)) if e]
+            run(path, b, 6)     # 5 of its games end with bare kings, none of seed 1
+            second = read(b)
+            bad += [(f"{i} of seed 6", e) for i, e in enumerate(map(check_game, second)) if e]
+            bare = sum(bin(g[-1][0]).count("1") <= 4 and g[-1][6] == 0 and (g[-1][7] >> 1 & 3) == 1
+                       for g in second)
             for i, e in bad[:5]:
                 print(f"  FAIL {name} game {i}: {e}")
             raw = open(a, "rb").read()
             first = first or raw
             refused = run(path, a, 1).startswith("info string error")
-            run(path, b, 2)
             # a search before datagen must leave nothing behind
             used = os.path.join(tmp, f"c{k}")
             subprocess.run([path], input=f"go nodes 20000\ndatagen {used} {GAMES} 1 {NODES}\nquit\n",
                            capture_output=True, text=True, timeout=300)
             openings = {tuple(r[4] for r in g[:4]) for g in games}
-            other = {tuple(r[4] for r in g[:4]) for g in read(b)}
+            other = {tuple(r[4] for r in g[:4]) for g in second}
             checks = {
                 f"{GAMES} games in the file": len(games) == GAMES,
                 "every record agrees with the oracle": not bad,
+                "games that end with bare kings": bare > 0,
                 "same bytes as the first build": raw == first,
                 "an existing file is refused and kept": refused and open(a, "rb").read() == raw,
                 "same bytes after an earlier search": open(used, "rb").read() == raw,
@@ -231,6 +345,10 @@ def main():
             ends = sum(g[-1][6] == 0 for g in games)
             print(f"{name}: {len(games)} games, {sum(map(len, games))} records replayed by the "
                   f"oracle, {ends} past the drop, {len(bad)} bad")
+            if k == 0:
+                for what, ok in options(os.path.abspath(path), tmp, games):
+                    print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+                    fails += not ok
         fails += driver(os.path.abspath(sys.argv[1]), tmp)
     sys.exit(1 if fails else 0)
 

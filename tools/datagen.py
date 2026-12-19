@@ -13,11 +13,14 @@ written as .part and renamed when it is complete.
 without --games. The run also stops when the disk has less than MIN_FREE_GB left.
 Ctrl-C and both of these drop the unfinished shards and keep the rest; the
 same command goes on from there. DIR/meta.json records the nodes, the seed,
-the hash of the net and the bench signature (with the net), and a run that
-does not match it stops, because data from two engines must not land in one
+the options, the hash of the net and the bench signature (with the net), and a
+run that does not match it stops, because data from two engines must not land in one
 directory unnoticed. --net is copied to DIR/net.nnue and the engines load the
 copy: every shard starts a new engine, so a file that changes during the run
-would otherwise mix two nets. The copy is checked before every shard. A second run
+would otherwise mix two nets. The copy is checked before every shard.
+
+--stop-decided ends most games once the winner is clear, and --score-openings
+searches the random opening positions of some games (src/datagen.c). A second run
 in the same directory is refused while the first one is going.
 """
 
@@ -53,6 +56,14 @@ def bench(engine, net):
         if line.startswith("info string error"):     # else it would play without the net
             sys.exit(line)
     return int(out.split("Nodes searched:")[1].split()[0])
+
+
+def knows_options(engine):
+    """Engines from before 20.12.2026 skip the options without a word, and
+    their bench is the same. 0 games is an error that shows what they know."""
+    out = subprocess.run([engine, "datagen none 0 1 1"], capture_output=True, text=True,
+                         timeout=120).stdout
+    return "[decided] [openings]" in out
 
 
 class Run:
@@ -93,9 +104,11 @@ class Run:
                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
             self.procs.add(p)
         seed = self.a.seed * 1000000 + shard
+        words = "".join(f" {w}" for w, on in (("decided", self.a.stop_decided),
+                                              ("openings", self.a.score_openings)) if on)
         use = f"setoption name EvalFile value {self.net}\n" if self.net_hash else ""
         p.stdin.write(f"{use}setoption name Hash value {HASH_MB}\n"
-                      f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}\nquit\n")
+                      f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}{words}\nquit\n")
         p.stdin.close()
         done, last = False, 0
         for line in p.stdout:
@@ -132,6 +145,8 @@ def main():
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
     ap.add_argument("--net", help="a .nnue file; without it the hand-written eval plays")
+    ap.add_argument("--stop-decided", action="store_true")
+    ap.add_argument("--score-openings", action="store_true")
     a = ap.parse_args()
     a.engine = os.path.abspath(a.engine)
     if " " in a.dir:
@@ -148,6 +163,8 @@ def main():
         if end <= now:
             end += datetime.timedelta(days=1)
         end = end.timestamp()
+    if (a.stop_decided or a.score_openings) and not knows_options(a.engine):
+        sys.exit(f"{a.engine} is older than --stop-decided and --score-openings")
     net = None
     if a.net is not None:       # an empty name is an error too, not "no net"
         try:
@@ -157,6 +174,7 @@ def main():
             sys.exit(f"--net: {e}")
     meta = {"format": 1, "nodes": a.nodes, "seed": a.seed, "hash_mb": HASH_MB,
             "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine, a.net),
+            "stop_decided": a.stop_decided, "score_openings": a.score_openings,
             "net": None if net is None else hashlib.sha256(net).hexdigest()}
     os.makedirs(a.dir, exist_ok=True)
     lock = open(os.path.join(a.dir, "lock"), "w")
@@ -167,7 +185,8 @@ def main():
     mpath = os.path.join(a.dir, "meta.json")
     if os.path.exists(mpath):
         try:
-            old = {"net": None, **json.load(open(mpath))}   # v1 is older than --net
+            old = {"net": None, "stop_decided": False, "score_openings": False,
+                   **json.load(open(mpath))}      # v1 and v2 are older than these
         except ValueError:
             sys.exit(f"{mpath} is damaged")
         if old != meta:

@@ -217,7 +217,8 @@ different number of pieces (72 of 188,492 positions disagreed).
 
 ## Training data and the tuner (M5)
 
-`datagen PATH GAMES SEED NODES` plays self-play games into one file: 6-10
+`datagen PATH GAMES SEED NODES [decided] [openings]` plays self-play games
+into one file: 6-10
 random moves from the start position, then a search of NODES nodes per
 move. The rules end the game. The one extra is the referee's draw for bare
 kings, or king and one minor piece against a bare king, after the drop.
@@ -248,6 +249,19 @@ net that made it. Measured on 19.12.2026 with 17 workers on an Apple M5 Pro,
 The rates are low, because in such a short run some workers finish early.
 With all workers busy to the end, 10,000 nodes with the net gave 4,060
 positions per second over 70 seconds. No game was a copy of another one.
+
+Two options are off by default and change nothing else in a game:
+
+- `--stop-decided` (`decided` in the engine) ends a game when both sides have
+  seen 1,000 cp or more for the same side over 6 plies in a row after the
+  drop. In `data/v2` 78 % of the games get there, 20 % of the searches come
+  after it, and the result was another one in 0.05 % of them. One game in five
+  still goes to its end, so the data keeps showing how to win a won game.
+- `--score-openings` (`openings`) also searches the random opening positions
+  in one game in four. The move played stays random. Without it no search
+  starts with a countdown above 18; with it there is data for 19 and 20, and a
+  few thousand different positions above that. These positions train on their score only:
+  random moves follow them, so the result says little about them.
 
 `tools/texel.c` (`make texel`) fits the weights to the game results with
 Newton's method. The eval is linear in its weights, so the logistic loss has
@@ -330,7 +344,10 @@ bits.
 copied games, the opening moves, positions in check, positions whose move is
 a capture or promotion, mates within 10 plies, and doomed kings. 125.1M
 positions of `data/v1` leave 60.5M to train on and 1.2M to validate, split by
-whole games. Games from the same start position stay on one side. The loss compares win rates.
+whole games. Games from the same start position stay on one side. A scored
+opening position is used once, since many games share the first plies.
+
+The loss compares win rates.
 The target mixes the search score and the game result, 75 % score when the
 search saw past the drop and 50 % when it could not (PROMPT 6.2). These
 shares and the width of the sigmoid are starting values, not measured ones.

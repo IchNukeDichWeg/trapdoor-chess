@@ -122,6 +122,17 @@ the script by hand were all caught: net not loaded, hash not recorded, hash
 not compared, the original file loaded instead of the copy, copy not checked,
 damaged copy, engine error ignored, empty name accepted, crash on a damaged
 `meta.json`, data from before `--net` refused.
+
+The options `decided` and `openings` are checked against the same games
+without them. A decided game must be the start of the plain game and stop at
+the right ply with the right winner. With `openings` only opening records may
+differ, and their score must be what `go` gives on the same position. Six bugs
+(20.12.2026) were caught by the datagen suite: the plies of both sides counted
+together, games stopped before the drop, the win given to the side to move, no
+game played to its end, the hash kept after a scored opening, the capture flag
+taken from the random move. This run also showed that "bare kings play on" was
+no longer caught, because no test game had such an end since the openings got
+longer. The suite now replays a second file that has five of them.
 `tests/test_texel.py` runs the tuner's self-test,
 which compares the trace with the eval on every position and has to find
 hidden weights again, and feeds it six damaged files, which it must refuse.
@@ -152,7 +163,10 @@ a doomed king is left to the net; the cached sums survive a new net; the hash
 table survives a new net; a damaged file is accepted; copied games kept;
 copies told by the opening moves; the same start on both sides of the split;
 positions in check kept; White's half first for both sides in the training
-data; the two blend weights swapped. All 15 caught, control clean.
+data; the two blend weights swapped. All 15 caught, control clean. Four more
+on 20.12.2026, all caught: scored openings use the result; opening positions
+used again; the random move decides what is noisy; the opening is part of the
+game.
 
 The AVX2 and the plain C code ran through `test_nnue.py` as x86-64 builds
 under Rosetta on the M5 Pro (19.12.2026, all passed). `make test` covers only

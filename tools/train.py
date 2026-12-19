@@ -51,9 +51,9 @@ QA, QU, QB, QC = 255, 127, 64, 512
 SCALE = 400                     # cp per 1.0 of output
 
 SAMPLE_BYTES = 32
-PACK_FORMAT = 2                 # 2: copies found by position, not by opening moves
+PACK_FORMAT = 3                 # 3: scored opening positions
 SKIPPED = ["read", "games", "copied games", "opening", "in check", "capture or promotion",
-           "short mate", "doomed king", "train", "val"]
+           "short mate", "doomed king", "repeated opening position", "train", "val"]
 FT_CLIP, BIAS_CLIP = 1.98, 4.0
 L1_CLIP, SMALL_CLIP = 127 / QB, 8.0
 VAL_LIMIT = 1_000_000           # positions scored after every epoch

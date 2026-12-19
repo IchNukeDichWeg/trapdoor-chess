@@ -25,8 +25,10 @@ typedef struct {
                             * bit 7 in check */
     int8_t ep;             /* e.p. square or -1 */
     uint8_t halfmove;
-    uint8_t depth;         /* depth of the search, 0 = a random opening move */
-    uint8_t pad;
+    uint8_t depth;         /* depth of the search, 0 = not searched, which is
+                            * only so for random opening moves */
+    uint8_t extra;         /* REC_RANDOM, REC_NOISY; 0 in files from before
+                            * 20.12.2026 */
 } Record;
 
 _Static_assert(sizeof(Record) == 40, "the record is 40 bytes on disk");
@@ -35,6 +37,11 @@ _Static_assert(sizeof(Record) == 40, "the record is 40 bytes on disk");
 #define REC_RESULT(r) (((r)->flags >> 1) & 3)
 #define REC_CASTLING(r) (((r)->flags >> 3) & 15)
 #define REC_CHECK(r) ((r)->flags >> 7)
+
+/* extra, only on opening positions that were searched: the move played is
+ * random, so the score does not belong to it and the result says little */
+#define REC_RANDOM 1
+#define REC_NOISY 2        /* the search's own move is a capture or promotion */
 
 /* everything but game, score, move, result and depth */
 void rec_pack(const Pos *p, Record *r);
