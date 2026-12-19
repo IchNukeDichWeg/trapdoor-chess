@@ -152,3 +152,29 @@ The match runner sends `ucinewgame` before every game, so the same engine on
 both sides plays the same game twice with colours swapped. `test_match.py`
 checks that every pair then scores exactly 1. A test whose option changes
 nothing therefore has all its pairs in the middle bucket.
+
+## Frozen engines and timed runs
+
+`tools/freeze.sh COMMIT NAME` builds a committed version into
+`engines/NAME/trapdoor` and writes `engines/NAME/INFO` with the commit and
+the bench signature. The source comes from `git archive`, so local edits do
+not leak in. The script stops without writing anything when the bench fails
+or differs from that commit's `tests/bench_signature.txt`. `engines/` is not
+committed, because `make release` builds for this CPU, so the table below is
+the committed record of the frozen builds.
+
+| Name | Commit | Bench |
+|---|---|---|
+| m3 | 4d3b52d (M3 done) | 4,769,054 |
+| m4 | 53f2243 (M4 done) | 89,757 |
+
+Speed changes are measured at a fixed time per move (`go movetime 100`),
+with half the cores as workers (`--workers` defaults to all cores but one).
+The match runner keeps no clock, so the time management (M7) plays no part.
+On the M5 Pro, M4 against M3 ran at 1.6 games/s with 9 workers:
+
+    python3 tools/match.py engines/m4/trapdoor engines/m3/trapdoor \
+        --openings openings/trapdoor_2-6_seed2_20k.epd --pairs 1000 \
+        --go "go movetime 100" --workers $(($(sysctl -n hw.ncpu)/2))
+
+On Linux, `nproc` replaces `sysctl -n hw.ncpu`.
