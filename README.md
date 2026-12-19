@@ -21,7 +21,7 @@ integration.
 | M4 | Full search feature set, each toggle measured | done 18.12.2026 |
 | M5 | Texel-tuned eval | done 19.12.2026 |
 | M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | done 19.12.2026 |
-| M6 | NNUE, iterated | in progress: the first net beats the M5b eval by +314.63 +/- 16.99 Elo at equal nodes; next is data made with the net |
+| M6 | NNUE, iterated | in progress: the first net beats the M5b eval by +314.63 +/- 16.99 Elo at equal nodes; next is data made with the net (`docs/plan_m6.md`) |
 | M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | |
 | M7 | Opening book, time management, Lazy SMP scaling | |
 
