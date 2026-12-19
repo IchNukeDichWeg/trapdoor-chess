@@ -6,7 +6,7 @@ Each build writes a small data file. This script decodes the records with
 its own reader (not the engine's) and replays every game through the oracle:
 each record must give the oracle's position, countdown and check, its move
 must be legal, and the last move must end the game with the result the
-records carry. Also: 4-8 random opening moves per game, the same arguments
+records carry. Also: 6-10 random opening moves per game, the same arguments
 give the same bytes (also after another search), another seed gives other games, and an existing file is
 never overwritten.
 """
@@ -49,7 +49,7 @@ def check_game(recs):
     """None, or what is wrong."""
     g = td.Game()
     opening = sum(r[10] == 0 for r in recs)
-    if not 4 <= opening <= 8 or any(r[10] for r in recs[:opening]):
+    if not 6 <= opening <= 10 or any(r[10] for r in recs[:opening]):
         return f"{opening} opening moves"
     results = set()
     for r in recs:

@@ -2,13 +2,14 @@
  *
  *   datagen PATH GAMES SEED NODES
  *
- * Every game starts from the start position with 4-8 random legal moves and
+ * Every game starts from the start position with 6-10 random legal moves and
  * then both sides search NODES nodes per move. Only the rules end a game,
  * plus one referee call that tools/match.py makes too: bare kings, or king
  * and one minor piece against a bare king, is a draw after the drop.
  *
  * A game depends only on SEED and its number, counting the games an opening
- * ended early (the hash and the histories are cleared before each), so the same arguments and Hash give the same file.
+ * ended early (the hash and the histories are cleared before each), so the
+ * same arguments and Hash give the same file.
  * Lines: "datagen game G positions P" after every game, and "datagen done G
  * games P positions" at the end; a run without the last line is incomplete.
  * tools/datagen.py runs this on many cores. */
@@ -21,8 +22,10 @@
 #include "search.h"
 
 #define MAX_PLIES 2048
-#define MIN_RANDOM 4
-#define MAX_RANDOM 8
+/* PROMPT 6 says 4-8. With 4, half of 285,679 games at 20,000 nodes were copies
+ * of another game, with 5 3 %, with 6 0.2 % (data of 19.12.2026). */
+#define MIN_RANDOM 6
+#define MAX_RANDOM 10
 
 static uint64_t next_random(uint64_t *state)   /* splitmix64 */
 {

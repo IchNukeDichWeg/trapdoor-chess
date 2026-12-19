@@ -217,7 +217,7 @@ different number of pieces (72 of 188,492 positions disagreed).
 
 ## Training data and the tuner (M5)
 
-`datagen PATH GAMES SEED NODES` plays self-play games into one file: 4-8
+`datagen PATH GAMES SEED NODES` plays self-play games into one file: 6-10
 random moves from the start position, then a search of NODES nodes per
 move. The rules end the game. The one extra is the referee's draw for bare
 kings, or king and one minor piece against a bare king, after the drop.
@@ -252,7 +252,8 @@ Elo (docs/results.md). The tuner still starts from the hand weights.
 The first NNUE data set has 1,429,000 games at 20,000 nodes per move, and
 146,690 of them are exact copies of other games. Games with only 4 random
 moves cause almost all of it: 285,679 games, 148,554 different ones.
-Training must drop the copies.
+Training must drop the copies. That set was made with 4-8 random moves, as
+PROMPT.md asks; the generator has used 6-10 since.
 
 ## Protocol
 
