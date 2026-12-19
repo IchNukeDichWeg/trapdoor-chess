@@ -659,11 +659,16 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
 
     Move ml[MAX_MOVES];
     int64_t sc[MAX_MOVES];
-    int n = gen_legal(p, ml);
-    if (!n)
-        return p->checkers ? -MATE + ply : 0;
-    if (p->halfmove >= 100)
+    int n = 0;
+    if (in_check) {
+        n = gen_legal(p, ml);
+        if (!n)
+            return -MATE + ply;
+        if (p->halfmove >= 100)
+            return 0;
+    } else if (!has_legal(p)) {
         return 0;
+    }   /* else the list waits until the pruning below has not cut */
 
     /* static eval: only computed when a feature reads it, so with every
      * toggle off the search is the M3 core */
@@ -711,6 +716,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         if (opt_probcut && !guard && depth >= PROBCUT_DEPTH &&
             beta + PROBCUT_MARGIN < MATE_BOUND) {
             int rbeta = beta + PROBCUT_MARGIN;
+            n = gen_legal(p, ml);
             score_moves(p, ml, sc, n, ttm, ply);
             for (int i = 0; i < n; i++) {
                 Move m = pick(ml, sc, n, i);
@@ -753,6 +759,8 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
             return sbeta;
     }
 
+    if (!n)
+        n = gen_legal(p, ml);
     score_moves(p, ml, sc, n, ttm, ply);
     int best = -INF, old_alpha = alpha, searched = 0, nquiet = 0;
     Move best_move = 0;
