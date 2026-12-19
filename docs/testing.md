@@ -186,6 +186,7 @@ the committed record of the frozen builds.
 |---|---|---|
 | m3 | 4d3b52d (M3 done) | 4,769,054 |
 | m4 | 53f2243 (M4 done) | 89,757 |
+| m5 | e506227 (M5 done) | 129,793 |
 
 Speed changes are measured at a fixed time per move (`go movetime 100`),
 with half the cores as workers (`--workers` defaults to all cores but one).
