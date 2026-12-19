@@ -276,60 +276,66 @@ static int is_capture(const Pos *p, Move m)
     return to == p->ep && p->board[from] % 6 == PAWN && (from & 7) != (to & 7);
 }
 
-/* Static exchange evaluation (swap list) of a move on the current board;
- * a quiet move scores what it loses on its target square. Before the drop it
+/* Piece values of the static exchange evaluation, see_ge. A quiet move
+ * scores what it loses on its target square. Before the drop it
  * ignores that a piece on the rim dies anyway, one reason SEE pruning stays
  * off near the drop (PruneGuardCD). */
 static const int SEE_V[6] = {100, 300, 320, 480, 900, 20000};
 
-static int see(const Pos *p, Move m)
+/* 1 if the exchange the move starts is worth at least thr. Both sides take
+ * with their least valuable piece first and stop when that is better; a king
+ * never takes a defended piece. */
+static int see_ge(const Pos *p, Move m, int thr)
 {
     int from = MOVE_FROM(m), to = MOVE_TO(m);
-    int gain[40], d = 0;
     Bitboard occ = p->all ^ (1ULL << from);
-    gain[0] = 0;
+    int gain = 0, cur = p->board[from] % 6;
     if (p->board[to] != EMPTY) {
-        gain[0] = SEE_V[p->board[to] % 6];
+        gain = SEE_V[p->board[to] % 6];
     } else if (is_capture(p, m)) {   /* e.p.: the captured pawn leaves too */
-        gain[0] = SEE_V[PAWN];
+        gain = SEE_V[PAWN];
         occ ^= 1ULL << (to + (p->side == WHITE ? -8 : 8));
     }
-    int cur = p->board[from] % 6;
     if (MOVE_PROMO(m)) {
-        gain[0] += SEE_V[MOVE_PROMO(m)] - SEE_V[PAWN];
+        gain += SEE_V[MOVE_PROMO(m)] - SEE_V[PAWN];
         cur = MOVE_PROMO(m);
     }
-    int side = !p->side;
+    /* bal: what the side that just moved is ahead of its goal, if the other
+     * side takes back for nothing */
+    int bal = gain - thr;
+    if (bal < 0)
+        return 0;
+    bal = SEE_V[cur] - bal;
+    if (bal <= 0)
+        return 1;
+    occ |= 1ULL << to;
+    Bitboard diag = p->pcs[0][BISHOP] | p->pcs[1][BISHOP] | p->pcs[0][QUEEN] | p->pcs[1][QUEEN];
+    Bitboard line = p->pcs[0][ROOK] | p->pcs[1][ROOK] | p->pcs[0][QUEEN] | p->pcs[1][QUEEN];
+    Bitboard att = pos_attackers(p, to, WHITE, occ) | pos_attackers(p, to, BLACK, occ);
+    int side = p->side, res = 1;
     for (;;) {
-        Bitboard att = (pos_attackers(p, to, WHITE, occ) |
-                        pos_attackers(p, to, BLACK, occ)) & occ;
+        side = !side;
+        att &= occ;
         Bitboard mine = att & p->occ[side];
         if (!mine)
             break;
-        int pt = PAWN, sq = -1;
-        for (; pt <= KING; pt++) {
-            Bitboard b = mine & p->pcs[side][pt];
-            if (b) {
-                sq = lsb(b);
-                break;
-            }
-        }
-        if (pt == KING && (att & p->occ[!side]))
-            break;   /* the king cannot capture into a defended square */
-        d++;
-        gain[d] = SEE_V[cur] - gain[d - 1];
-        if (d >= 38)
+        res ^= 1;
+        int pt = PAWN;
+        Bitboard b;
+        while (!(b = mine & p->pcs[side][pt]))
+            pt++;
+        if (pt == KING)   /* only if nothing can take it back */
+            return (att & p->occ[!side]) ? res ^ 1 : res;
+        bal = SEE_V[pt] - bal;
+        if (bal < res)
             break;
-        cur = pt;
-        occ ^= 1ULL << sq;
-        side = !side;
+        occ ^= b & -b;
+        if (pt == PAWN || pt == BISHOP || pt == QUEEN)
+            att |= bishop_att(to, occ) & diag;
+        if (pt == ROOK || pt == QUEEN)
+            att |= rook_att(to, occ) & line;
     }
-    while (d > 0) {
-        if (-gain[d] < gain[d - 1])
-            gain[d - 1] = -gain[d];
-        d--;
-    }
-    return gain[0];
+    return res;
 }
 
 static int has_non_pawn(const Pos *p)
@@ -546,7 +552,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
             int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
             if (opt_delta && stand + PIECE_VALUE[victim] + DELTA_MARGIN <= alpha)
                 continue;
-            if (opt_qs_see && see(p, m) < 0)
+            if (opt_qs_see && !see_ge(p, m, 0))
                 continue;
         }
         Pos c;
@@ -722,7 +728,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                 Move m = pick(ml, sc, n, i);
                 if (!is_capture(p, m) && !MOVE_PROMO(m))
                     continue;
-                if (see(p, m) < rbeta - peval)
+                if (!see_ge(p, m, rbeta - peval))
                     continue;
                 Pos c;
                 pos_make(p, m, &c);
@@ -789,7 +795,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                     continue;
             }
             if (opt_see_prune && depth <= 6 &&
-                see(p, m) < (quiet ? -50 * depth * depth : -100 * depth))
+                !see_ge(p, m, quiet ? -50 * depth * depth : -100 * depth))
                 continue;
         }
         pos_make(p, m, &c);
