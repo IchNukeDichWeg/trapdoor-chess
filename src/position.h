@@ -84,6 +84,18 @@ static inline uint64_t pos_tt_key(const Pos *p)
     return p->rkey ^ Z_COUNT[p->countdown];
 }
 
+/* the child's TT key for a plain move or capture: wrong when e.p., castling
+ * rights, a promotion or the drop change it, so good for a prefetch only */
+extern uint64_t Z_PSQ[12][64], Z_SIDE;
+static inline uint64_t pos_key_after(const Pos *p, Move m)
+{
+    int from = MOVE_FROM(m), to = MOVE_TO(m), pc = p->board[from];
+    uint64_t k = p->rkey ^ Z_SIDE ^ Z_PSQ[pc][from] ^ Z_PSQ[pc][to];
+    if (p->board[to] != EMPTY)
+        k ^= Z_PSQ[p->board[to]][to];
+    return k ^ Z_COUNT[p->countdown ? p->countdown - 1 : 0];
+}
+
 static inline Bitboard pos_board_mask(const Pos *p)
 {
     return p->countdown ? ~0ULL : INNER;

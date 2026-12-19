@@ -472,8 +472,8 @@ static inline Move pick(Move *ml, int64_t *sc, int n, int i)
 }
 
 /* Does the quiet move m give check? Same answer as making it and reading
- * checkers, for anything but castling, e.p., promotions and the move that
- * drops the floor; the caller makes the move for those. */
+ * checkers, for anything but castling and the move that drops the floor;
+ * quiet_checks makes those. E.p. and promotions are not quiet. */
 static int quiet_gives_check(const Pos *p, Move m)
 {
     int from = MOVE_FROM(m), to = MOVE_TO(m), us = p->side;
@@ -505,10 +505,22 @@ static int quiet_gives_check(const Pos *p, Move m)
         break;
     }
     /* a slider behind the square the piece left */
-    if (!(LINE[ksq][from]))
+    if (!LINE[ksq][from])
         return 0;
     return ((bishop_att(ksq, occ) & (b[BISHOP] | b[QUEEN]) & ~(1ULL << from)) |
             (rook_att(ksq, occ) & (b[ROOK] | b[QUEEN]) & ~(1ULL << from))) != 0;
+}
+
+/* whether any quiet move gives check, making the rare ones that need it */
+static int quiet_checks(const Pos *p, Move m)
+{
+    int d = MOVE_TO(m) - MOVE_FROM(m);
+    if (p->countdown == 1 || (p->board[MOVE_FROM(m)] % 6 == KING && (d == 2 || d == -2))) {
+        Pos c;
+        pos_make(p, m, &c);
+        return c.checkers != 0;
+    }
+    return quiet_gives_check(p, m);
 }
 
 static int guarded(const Pos *p)
@@ -771,7 +783,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     int best = -INF, old_alpha = alpha, searched = 0, nquiet = 0;
     Move best_move = 0;
     Move quiets[MAX_MOVES], caps[MAX_MOVES];
-    int nq = 0, nc = 0;
+    int nq = 0, nc = 0, quiets_cut = 0;
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i);
         if (m == excluded)
@@ -781,23 +793,29 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
 
         /* move-loop pruning, once a move has kept us out of a mate */
         if (ply && !pv_node && !in_check && !guard && best > -MATE_BOUND) {
-            /* checks are not pruned here; the move is only made when nothing
-             * else can tell whether it checks */
-            if (quiet && ((opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth]) ||
-                          (opt_futility && depth == 1 &&
-                           peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) <= alpha))) {
-                int d = MOVE_TO(m) - MOVE_FROM(m);
-                int special = p->countdown == 1 ||
-                              (p->board[MOVE_FROM(m)] % 6 == KING && (d == 2 || d == -2));
-                if (special)
-                    pos_make(p, m, &c);
-                if (!(special ? c.checkers != 0 : quiet_gives_check(p, m)))
+            /* Once this holds it holds for the rest of the node (nquiet and
+             * alpha only grow), so every later quiet move without check goes
+             * at once. The ones that check stay, and are not pruned here. */
+            if (quiet && !quiets_cut &&
+                ((opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth]) ||
+                 (opt_futility && depth == 1 &&
+                  peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) <= alpha))) {
+                quiets_cut = 1;
+                int k = i + 1;
+                for (int j = i + 1; j < n; j++)
+                    if (is_capture(p, ml[j]) || MOVE_PROMO(ml[j]) || quiet_checks(p, ml[j])) {
+                        ml[k] = ml[j];
+                        sc[k++] = sc[j];
+                    }
+                n = k;
+                if (!quiet_checks(p, m))
                     continue;
             }
             if (opt_see_prune && depth <= 6 &&
                 !see_ge(p, m, quiet ? -50 * depth * depth : -100 * depth))
                 continue;
         }
+        __builtin_prefetch(&tt[pos_key_after(p, m) & tt_mask]);
         pos_make(p, m, &c);
         int gives_check = c.checkers != 0;
         if (quiet) {

@@ -8,7 +8,8 @@
 #include "position.h"
 #include "movegen.h"
 
-static uint64_t Z_PSQ[12][64], Z_SIDE, Z_CASTLE[16], Z_EP[64];
+uint64_t Z_PSQ[12][64], Z_SIDE;
+static uint64_t Z_CASTLE[16], Z_EP[64];
 uint64_t Z_COUNT[START_COUNTDOWN + 1];
 
 /* rights cleared when a move starts or ends on the square */
