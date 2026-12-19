@@ -22,8 +22,8 @@
 #include "search.h"
 
 #define MAX_PLIES 2048
-/* PROMPT 6 says 4-8. With 4, half of 285,679 games at 20,000 nodes were copies
- * of another game, with 5 3 %, with 6 0.2 % (data of 19.12.2026). */
+/* PROMPT 6 says 4-8. With 4, 77 % of 285,679 games at 20,000 nodes were copies
+ * of another game, with 5 22 %, with 6 3 %, with 7 0.4 % (19.12.2026). */
 #define MIN_RANDOM 6
 #define MAX_RANDOM 10
 
