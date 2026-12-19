@@ -29,6 +29,7 @@
  * needs; eval() passes none and the compiler drops that code. */
 #include "eval.h"
 #include "eval_weights.h"
+#include "nnue.h"
 
 /* ordering and pruning values of the search, not eval weights */
 const int PIECE_VALUE[6] = {100, 300, 320, 480, 900, 0};
@@ -206,10 +207,25 @@ INLINE int eval_core(const Pos *p, const EvalWeights *w, int *tr, int *fixed)
     return s;
 }
 
+int eval_hand(const Pos *p, int *fixed)
+{
+    int s = eval_core(p, opt_tuned_eval ? &EVAL_TUNED : &EVAL_HAND, 0, fixed);
+    return p->side == WHITE ? s : -s;
+}
+
 int eval(const Pos *p)
 {
-    int fixed, s = eval_core(p, opt_tuned_eval ? &EVAL_TUNED : &EVAL_HAND, 0, &fixed);
-    return p->side == WHITE ? s : -s;
+    int fixed;
+    if (!nnue_loaded || p->result != RES_NONE)   /* a fallen king: no net input */
+        return eval_hand(p, &fixed);
+    /* A king that cannot leave the rim in time is lost by rule, so the net
+     * is not asked. A rescue costs at most two moves, hence the countdown. */
+    if (p->countdown && p->countdown <= 3 && (p->pcs[0][KING] | p->pcs[1][KING]) & RIM) {
+        int s = eval_hand(p, &fixed);
+        if (fixed)
+            return s;
+    }
+    return nnue_eval(p);
 }
 
 int eval_trace(const Pos *p, const EvalWeights *w, int *coef, int *fixed)

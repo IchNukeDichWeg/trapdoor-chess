@@ -118,9 +118,28 @@ BUGS = [
      "TRACE(w->tempo[0], t * cd);", "TRACE(w->tempo[0], cd);"),
     ("data: the trace of lost material ignores the count", "eval.c",
      "TRACE(w->lost[1][pt], sign * n * (TAPER - cd));", "TRACE(w->lost[1][pt], n ? sign * (TAPER - cd) : 0);"),
+    ("net: a piece that left stays in the cached sum", "nnue.c",
+     "sub[ns++] = row;", "(void)row;"),
+    ("net: the mirrored view shares the cached sum", "nnue.c",
+     "[w.bucket][w.orient & 1]", "[w.bucket][0]"),
+    ("net: the countdown is not an input", "nnue.c",
+     "const int16_t *cd = count_row + p->countdown * H;", "const int16_t *cd = count_row;"),
+    ("net: king buckets of the full board after the drop", "nnue.c",
+     "nn_king_bucket(ksq ^ o, p->countdown == 0)", "nn_king_bucket(ksq ^ o, 0)"),
+    ("net: White's half first for both sides", "nnue.c",
+     "    activate(pieces_sum(p, p->side), cd, u);\n    activate(pieces_sum(p, !p->side), cd, u + H);",
+     "    activate(pieces_sum(p, 0), cd, u);\n    activate(pieces_sum(p, 1), cd, u + H);"),
+    ("net: a doomed king is left to the net", "eval.c",
+     "p->countdown <= 3 &&", "p->countdown <= 0 &&"),
+    ("net: the cached sums survive a new net", "nnue.c",
+     "    memset(cache, 0, sizeof cache);          /* no pieces, sum 0 */\n", ""),
+    ("net: the hash table survives a new net", "uci.c",
+     "        search_clear();   /* what it stored came from the other eval */\n", ""),
+    ("net: a damaged file is accepted", "nnue.c", "if (hash != h.hash)", "if (0)"),
 ]
 
-SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data"]
+SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data",
+          "net"]
 
 
 def run(cmd, timeout=900):
@@ -147,6 +166,7 @@ def check(build):
     # both builds: the second must write the bytes of the first
     res["data"] = (run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0 or
                    run([PY, f"{T}/test_texel.py", rel, os.path.join(build, "texel")])[0] != 0)
+    res["net"] = run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0
     return res
 
 

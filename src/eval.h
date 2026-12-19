@@ -1,4 +1,5 @@
-/* eval.h -- the hand-written evaluation (PROMPT 5.3), side to move's view. */
+/* eval.h -- the evaluation, side to move's view: a net, or the hand-written
+ * one of PROMPT 5.3. */
 #pragma once
 #include "position.h"
 
@@ -20,7 +21,10 @@ typedef struct {
 extern const EvalWeights EVAL_HAND, EVAL_TUNED;
 extern int opt_tuned_eval;   /* UCI option TunedEval: which of the two eval() uses */
 
+/* the net if one is loaded (nnue.h), else the hand-written eval */
 int eval(const Pos *p);
+/* the hand-written eval; *fixed = 1 when a doomed king decides the score */
+int eval_hand(const Pos *p, int *fixed);
 
 /* White's view with the given weights, and coef[N_WEIGHTS]: the score is
  * sum(coef * weight) / START_COUNTDOWN up to rounding. *fixed = 1 when a

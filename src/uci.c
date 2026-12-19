@@ -33,6 +33,7 @@
 #include "datagen.h"
 #include "eval.h"
 #include "movegen.h"
+#include "nnue.h"
 #include "search.h"
 #include "uci.h"
 
@@ -424,6 +425,11 @@ static int sym_check(const Pos *p, char *why, int whylen)
     int e1 = eval(p), e2 = eval(&f);
     if (e1 != e2)
         return snprintf(why, whylen, "eval %d, flipped %d", e1, e2), 1;
+    if (nnue_loaded && p->result == RES_NONE) {   /* vector code and cached sums */
+        int got = nnue_eval(p), want = nnue_eval_ref(p);
+        if (got != want)
+            return snprintf(why, whylen, "net %d, from scratch %d", got, want), 1;
+    }
     Move a[MAX_MOVES], b[MAX_MOVES];
     int na = gen_legal(p, a), nb = gen_legal(&f, b);
     if (na != nb)
@@ -524,6 +530,52 @@ static void cmd_symtest(char *args)
            (unsigned long long)plies, (unsigned long long)searched, (unsigned long long)fails);
 }
 
+/* name NAME [value VALUE]; names match without regard to case, as UCI asks.
+ * An unknown name or a refused value is an error line: an A/B of two engines
+ * that silently play the same would read as a NULL verdict. */
+static void set_option(char *args)
+{
+    char name[64] = "", val[1024] = "", why[1280];
+    char *nm = strstr(args, "name "), *v = nm ? strstr(nm + 5, " value") : NULL;
+    if (v && v[6] && v[6] != ' ' && v[6] != '\t')
+        v = NULL;   /* a name that goes on after "value" */
+    if (!nm) {
+        printf("info string error setoption needs name NAME value VALUE\n");
+        return;
+    }
+    snprintf(name, sizeof name, "%.*s", v ? (int)(v - nm - 5) : (int)strlen(nm + 5), nm + 5);
+    if (v)
+        snprintf(val, sizeof val, "%s", v + 6 + strspn(v + 6, " \t"));
+    for (char *t = name, *end = t + strlen(t); end > t && strchr(" \t", end[-1]);)
+        *--end = 0;
+    for (char *t = val, *end = t + strlen(t); end > t && strchr(" \t\r\n", end[-1]);)
+        *--end = 0;
+
+    if (!strcasecmp(name, "UCI_Variant")) {
+        if (strcmp(val, "trapdoor"))
+            printf("info string error only UCI_Variant trapdoor is supported\n");
+    } else if (!strcasecmp(name, "RandomSeed")) {
+        random_seed = strtoull(val, NULL, 10);
+    } else if (!strcasecmp(name, "Hash")) {
+        long mb = strtol(val, NULL, 10);
+        tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
+    } else if (!strcasecmp(name, "Player")) {
+        if (!strcmp(val, "search")) player = PLAYER_SEARCH;
+        else if (!strcmp(val, "random")) player = PLAYER_RANDOM;
+        else if (!strcmp(val, "greedy")) player = PLAYER_GREEDY;
+        else printf("info string error Player is search, random or greedy\n");
+    } else if (!strcasecmp(name, "EvalFile")) {
+        /* the path of a net; nothing or <empty> = the hand-written eval */
+        if (!*val || !strcmp(val, "<empty>"))
+            nnue_unload();
+        else if (!nnue_load(val, why, sizeof why))
+            printf("info string error EvalFile %s\n", why);
+        search_clear();   /* what it stored came from the other eval */
+    } else if (!search_set_option(name, val)) {
+        printf("info string error unknown option %s\n", name);
+    }
+}
+
 void uci_init(void)
 {
     char err[128];
@@ -550,6 +602,7 @@ int uci_command(char *line)
         printf("option name Hash type spin default 64 min 1 max 4096\n");
         printf("option name Player type combo default search var search var random var greedy\n");
         printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
+        printf("option name EvalFile type string default <empty>\n");
         search_print_options();
         printf("uciok\n");
     } else if (!strcmp(cmd, "isready")) {
@@ -558,44 +611,7 @@ int uci_command(char *line)
         uci_init();
         search_clear();
     } else if (!strcmp(cmd, "setoption")) {
-        char *v = strstr(args, "value ");
-        if (strstr(args, "UCI_Variant") && v && strncmp(v + 6, "trapdoor", 8))
-            printf("info string error only UCI_Variant trapdoor is supported\n");
-        if (strstr(args, "RandomSeed") && v)
-            random_seed = strtoull(v + 6, NULL, 10);
-        if (strstr(args, "name Hash") && v) {
-            long mb = strtol(v + 6, NULL, 10);
-            tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
-        }
-        char *nm = strstr(args, "name ");
-        if (nm && v && v > nm) {   /* name ... value ...: a search option? */
-            char name[64], val[64];
-            int len = (int)(v - nm - 5);
-            while (len > 0 && (nm[5 + len - 1] == ' ' || nm[5 + len - 1] == '\t'))
-                len--;
-            if (len > 0 && len < 64) {
-                memcpy(name, nm + 5, len);
-                name[len] = 0;
-                snprintf(val, sizeof val, "%s", v + 6);
-                char *end = val + strlen(val);
-                while (end > val && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\n' || end[-1] == '\r'))
-                    *--end = 0;
-                /* a typo in a name must not pass silently: an A/B of two
-                 * identical engines would read as a NULL verdict */
-                static const char *const OWN[] = {"UCI_Variant", "Hash", "Player", "RandomSeed"};
-                int own = 0;
-                for (int i = 0; i < 4; i++)
-                    own |= !strcasecmp(name, OWN[i]);
-                if (!own && !search_set_option(name, val))
-                    printf("info string error unknown option %s\n", name);
-            }
-        }
-        if (strstr(args, "name Player") && v) {
-            if (!strncmp(v + 6, "search", 6)) player = PLAYER_SEARCH;
-            else if (!strncmp(v + 6, "random", 6)) player = PLAYER_RANDOM;
-            else if (!strncmp(v + 6, "greedy", 6)) player = PLAYER_GREEDY;
-            else printf("info string error Player is search, random or greedy\n");
-        }
+        set_option(args);
     } else if (!strcmp(cmd, "position")) {
         cmd_position(args);
     } else if (!strcmp(cmd, "push")) {

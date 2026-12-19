@@ -1,0 +1,91 @@
+/* nnue.h -- the neural net evaluation (PROMPT 6.1), side to move's view.
+ *
+ * Shape: (NN_BUCKETS x 768 -> H) x 2 -> 16 -> 32 -> 1, with NN_STACKS copies
+ * of the last three layers. H comes from the net file.
+ *
+ * Inputs, once per colour ("perspective"): the board is turned so that the
+ * colour plays up the board, and mirrored so that its king stands on files
+ * a-d. A feature is (king bucket, own or enemy, piece type, square). The
+ * countdown is one more input, one of 25, the same row for both colours: the
+ * net cannot tell a safe rook from a doomed one without it.
+ *
+ * The king buckets differ before and after the drop, because the king starts
+ * on rank 1 and always stands on b2-g7 later, and because a piece on the rim
+ * is worth something else once the rim is about to go. The buckets follow
+ * where the kings stood in data/v1 (docs/design.md).
+ *
+ * The index functions below are the only copy in C: the engine and the
+ * training-data library (tools/nnuedata.c) both use them. tests/test_nnue.py
+ * has its own in Python. */
+#pragma once
+#include <stdint.h>
+#include "position.h"
+
+#define NN_MAGIC "TDNNUE1"     /* 7 characters and the 0 byte */
+#define NN_FEATURE_SET 1       /* raise it when any index function changes */
+#define NN_BUCKETS 11
+#define NN_INPUTS (NN_BUCKETS * 768)
+#define NN_COUNTS (START_COUNTDOWN + 1)
+#define NN_STACKS 8
+#define NN_L1 16
+#define NN_L2 32
+#define NN_MAX_H 1024          /* H is a multiple of 32 */
+#define NN_MAX_SCORE 14000     /* cp; below KING_LOST_SCORE of eval.h */
+
+/* quantization: what the float 1.0 is */
+#define NN_QA 255              /* accumulator */
+#define NN_QU 127              /* first-layer output, squared */
+#define NN_QB 64               /* 8-bit weights */
+#define NN_QC 512              /* 16-bit weights of the last two layers */
+#define NN_QH (NN_QU * NN_QB)  /* outputs of the small layers */
+
+typedef struct {               /* the file: this header, then the weights */
+    char magic[8];
+    uint32_t feature_set, h, inputs, stacks, l1, l2;
+    int32_t scale;             /* centipawns per 1.0 of output */
+    uint32_t reserved;
+    uint64_t hash;             /* FNV-1a over the weights */
+} NNHeader;
+_Static_assert(sizeof(NNHeader) == 48, "the header is 48 bytes on disk");
+
+/* king bucket of one perspective; ksq is already turned and mirrored */
+static inline int nn_king_bucket(int ksq, int dropped)
+{
+    static const uint8_t PRE[8][4] = {
+        {0, 0, 0, 1}, {2, 2, 2, 3}, {3, 3, 3, 3}, {3, 3, 3, 3},
+        {3, 3, 3, 3}, {3, 3, 3, 3}, {3, 3, 3, 3}, {3, 3, 3, 3}};
+    static const uint8_t POST[8][4] = {
+        {4, 4, 4, 5}, {4, 4, 4, 5}, {6, 6, 6, 7}, {8, 8, 8, 8},
+        {9, 9, 9, 9}, {10, 10, 10, 10}, {10, 10, 10, 10}, {10, 10, 10, 10}};
+    return (dropped ? POST : PRE)[ksq >> 3][ksq & 3];
+}
+
+/* what to XOR a square with to see it from colour c, whose king is on ksq */
+static inline int nn_orient(int c, int ksq)
+{
+    return (c == BLACK ? 56 : 0) ^ ((ksq & 7) > 3 ? 7 : 0);
+}
+
+/* pc is a board[] code, colour * 6 + type */
+static inline int nn_feature(int c, int bucket, int orient, int pc, int sq)
+{
+    int own = pc / 6 == c ? pc % 6 : 6 + pc % 6;
+    return (bucket * 12 + own) * 64 + (sq ^ orient);
+}
+
+/* which copy of the last layers: by countdown, then by the pieces left */
+static inline int nn_stack(int countdown, int pieces)
+{
+    if (countdown)
+        return countdown > 16 ? 0 : countdown > 8 ? 1 : countdown > 4 ? 2 : 3;
+    return pieces > 15 ? 4 : pieces > 10 ? 5 : pieces > 6 ? 6 : 7;
+}
+
+extern int nnue_loaded;        /* 1 = eval() uses the net */
+
+int nnue_load(const char *path, char *err, int errlen);   /* 1 = ok, else no net */
+void nnue_unload(void);
+/* both kings must be on the board */
+int nnue_eval(const Pos *p);
+/* the same from scratch in plain C: what nnue_eval must give (symtest) */
+int nnue_eval_ref(const Pos *p);

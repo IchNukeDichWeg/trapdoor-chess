@@ -255,13 +255,55 @@ moves cause almost all of it: 285,679 games, 148,554 different ones.
 Training must drop the copies. That set was made with 4-8 random moves, as
 PROMPT.md asks; the generator has used 6-10 since.
 
+## The net (M6)
+
+`src/nnue.h` has the shape and the index functions, `src/nnue.c` the loader
+and the arithmetic. The option `EvalFile` loads a net, and `<empty>`, the
+default, is the hand-written eval. A net then scores everything, quiescence
+included, with one exception: at countdown 1-3 a king that cannot leave the
+rim in time still scores +-15000 from the hand-written rule, because that is
+a fact and not a judgement.
+
+```
+(11 king buckets x 768 -> H) x 2 -> 16 -> 32 -> 1, the last three layers 8 times
+```
+
+**Inputs.** Each colour sees the board from its own side, mirrored so that
+its king is on files a-d. A feature is king bucket, own or enemy, piece type
+and square. The countdown is 25 more inputs, one of them on. It changes on
+every move, so its row is added when the net is asked and is not part of the
+sums that are kept.
+
+**King buckets.** Four before the drop and seven after it, cut where the
+kings in `data/v1` stood. Before the drop 70 % are on d1/e1 and 28 % on rank
+2. After it half are on c2-f2 or c3-f3. Separate buckets on the two sides of
+the drop also give every piece a second set of weights for the small board.
+
+**Last layers.** One copy for countdown 24-17, 16-9, 8-5 and 4-1, and after
+the drop one each for more than 15, 11-15, 7-10 and at most 6 pieces.
+
+**Kept sums.** The first layer is a sum of one row per piece. For each
+colour, king bucket and mirroring the engine keeps the last sum with the
+pieces it was made of. An evaluation compares those pieces with the board
+and adds or subtracts the difference, a few rows in a depth-first search.
+The search does not know about it, and the drop needs no special case: it
+only means another bucket. M6b will measure this against updates along the
+search path.
+
+**Integers.** First-layer weights are 16 bits at 255 per 1.0, its output is
+clamped, squared and scaled to 0-127, the next weights are 8 bits at 64, and
+the two small layers use 16 bits at 512, where precision is nearly free.
+NEON, AVX2 and plain C give the same score. The loader refuses a file with
+another shape, a wrong size or hash, or weights whose sum could leave 16
+bits.
+
 ## Protocol
 
 UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
-`Player` and `RandomSeed`. `go` takes `depth`, `nodes`, `movetime` and
+`Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. There is no `go infinite` and no
 `stop` yet, because there is no input thread before Lazy SMP (M7).
 

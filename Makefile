@@ -111,6 +111,7 @@ test: release debug sanitize texel
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
+	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS)
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
@@ -132,6 +133,7 @@ test-full: release debug sanitize texel
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
+	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS)
 
 clean:
 	rm -rf $(BUILD)
