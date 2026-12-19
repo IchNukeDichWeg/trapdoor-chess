@@ -1,6 +1,8 @@
 """tests/plant_bugs.py -- prove each suite fails on a planted bug (gate 4.7).
 
-    python3 tests/plant_bugs.py SCRATCH_DIR     # ~5 min on an 18-core M5 Pro
+    python3 tests/plant_bugs.py SCRATCH_DIR [TEXT]   # ~10 min on an 18-core M5 Pro
+
+With TEXT only the bugs whose name contains it run.
 
 First a control run: the unmodified source, built the same way, must pass
 every suite, or a suite that fails for an unrelated reason would score
@@ -60,8 +62,8 @@ BUGS = [
     ("stalemate scored as a loss", "position.c",
      "    *term = TERM_STALEMATE;\n    return RES_DRAW;",
      "    *term = TERM_STALEMATE;\n    return p->side == WHITE ? RES_BLACK : RES_WHITE;"),
-    ("threefold counted at two", "uci.c", "reps >= 3", "reps >= 2"),
-    ("50-move rule one ply late", "uci.c", "p->halfmove >= 100", "p->halfmove >= 101"),
+    ("threefold counted at two", "position.c", "reps >= 3", "reps >= 2"),
+    ("50-move rule one ply late", "position.c", "p->halfmove >= 100", "p->halfmove >= 101"),
     ("FEN with the side not to move in check accepted", "position.c",
      "if (ok && pos_attackers(p, lsb(ok), p->side, p->all))", "if (0)"),
     ("FEN material limit removed (move-list overflow)", "position.c",
@@ -88,9 +90,17 @@ BUGS = [
     ("search: stalemate scored as a loss", "search.c",
      "    if (!n)\n        return p->checkers ? -MATE + ply : 0;\n    if (p->halfmove",
      "    if (!n)\n        return -MATE + ply;\n    if (p->halfmove"),
+    ("data: the result is White's for both sides", "datagen.c",
+     "(result == RES_WHITE) == (side == WHITE) ? 2 : 0", "result == RES_WHITE ? 2 : 0"),
+    ("data: the check flag is never set", "data.c",
+     " | (p->checkers != 0) << 7", ""),
+    ("data: bare kings play on", "datagen.c",
+     "return popcount(p->all) <= 3;", "return 0;"),
+    ("data: the hash survives into the next game", "datagen.c",
+     "    search_clear();\n    for (;;) {", "    for (;;) {"),
 ]
 
-SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics"]
+SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data"]
 
 
 def run(cmd, timeout=900):
@@ -114,6 +124,8 @@ def check(build):
     res["bench"] = run([PY, f"{T}/test_bench.py", rel])[0] != 0
     res["symmetry"] = run([PY, f"{T}/test_symmetry.py", rel])[0] != 0
     res["tactics"] = run([PY, f"{T}/test_tactics.py", rel])[0] != 0
+    # both builds: the second must write the bytes of the first
+    res["data"] = run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0
     return res
 
 
@@ -140,6 +152,7 @@ def build(scratch, tag, plant=None):
 def main():
     scratch = os.path.abspath(sys.argv[1])
     os.makedirs(scratch, exist_ok=True)
+    bugs = [b for b in BUGS if len(sys.argv) < 3 or sys.argv[2] in b[0]]
     rows = []
     t0 = time.time()
     control = check(build(scratch, "control"))
@@ -148,13 +161,13 @@ def main():
               f"{[k for k, v in control.items() if v]}; fix that first")
         sys.exit(2)
     print(f"  control run: every suite passes on the unmodified source ({time.time() - t0:.0f} s)")
-    for i, (name, fname, old, new) in enumerate(BUGS):
-        res = check(build(scratch, f"bug{i:02d}", BUGS[i]))
+    for i, (name, fname, old, new) in enumerate(bugs):
+        res = check(build(scratch, f"bug{i:02d}", bugs[i]))
         rows.append((name, res))
         el = time.time() - t0
-        eta = el / (i + 1) * (len(BUGS) - i - 1)
+        eta = el / (i + 1) * (len(bugs) - i - 1)
         caught = ", ".join(s for s in SUITES if res[s]) or "NOTHING"
-        print(f"  [{i + 1}/{len(BUGS)}, {el:.0f} s, ETA {eta:.0f} s] {name}: {caught}",
+        print(f"  [{i + 1}/{len(bugs)}, {el:.0f} s, ETA {eta:.0f} s] {name}: {caught}",
               flush=True)
     print()
     print("| Planted bug | " + " | ".join(SUITES) + " |")

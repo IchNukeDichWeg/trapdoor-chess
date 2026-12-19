@@ -525,3 +525,26 @@ const char *termination_str(int term)
                                   "Threefold repetition", "50-move rule"};
     return names[term];
 }
+
+/* The oracle's Game.status order: the drop and mate/stalemate first, then
+ * threefold repetition, then the 50-move rule. */
+int pos_game_status(const Pos *hist, int n, int *term)
+{
+    const Pos *p = &hist[n];
+    int res = pos_status(p, term);
+    if (res != RES_NONE)
+        return res;
+    int reps = 0;
+    for (int i = 0; i <= n; i++)
+        reps += hist[i].rkey == p->rkey;
+    if (reps >= 3) {
+        *term = TERM_THREEFOLD;
+        return RES_DRAW;
+    }
+    if (p->halfmove >= 100) {
+        *term = TERM_FIFTY;
+        return RES_DRAW;
+    }
+    *term = TERM_NONE;
+    return RES_NONE;
+}

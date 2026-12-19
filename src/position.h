@@ -75,6 +75,9 @@ void pos_flip(const Pos *p, Pos *f);
 void pos_make_null(const Pos *p, Pos *n);
 Bitboard pos_attackers(const Pos *p, int sq, int by, Bitboard occ);
 int pos_status(const Pos *p, int *termination);    /* RES_*, mate/stalemate/drop */
+/* the same for hist[n] with the game hist[0..n] before it: adds threefold
+ * repetition and the 50-move rule */
+int pos_game_status(const Pos *hist, int n, int *termination);
 
 static inline uint64_t pos_tt_key(const Pos *p)
 {

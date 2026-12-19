@@ -1,0 +1,220 @@
+"""tools/datagen.py -- self-play data on many cores.
+
+    python3 tools/datagen.py data/m5 --games 150000 --nodes 5000
+    python3 tools/datagen.py data/v1 --until 14:00 --nodes 20000
+
+Writes DIR/shard_00000.tdd, shard_00001.tdd, ... with GAMES_PER_SHARD games
+each (format: src/data.h). Every shard has its own seed, made from --seed
+and its number, so the data does not depend on the worker count. A shard is
+written as .part and renamed when it is complete.
+
+--until stops at that local time (tomorrow if it has passed today), with or
+without --games. The run also stops when the disk has less than MIN_FREE_GB left.
+Ctrl-C and both of these drop the unfinished shards and keep the rest; the
+same command goes on from there. DIR/meta.json records the nodes, the seed
+and the bench signature, and a run that does not match it stops, because
+data from two engines must not land in one directory unnoticed. A second run
+in the same directory is refused while the first one is going.
+"""
+
+import argparse
+import datetime
+import fcntl
+import glob
+import itertools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAMES_PER_SHARD = 200
+MIN_FREE_GB = 8
+HASH_MB = 16     # 5,000 nodes do not fill more, and it is cleared every game
+
+
+def bench(engine):
+    out = subprocess.run([engine, "bench"], capture_output=True, text=True, timeout=120).stdout
+    return int(out.split("Nodes searched:")[1].split()[0])
+
+
+class Run:
+    def __init__(self, a, todo):
+        self.a, self.todo = a, iter(todo)
+        self.lock = threading.Lock()
+        self.games = self.positions = 0      # of this run, for the rate
+        self.stopped = None     # why the run ends before its last shard
+        self.failed = False
+        self.procs = set()
+
+    def worker(self):
+        while not self.stopped:
+            with self.lock:
+                shard = next(self.todo, None)
+            if shard is None:
+                return
+            try:
+                self.shard(shard)
+            except Exception as e:      # any failure stops the whole run
+                if not self.stopped:
+                    self.failed, self.stopped = True, f"shard {shard}: {e}"
+
+    def shard(self, shard):
+        path = os.path.join(self.a.dir, f"shard_{shard:05d}.tdd")
+        part = path + ".part"
+        if os.path.exists(part):
+            os.remove(part)
+        # its own session: Ctrl-C reaches this script only, which then stops
+        # the engines itself
+        with self.lock:     # with the lock, so stop() cannot miss a new engine
+            if self.stopped:
+                return
+            p = subprocess.Popen([self.a.engine], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, text=True, start_new_session=True)
+            self.procs.add(p)
+        seed = self.a.seed * 1000000 + shard
+        p.stdin.write(f"setoption name Hash value {HASH_MB}\n"
+                      f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}\nquit\n")
+        p.stdin.close()
+        done, last = False, 0
+        for line in p.stdout:
+            w = line.split()
+            if line.startswith("info string error"):
+                raise RuntimeError(line.strip())
+            if line.startswith("datagen game"):
+                with self.lock:
+                    self.games += 1
+                    self.positions += int(w[4]) - last
+                last = int(w[4])
+            done = done or line.startswith("datagen done")
+        p.wait()
+        with self.lock:
+            self.procs.discard(p)
+        if not done or p.returncode:
+            raise RuntimeError(f"the engine stopped early (exit {p.returncode})")
+        os.rename(part, path)
+
+    def stop(self):
+        with self.lock:
+            procs = list(self.procs)
+        for p in procs:
+            p.kill()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dir")
+    ap.add_argument("--games", type=int)
+    ap.add_argument("--until", metavar="HH:MM")
+    ap.add_argument("--nodes", type=int, default=5000)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
+    ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    a = ap.parse_args()
+    a.engine = os.path.abspath(a.engine)
+    if " " in a.dir:
+        sys.exit("the data directory must not contain a space")
+    if not a.games and not a.until or a.games is not None and a.games < 1:
+        sys.exit("give --games (at least 1), --until or both")
+    end = None
+    if a.until:
+        now = datetime.datetime.now()
+        try:
+            end = datetime.datetime.combine(now, datetime.time.fromisoformat(a.until))
+        except ValueError:
+            sys.exit("--until is a 24-hour time such as 14:00")
+        if end <= now:
+            end += datetime.timedelta(days=1)
+        end = end.timestamp()
+    os.makedirs(a.dir, exist_ok=True)
+    meta = {"format": 1, "nodes": a.nodes, "seed": a.seed, "hash_mb": HASH_MB,
+            "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine)}
+    lock = open(os.path.join(a.dir, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(f"another run is writing to {a.dir}")
+    mpath = os.path.join(a.dir, "meta.json")
+    if os.path.exists(mpath):
+        old = json.load(open(mpath))
+        if old != meta:
+            sys.exit(f"{mpath} says {old}, this run is {meta}: use another directory")
+    elif glob.glob(os.path.join(a.dir, "*.tdd")):
+        sys.exit(f"{a.dir} holds data without a meta.json")
+    else:
+        with open(mpath, "w") as f:
+            json.dump(meta, f, indent=1)
+
+    def there(s):
+        return os.path.exists(os.path.join(a.dir, f"shard_{s:05d}.tdd"))
+
+    workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
+    kept = len(glob.glob(os.path.join(a.dir, "shard_*.tdd"))) * GAMES_PER_SHARD
+    total = None
+    if a.games:
+        shards = (a.games + GAMES_PER_SHARD - 1) // GAMES_PER_SHARD
+        todo = [s for s in range(shards) if not there(s)]
+        total = shards * GAMES_PER_SHARD
+        kept = total - len(todo) * GAMES_PER_SHARD
+        workers = min(workers, max(1, len(todo)))
+    else:
+        todo = (s for s in itertools.count() if not there(s))
+    print(f"{f'{total:,} games' if total else 'no game limit'}"
+          f"{f', until {a.until}' if end else ''}, {kept:,} games already there, "
+          f"{workers} workers", flush=True)
+    run = Run(a, todo)
+    threads = [threading.Thread(target=run.worker, daemon=True) for _ in range(workers)]
+    t0 = last = time.time()
+    for t in threads:
+        t.start()
+    tty = sys.stdout.isatty()
+    try:
+        while any(t.is_alive() for t in threads) and not run.stopped:
+            time.sleep(0.2)
+            now = time.time()
+            if end and now >= end:
+                run.stopped = f"stopped at {a.until}"
+            elif shutil.disk_usage(a.dir).free < MIN_FREE_GB * 1e9:
+                run.failed, run.stopped = True, f"stopped: under {MIN_FREE_GB} GB free on the disk"
+            if run.games and now - last >= (0.5 if tty else 10):
+                last, el = now, now - t0
+                g = kept + run.games
+                left = [el / run.games * (total - g)] if total else []
+                left += [end - now] if end else []
+                eta = max(0, min(left))
+                # with a time limit alone the share is the share of the time
+                part = g / total if total else el / (el + eta)
+                msg = (f"{g:,}{f'/{total:,}' if total else ''} games ({100 * part:.0f}%), "
+                       f"{run.positions:,} positions, {run.positions / el:,.0f}/s, "
+                       f"{el:.0f} s, ETA {eta:.0f} s")
+                print("\r  " + msg + "  " if tty else "  " + msg, end="" if tty else "\n",
+                      flush=True)
+    except KeyboardInterrupt:
+        run.failed, run.stopped = True, "stopped by Ctrl-C; the same command continues"
+    if run.stopped:
+        run.stop()
+    while any(t.is_alive() for t in threads):
+        try:
+            for t in threads:
+                t.join()
+        except KeyboardInterrupt:   # a second Ctrl-C must not leave engines behind
+            run.stop()
+    if tty:
+        print()
+    for part in glob.glob(os.path.join(a.dir, "*.part")):
+        os.remove(part)
+    have = glob.glob(os.path.join(a.dir, "shard_*.tdd"))
+    records = sum((os.path.getsize(p) - 16) // 40 for p in have)
+    print(f"{a.dir}: {len(have) * GAMES_PER_SHARD:,} games, {records:,} records, "
+          f"{time.time() - t0:.0f} s")
+    if run.failed:
+        sys.exit(run.stopped)
+    if run.stopped:
+        print(run.stopped)
+
+
+if __name__ == "__main__":
+    main()

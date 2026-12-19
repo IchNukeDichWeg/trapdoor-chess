@@ -215,12 +215,30 @@ The colour-symmetry gate found an early version of this term that spent
 the moves in square order within a type. A mirrored board could then save a
 different number of pieces (72 of 188,492 positions disagreed).
 
+## Training data (M5)
+
+`datagen PATH GAMES SEED NODES` plays self-play games into one file: 4-8
+random moves from the start position, then a search of NODES nodes per
+move. The rules end the game. The one extra is the referee's draw for bare
+kings, or king and one minor piece against a bare king, after the drop.
+`src/data.h` has the format: a 16-byte header and 40 bytes per position,
+with the position, the countdown, the move, the search score and depth, and
+the game result. Opening moves are stored with depth 0, so every game can be
+replayed from its records. NNUE training (M6) will read the same files.
+
+`tools/datagen.py` runs it on all cores but one, in shards of 200 games with
+a seed per shard, so the data does not depend on the number of workers.
+`--until HH:MM` stops it at a local time, and it also stops when less than
+8 GB of disk are free. That and Ctrl-C lose only the shards in progress, and
+the same command goes on. `meta.json` in the data directory holds the bench signature, the nodes and
+the seed, and a run that does not match it stops.
+
 ## Protocol
 
 UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
-`d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `bench` and
-`perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
+`d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
+and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
 `Player` and `RandomSeed`. `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. There is no `go infinite` and no
 `stop` yet, because there is no input thread before Lazy SMP (M7).

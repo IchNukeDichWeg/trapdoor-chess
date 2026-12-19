@@ -15,6 +15,8 @@
  *   symtest N S  N seeded random games; at every ply the colour-flipped
  *                position must give the same eval and the mirrored moves,
  *                and every 389th ply the same depth-4 search score
+ *   datagen PATH GAMES SEED NODES   self-play records into a new file
+ *                (datagen.c); tools/datagen.py runs many of these
  * go takes depth, nodes, movetime and wtime/btime/winc/binc/movestogo.
  * With no limit at all (plain go, go infinite) it thinks about 1 s: there
  * is no stop command before the input thread of M7. searchmoves is not
@@ -28,6 +30,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include "datagen.h"
 #include "eval.h"
 #include "movegen.h"
 #include "search.h"
@@ -69,29 +72,6 @@ uint64_t perft(const Pos *p, int depth)
         sum += perft(&child, depth - 1);
     }
     return sum;
-}
-
-/* Game-level status, the oracle's Game.status order: the drop and
- * mate/stalemate first, then threefold repetition, then the 50-move rule. */
-static int game_status(const Game *g, int *term)
-{
-    const Pos *p = &g->pos[g->n];
-    int res = pos_status(p, term);
-    if (res != RES_NONE)
-        return res;
-    int reps = 0;
-    for (int i = 0; i <= g->n; i++)
-        reps += g->pos[i].rkey == p->rkey;
-    if (reps >= 3) {
-        *term = TERM_THREEFOLD;
-        return RES_DRAW;
-    }
-    if (p->halfmove >= 100) {
-        *term = TERM_FIFTY;
-        return RES_DRAW;
-    }
-    *term = TERM_NONE;
-    return RES_NONE;
 }
 
 static int parse_move(const Pos *p, const char *s, Move *out)
@@ -173,7 +153,7 @@ static void cmd_state(void)
 #endif
     }
     qsort(ucis, (size_t)n, sizeof ucis[0], cmp_str);
-    int res = game_status(&game, &term);
+    int res = pos_game_status(game.pos, game.n, &term);
     pos_fen(p, fen);
     printf("state %d %s %s %016llx %016llx ", p->countdown, result_str(res),
            term == TERM_NONE ? "-" : termination_str(term),
@@ -222,7 +202,7 @@ static void cmd_d(void)
     }
     printf("    a b c d e f g h\n");
     pos_fen(p, fen);
-    int term, res = game_status(&game, &term);
+    int term, res = pos_game_status(game.pos, game.n, &term);
     printf("fen: %s\ncountdown: %d\nrkey: %016llx\nttkey: %016llx\nstatus: %s %s\n",
            fen, p->countdown, (unsigned long long)p->rkey,
            (unsigned long long)pos_tt_key(p), result_str(res),
@@ -396,7 +376,7 @@ static void cmd_go(char *args)
         else if (!strcmp(t, "movestogo")) lim.movestogo = x > 1000 ? 1000 : (int)x;
     }
     Move ml[MAX_MOVES];
-    int n = game_status(&game, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
+    int n = pos_game_status(game.pos, game.n, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
     Move m = 0;
     if (n && player != PLAYER_SEARCH)
         m = pick_simple(p, ml, n);
@@ -609,6 +589,8 @@ int uci_command(char *line)
         cmd_perftbench();
     } else if (!strcmp(cmd, "eval")) {
         printf("eval %d\n", eval(&game.pos[game.n]));
+    } else if (!strcmp(cmd, "datagen")) {
+        cmd_datagen(args);
     } else if (!strcmp(cmd, "symtest")) {
         cmd_symtest(args);
     } else if (*cmd) {
