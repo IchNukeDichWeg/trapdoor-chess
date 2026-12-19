@@ -136,6 +136,19 @@ BUGS = [
     ("net: the hash table survives a new net", "uci.c",
      "        search_clear();   /* what it stored came from the other eval */\n", ""),
     ("net: a damaged file is accepted", "nnue.c", "if (hash != h.hash)", "if (0)"),
+    ("training data: copied games kept", "../tools/nnuedata.c",
+     "if (seen[i] == key)\n            return 0;", "if (seen[i] == key)\n            return 1;"),
+    ("training data: copies told by the opening moves", "../tools/nnuedata.c",
+     "start = key = start_key(&rec[end]);",
+     "start = start_key(&rec[end]), key = mix(start, rec[i].move);"),
+    ("training data: the same start on both sides of the split", "../tools/nnuedata.c",
+     "mix(start, 7) % VAL_GAMES", "mix(key, 7) % VAL_GAMES"),
+    ("training data: positions in check kept", "../tools/nnuedata.c",
+     "    if (REC_CHECK(r))\n", "    if (0)\n"),
+    ("training data: White's half first for both sides", "../tools/nnuedata.c",
+     "int c = half ? !s->side : s->side;", "int c = half;"),
+    ("training data: the two blend weights swapped", "../tools/nnuedata.c",
+     "s->countdown > s->depth ? far : reach", "s->countdown > s->depth ? reach : far"),
 ]
 
 SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data",
@@ -166,7 +179,9 @@ def check(build):
     # both builds: the second must write the bytes of the first
     res["data"] = (run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0 or
                    run([PY, f"{T}/test_texel.py", rel, os.path.join(build, "texel")])[0] != 0)
-    res["net"] = run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0
+    res["net"] = (run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0 or
+                  run([PY, f"{T}/test_traindata.py", rel,
+                       os.path.join(build, "libnnuedata.so")])[0] != 0)
     return res
 
 
@@ -176,7 +191,8 @@ def build(scratch, tag, plant=None):
     shutil.copytree(os.path.join(ROOT, "src"), os.path.join(d, "src"))
     shutil.copy(os.path.join(ROOT, "Makefile"), d)
     os.makedirs(os.path.join(d, "tools"))
-    shutil.copy(os.path.join(ROOT, "tools", "texel.c"), os.path.join(d, "tools"))
+    for tool in ("texel.c", "nnuedata.c"):
+        shutil.copy(os.path.join(ROOT, "tools", tool), os.path.join(d, "tools"))
     if plant:
         name, fname, old, new = plant
         path = os.path.join(d, "src", fname)
@@ -185,7 +201,7 @@ def build(scratch, tag, plant=None):
             print(f"  plant failed, pattern count {text.count(old)}: {name}")
             sys.exit(2)
         open(path, "w").write(text.replace(old, new))
-    rc, out = run(["make", "-s", "-C", d, "release", "debug", "texel"])
+    rc, out = run(["make", "-s", "-C", d, "release", "debug", "texel", "nnuedata"])
     if rc:
         print(f"  build failed: {tag}\n{out}")
         sys.exit(2)

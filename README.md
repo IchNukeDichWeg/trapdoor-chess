@@ -21,7 +21,7 @@ integration.
 | M4 | Full search feature set, each toggle measured | done 18.12.2026 |
 | M5 | Texel-tuned eval | done 19.12.2026 |
 | M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | done 19.12.2026 |
-| M6 | NNUE, iterated | |
+| M6 | NNUE, iterated | in progress: inference, trainer and their tests are in, no net accepted yet |
 | M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | |
 | M7 | Opening book, time management, Lazy SMP scaling | |
 
@@ -53,7 +53,7 @@ docstrings still give the paths they had there (`TrapDoor/...`).
 
 ## Building and testing
 
-Needs a C11 compiler (clang or gcc; `make pgo` needs clang), Python 3.11 or newer and python-chess:
+Needs a C11 compiler (clang or gcc; `make pgo` needs clang), Python 3.11 or newer, python-chess and numpy:
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -66,9 +66,10 @@ make test
 `make test` builds the release, debug and sanitize engines and runs every
 correctness suite: the oracle's own tests, FEN input checks, perft, perft
 divides against the oracle on 266 positions around the drop, 10,000 random
-games played through the oracle and all three builds side by side, and the
-bench signature. It must pass before each commit and takes about 65 s on an
-Apple M5 Pro.
+games played through the oracle and all three builds side by side, the
+bench signature, and the net code against a second implementation. It must
+pass before each commit. It takes about 75 s on an Apple M5 Pro with the
+suites side by side.
 `docs/testing.md` lists what each suite checks and which planted bugs it
 catches.
 
@@ -99,6 +100,26 @@ bench
 ```
 
 `docs/design.md` describes the board and the protocol.
+
+## Training a net
+
+Needs PyTorch on top of the requirements. Self-play data comes from
+`tools/datagen.py`; then:
+
+```bash
+make nnuedata
+```
+
+```bash
+python3 tools/train.py pack data/v1 data/v1.pack
+```
+
+```bash
+python3 tools/train.py run data/v1.pack --name v1
+```
+
+The net lands in `nets/`, with its hash in the name, and the UCI option
+`EvalFile` loads it. A net counts as better only after it wins an SPRT match.
 
 ## Results
 

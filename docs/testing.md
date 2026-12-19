@@ -23,6 +23,7 @@ point the same suite at a broken build.
 | `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
 | `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
 | `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 638 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 10 damaged or foreign files are refused | 4 s |
+| `tests/test_traindata.py` | 6.3 | 80 self-play games, the same games behind other opening moves (copies) and with other scores (not copies): kept positions, counts, split by game and start position, features, countdown, stack and target equal a second implementation, and a net scores a sample as the engine scores the position | 1 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
 slow to recompute them on every run, so `tests/gen_divide_fixtures.py`
@@ -135,14 +136,16 @@ the first one planted the bench itself stays 129,793.
 | search: quiet checks cut with the other quiet moves | - | caught |
 | search: discovered checks not seen before the move | - | caught |
 
-The M6 bugs (19.12.2026) ran against the net suite, symmetry, bench, divide,
-tactics and the asserts. Only the net suite sees them, because every other
-suite runs without a net: a piece that left stays in the kept sum; the
+The M6 bugs (19.12.2026) ran against the two net suites, symmetry, bench,
+divide, tactics and the asserts. Only the net suites see them, because every
+other suite runs without a net: a piece that left stays in the kept sum; the
 mirrored view shares the kept sum; the countdown is not an input; king
 buckets of the full board after the drop; White's half first for both sides;
 a doomed king is left to the net; the cached sums survive a new net; the hash
-table survives a new net; a damaged file is accepted. All 9 caught, control
-clean.
+table survives a new net; a damaged file is accepted; copied games kept;
+copies told by the opening moves; the same start on both sides of the split;
+positions in check kept; White's half first for both sides in the training
+data; the two blend weights swapped. All 15 caught, control clean.
 
 The AVX2 and the plain C code ran through `test_nnue.py` as x86-64 builds
 under Rosetta on the M5 Pro (19.12.2026, all passed). `make test` covers only

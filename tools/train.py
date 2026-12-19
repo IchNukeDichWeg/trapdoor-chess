@@ -1,0 +1,473 @@
+"""tools/train.py -- trains a net for src/nnue.c.
+
+    python3 tools/train.py pack data/v1 data/v1.pack
+    python3 tools/train.py run data/v1.pack --name v1
+    python3 tools/train.py run data/v1.pack --name v1 --resume
+    python3 tools/train.py compare data/v1.pack nets/v1_XXXXXXXXXXXX.nnue
+
+Needs PyTorch and `make nnuedata`.
+
+pack  reads the files of tools/datagen.py once and writes the positions worth
+      training on (tools/nnuedata.c says which) to PACK.train and PACK.val.
+run   trains. runs/NAME/ gets last.pt after every epoch, the loss curve and
+      the best weights; Ctrl-C keeps them and --resume goes on from the last
+      finished epoch. At the end the best weights are written to
+      nets/NAME_HASH.nnue and checked: the engine's score must match the
+      float model.
+compare  prints the validation loss of nets and of the hand-written eval.
+
+Loss: the squared difference of two win rates, sigmoid(score / K) and the
+target. K is --k. The target blends the search score and the game result; --reach is
+the weight of the score when the search saw past the drop, --far when it did
+not. A lower validation loss is not more Elo: only a match decides.
+
+The forward pass rounds the weights and the first layer like the engine does,
+and after every step the weights are clipped to what the file can hold. Without
+the rounding the 8-bit weights moved the score by 11 cp on average; with it
+the engine and the float model differ by about 1 cp.
+"""
+
+import argparse
+import concurrent.futures
+import ctypes
+import glob
+import hashlib
+import json
+import math
+import os
+import struct
+import sys
+import time
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIB = os.path.join(ROOT, "build", "libnnuedata.so")
+
+# src/nnue.h; the engine checks them against the header of every net
+MAGIC, FEATURE_SET = b"TDNNUE1\0", 1
+INPUTS, COUNTS, STACKS, L1, L2 = 11 * 768, 25, 8, 16, 32
+QA, QU, QB, QC = 255, 127, 64, 512
+SCALE = 400                     # cp per 1.0 of output
+
+SAMPLE_BYTES = 32
+PACK_FORMAT = 2                 # 2: copies found by position, not by opening moves
+SKIPPED = ["read", "games", "copied games", "opening", "in check", "capture or promotion",
+           "short mate", "doomed king", "train", "val"]
+FT_CLIP, BIAS_CLIP = 1.98, 4.0
+L1_CLIP, SMALL_CLIP = 127 / QB, 8.0
+VAL_LIMIT = 1_000_000           # positions scored after every epoch
+CHECK_POSITIONS, CHECK_CP = 20_000, 4.0   # export check: mean difference allowed
+
+
+def library():
+    if not os.path.exists(LIB):
+        sys.exit(f"{LIB} is missing: run make nnuedata")
+    lib = ctypes.CDLL(LIB)
+    p, i, f, s = ctypes.c_void_p, ctypes.c_int, ctypes.c_float, ctypes.c_char_p
+    lib.nd_pack.argtypes, lib.nd_pack.restype = [s, s, s, p], s
+    lib.nd_eval.argtypes, lib.nd_eval.restype = [s, p, p, i, p], s
+    lib.nd_batch.argtypes, lib.nd_batch.restype = [p, p, i, f, f, f, p, p, p, p, p], None
+    lib.nd_init()
+    return lib
+
+
+class Progress:
+    """One line that moves on a terminal, one line every 5 % elsewhere."""
+
+    def __init__(self, label, total):
+        self.label, self.total, self.t0 = label, total, time.time()
+        self.last = 0.0
+        self.shown = -1
+
+    def show(self, done, extra=""):
+        now, tty = time.time(), sys.stdout.isatty()
+        step = int(20 * done / self.total)
+        if (tty and now - self.last < 0.2 and done < self.total) or (not tty and step == self.shown):
+            return
+        self.last, self.shown = now, step
+        el = now - self.t0
+        left = el / done * (self.total - done) if done else 0
+        line = (f"{self.label} {done:,}/{self.total:,} ({100 * done / self.total:.0f} %) "
+                f"{done / el if el else 0:,.0f}/s, {el / 60:.1f} min, {left / 60:.1f} min left{extra}")
+        print(("\r\x1b[K" if tty else "") + line, end="" if tty else "\n", flush=True)
+        if tty and done >= self.total:
+            print()
+
+
+# ---- pack ----------------------------------------------------------------
+
+def cmd_pack(a):
+    files = [f for d in a.data for f in sorted(glob.glob(os.path.join(d, "shard_*.tdd")))]
+    if not files:
+        sys.exit("no shard_*.tdd files there")
+    outs = [a.pack + ".train", a.pack + ".val"]
+    for o in outs + [a.pack + ".json"]:
+        if os.path.exists(o):
+            sys.exit(f"{o} exists; give another name")
+    parts = [o + ".part" for o in outs]
+    for part in parts:
+        open(part, "wb").close()      # an interrupted run leaves one behind
+    lib = library()
+    if not lib.nd_begin():
+        sys.exit("no memory")
+    counts = np.zeros(len(SKIPPED), dtype=np.uint64)
+    bar = Progress("pack: files", len(files))
+    for n, path in enumerate(files, 1):
+        why = lib.nd_pack(path.encode(), parts[0].encode(), parts[1].encode(), counts.ctypes.data)
+        if why:
+            sys.exit(f"\n{path}: {why.decode()}")
+        bar.show(n)
+    lib.nd_end()
+    got = dict(zip(SKIPPED, (int(c) for c in counts)))
+    for part, o, key in zip(parts, outs, ("train", "val")):
+        if os.path.getsize(part) != got[key] * SAMPLE_BYTES:
+            sys.exit(f"{part} has the wrong size")
+    digest = hashlib.sha256()
+    for part in parts:
+        with open(part, "rb") as f:
+            while block := f.read(1 << 24):
+                digest.update(block)
+    for part, o in zip(parts, outs):
+        os.rename(part, o)
+    with open(a.pack + ".json", "w") as f:
+        json.dump({"format": PACK_FORMAT, "from": [os.path.basename(os.path.normpath(d))
+                                                   for d in a.data], "counts": got, "sha256": digest.hexdigest()},
+                  f, indent=1)
+    for k, v in got.items():
+        print(f"  {k:22s} {v:13,}")
+
+
+def open_pack(name):
+    if not os.path.exists(name + ".json"):
+        sys.exit(f"{name}.json is missing: run the pack command first")
+    meta = json.load(open(name + ".json"))
+    if meta["format"] != PACK_FORMAT:
+        sys.exit(f"{name} has format {meta['format']}, not {PACK_FORMAT}: pack again")
+    sets = []
+    for part in ("train", "val"):
+        raw = np.fromfile(f"{name}.{part}", dtype=np.uint8)
+        if len(raw) != meta["counts"][part] * SAMPLE_BYTES:
+            sys.exit(f"{name}.{part} has the wrong size")
+        sets.append(raw)
+    return sets[0], sets[1], meta["sha256"]
+
+
+class Batches:
+    """Batches in the given order, prepared by a few threads ahead of use."""
+
+    def __init__(self, lib, raw, a):
+        self.lib, self.raw, self.a = lib, raw, a
+
+    def make(self, idx):
+        n = len(idx)
+        idx = np.ascontiguousarray(idx, dtype=np.int64)
+        us, them = (np.empty((n, 32), dtype=np.int32) for _ in range(2))
+        count, stack = (np.empty(n, dtype=np.int32) for _ in range(2))
+        target = np.empty(n, dtype=np.float32)
+        self.lib.nd_batch(self.raw.ctypes.data, idx.ctypes.data, n, self.a.k, self.a.reach, self.a.far,
+                          *(x.ctypes.data for x in (us, them, count, stack, target)))
+        return us, them, count, stack, target
+
+    def go(self, order, size):
+        parts = [order[i:i + size] for i in range(0, len(order), size)]
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            queue = []
+            for part in parts:
+                queue.append(pool.submit(self.make, part))
+                if len(queue) >= 12:
+                    yield queue.pop(0).result()
+            while queue:
+                yield queue.pop(0).result()
+
+
+# ---- model ----------------------------------------------------------------
+
+def build_model(torch, h):
+    nn, F = torch.nn, torch.nn.functional
+
+    class Net(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.ft = nn.Parameter(torch.randn(INPUTS + 1, h) * 0.05)
+            self.bias = nn.Parameter(torch.full((h,), 0.1))
+            self.count = nn.Parameter(torch.zeros(COUNTS, h))
+            # every stack starts with the same weights
+            self.w1 = nn.Parameter((torch.rand(L1, 2 * h) * 2 - 1).mul(h ** -0.5).repeat(STACKS, 1, 1))
+            self.b1 = nn.Parameter(torch.full((STACKS, L1), 0.2))
+            self.w2 = nn.Parameter((torch.rand(L2, L1) * 2 - 1).mul(L1 ** -0.5).repeat(STACKS, 1, 1))
+            self.b2 = nn.Parameter(torch.full((STACKS, L2), 0.2))
+            self.w3 = nn.Parameter(((torch.rand(L2) * 2 - 1) * L2 ** -0.5).repeat(STACKS, 1))
+            self.b3 = nn.Parameter(torch.zeros(STACKS))
+            with torch.no_grad():
+                self.ft[INPUTS].zero_()
+
+        @staticmethod
+        def steps(x, scale):
+            """x as the file will hold it, with the gradient of x"""
+            return x + (torch.round(x * scale) / scale - x).detach()
+
+        def half(self, idx, row):
+            v = F.embedding_bag(idx, self.steps(self.ft, QA), mode="sum", padding_idx=INPUTS) + row
+            x = v.clamp(0, 1) ** 2
+            # the engine rounds down to whole steps of 1 / QU
+            return x + (torch.floor(x * (QA * QA / 512)) / QU - x).detach()
+
+        def forward(self, us, them, count, stack):
+            n, row = len(stack), self.steps(self.bias, QA) + self.steps(self.count, QA)[count]
+            pick = torch.arange(n, device=stack.device)
+            x = torch.cat([self.half(us, row), self.half(them, row)], 1)
+            h1 = (x @ self.steps(self.w1, QB).reshape(STACKS * L1, -1).T).view(n, STACKS, L1)[pick, stack]
+            h1 = (h1 + self.b1[stack]).clamp(0, 1)
+            h2 = (h1 @ self.w2.reshape(STACKS * L2, -1).T).view(n, STACKS, L2)[pick, stack]
+            h2 = (h2 + self.b2[stack]).clamp(0, 1)
+            return (h2 * self.w3[stack]).sum(1) + self.b3[stack]
+
+        @torch.no_grad()
+        def clip(self):
+            self.ft.clamp_(-FT_CLIP, FT_CLIP)
+            self.ft[INPUTS].zero_()
+            self.count.clamp_(-FT_CLIP, FT_CLIP)
+            self.bias.clamp_(-BIAS_CLIP, BIAS_CLIP)
+            self.w1.clamp_(-L1_CLIP, L1_CLIP)
+            self.w2.clamp_(-SMALL_CLIP, SMALL_CLIP)
+            self.w3.clamp_(-SMALL_CLIP, SMALL_CLIP)
+
+    return Net()
+
+
+def write_net(w, path):
+    """w: the float weights as numpy arrays. Returns the path, which gets the
+    first 12 digits of the file's hash, so two nets never share a name."""
+    h = w["bias"].shape[0]
+
+    def q(x, scale, kind):
+        v, info = np.rint(x.astype(np.float64) * scale), np.iinfo(kind)
+        if v.min() < info.min or v.max() > info.max:
+            raise ValueError("a weight does not fit the file")
+        return v.astype(kind).tobytes()
+
+    body = [q(w["ft"][:INPUTS], QA, "<i2"), q(w["bias"], QA, "<i2"), q(w["count"], QA, "<i2")]
+    for s in range(STACKS):
+        body += [q(w["w1"][s], QB, "i1"), q(w["b1"][s], QU * QB, "<i4"),
+                 q(w["w2"][s], QC, "<i2"), q(w["b2"][s], QU * QB * QC, "<i4"),
+                 q(w["w3"][s], QC, "<i2"), q(w["b3"][s:s + 1], QU * QB * QC, "<i4")]
+    body = b"".join(body)
+    data = struct.pack("<8s6IiIQ", MAGIC, FEATURE_SET, h, INPUTS, STACKS, L1, L2, SCALE, 0,
+                       fnv1a(body)) + body
+    out = f"{path}_{hashlib.sha256(data).hexdigest()[:12]}.nnue"
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "wb") as f:
+        f.write(data)
+    return out
+
+
+def fnv1a(data):
+    h = 0xCBF29CE484222325
+    for b in data:
+        h = (h ^ b) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+# ---- train ----------------------------------------------------------------
+
+def rate(step, total, a):
+    """learning rate: a short warm-up, then a half cosine down to lr / 100"""
+    warm = min(1000, total // 20)
+    if step < warm:
+        return a.lr * (step + 1) / warm
+    t = (step - warm) / max(1, total - warm)
+    return a.lr * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * t)))
+
+
+def save(torch, obj, path):
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
+def cmd_run(a):
+    import torch
+    F = torch.nn.functional
+    device = a.device or ("mps" if torch.backends.mps.is_available()
+                          else "cuda" if torch.cuda.is_available() else "cpu")
+    if not 0 < a.hidden <= 1024 or a.hidden % 32:
+        sys.exit("--hidden must be a multiple of 32, at most 1024 (src/nnue.h)")
+    out_dir = os.path.join(ROOT, "runs", a.name)
+    last = os.path.join(out_dir, "last.pt")
+    if os.path.exists(last) and not a.resume:
+        sys.exit(f"{last} exists: add --resume, or use another --name")
+    if a.resume and not os.path.exists(last):
+        sys.exit(f"{last} does not exist: nothing to resume")
+    lib = library()
+    train, val, pack_hash = open_pack(a.pack)
+    n_train, n_val = len(train) // SAMPLE_BYTES, len(val) // SAMPLE_BYTES
+    if a.limit:
+        n_train = min(n_train, a.limit)
+    per_epoch = n_train // a.batch
+    if not per_epoch:
+        sys.exit("fewer positions than one batch")
+    val_order = np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]
+    os.makedirs(out_dir, exist_ok=True)
+    torch.manual_seed(a.seed)
+    net = build_model(torch, a.hidden).to(device)
+    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
+    recipe = {k: getattr(a, k) for k in ("hidden", "batch", "epochs", "lr", "wd", "k", "reach",
+                                         "far", "seed", "limit")}
+    recipe["pack"] = pack_hash      # not the name: the file behind it can change
+    start, best, best_w, curve = 0, float("inf"), None, []
+    saved = 0
+    if a.resume:
+        ck = torch.load(last, map_location="cpu", weights_only=True)
+        if ck["recipe"] != recipe:
+            sys.exit(f"--resume needs the settings of the first run: {ck['recipe']}")
+        net.load_state_dict(ck["net"])
+        opt.load_state_dict(ck["opt"])
+        start, best, best_w, curve = ck["epoch"], ck["best"], ck["best_w"], ck["curve"]
+        saved = start
+    print(f"{device}, {n_train:,} positions to train on, {len(val_order):,} to validate, "
+          f"H {a.hidden}, epochs {start + 1} to {a.epochs}", flush=True)
+
+    def to_device(batch):
+        return [torch.from_numpy(x).to(device) for x in batch]
+
+    def loss_of(batch):
+        us, them, count, stack, target = batch
+        return (torch.sigmoid(net(us, them, count, stack) * (SCALE / a.k)) - target) ** 2
+
+    source, val_source = Batches(lib, train, a), Batches(lib, val, a)
+    try:
+        for epoch in range(start, a.epochs):
+            order = np.random.default_rng([a.seed, epoch]).permutation(n_train)
+            bar = Progress(f"epoch {epoch + 1}/{a.epochs}, positions", per_epoch * a.batch)
+            total = torch.zeros((), device=device)
+            shown, seen = "", 0
+            for b, batch in enumerate(source.go(order[:per_epoch * a.batch], a.batch)):
+                for g in opt.param_groups:
+                    g["lr"] = rate(epoch * per_epoch + b, a.epochs * per_epoch, a)
+                loss = loss_of(to_device(batch)).mean()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                opt.step()
+                net.clip()
+                total += loss.detach()
+                seen += 1
+                if b % 100 == 99:
+                    shown = f", loss {total.item() / seen:.6f}"
+                bar.show((b + 1) * a.batch, shown)
+            train_loss = total.item() / seen
+            with torch.no_grad():
+                parts = [loss_of(to_device(x)).sum().item() for x in val_source.go(val_order, a.batch)]
+            val_loss = sum(parts) / len(val_order)
+            if not math.isfinite(val_loss):
+                sys.exit("the loss is not a number; stopped, last.pt is from the epoch before")
+            curve.append((epoch + 1, train_loss, val_loss))
+            if val_loss < best:
+                best = val_loss
+                best_w = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+            save(torch, {"net": net.state_dict(), "opt": opt.state_dict(), "epoch": epoch + 1,
+                         "best": best, "best_w": best_w, "curve": curve, "recipe": recipe}, last)
+            saved = epoch + 1
+            with open(os.path.join(out_dir, "curve.csv"), "w") as f:
+                f.write("epoch,train,val\n" + "".join(f"{e},{t:.6f},{v:.6f}\n" for e, t, v in curve))
+            print(f"epoch {epoch + 1}: train {train_loss:.6f}, val {val_loss:.6f}"
+                  f"{', best so far' if val_loss == best else ''}, "
+                  f"left {(time.time() - bar.t0) * (a.epochs - epoch - 1) / 60:.0f} min", flush=True)
+    except KeyboardInterrupt:
+        sys.exit(f"\nstopped; epochs 1 to {saved} are in {os.path.relpath(last, ROOT)}, "
+                 f"--resume goes on from there" if saved else "\nstopped, nothing saved yet")
+
+    net.load_state_dict(best_w)
+    path = write_net({k: v.numpy() for k, v in best_w.items()}, os.path.join(ROOT, "nets", a.name))
+    print(f"wrote {os.path.relpath(path, ROOT)}")
+    # the file in the engine's own code against the float model
+    idx = val_order[:CHECK_POSITIONS]
+    got = engine_scores(lib, path, val, idx)
+    with torch.no_grad():
+        want = np.concatenate([net(*to_device(x)[:4]).cpu().numpy() * SCALE
+                               for x in val_source.go(idx, a.batch)])
+    keep = np.abs(want) < 3000        # the engine caps its score
+    keep &= ~doomed(val, idx)
+    diff = np.abs(got - want)[keep]
+    print(f"engine against float model: mean {diff.mean():.2f} cp, 99 % {np.percentile(diff, 99):.1f}, "
+          f"largest {diff.max():.1f}, over {keep.sum():,} positions")
+    if diff.mean() > CHECK_CP:
+        sys.exit("FAIL: the engine does not compute what was trained")
+    report(lib, a, val, [None, path])
+
+
+# ---- compare ---------------------------------------------------------------
+
+def engine_scores(lib, path, raw, idx):
+    idx = np.ascontiguousarray(idx, dtype=np.int64)
+    out = np.empty(len(idx), dtype=np.int32)
+    why = lib.nd_eval(path.encode() if path else None, raw.ctypes.data, idx.ctypes.data, len(idx),
+                      out.ctypes.data)
+    if why:
+        sys.exit(why.decode())
+    return out
+
+
+def doomed(raw, idx):
+    """positions where eval() may answer without the net (src/eval.c)"""
+    cd = raw.reshape(-1, SAMPLE_BYTES)[idx, 26]
+    return (cd > 0) & (cd <= 3)
+
+
+def report(lib, a, raw, nets):
+    idx = np.random.default_rng(0).permutation(len(raw) // SAMPLE_BYTES)[:VAL_LIMIT]
+    count, target = [], []
+    for _, _, c, _, t in Batches(lib, raw, a).go(idx, 65536):
+        count.append(c)
+        target.append(t)
+    count, target = np.concatenate(count), np.concatenate(target)
+    phases = [("all", count >= 0), ("24-13", count > 12), ("12-5", (count > 4) & (count < 13)),
+              ("4-1", (count > 0) & (count < 5)), ("after the drop", count == 0)]
+    print("validation loss x 1000 by countdown")
+    print(f"  {'':34s}" + "".join(f"{name:>16s}" for name, _ in phases))
+    for path in nets:
+        # the scores in double: a score of 15000 cp overflows nothing there
+        p = 1 / (1 + np.exp(-engine_scores(lib, path, raw, idx).astype(np.float64) / a.k))
+        err = 1000 * (p - target) ** 2
+        name = os.path.basename(path) if path else "hand-written eval"
+        print(f"  {name:34s}" + "".join(f"{err[m].mean():16.3f}" for _, m in phases))
+
+
+def cmd_compare(a):
+    report(library(), a, open_pack(a.pack)[1], [None] + a.nets)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("pack")
+    s.add_argument("data", nargs="+", help="directories of tools/datagen.py")
+    s.add_argument("pack", help="the output, without an ending")
+    s.set_defaults(f=cmd_pack)
+    s = sub.add_parser("run")
+    s.add_argument("pack")
+    s.add_argument("--name", required=True)
+    s.add_argument("--hidden", type=int, default=256, help="H, a multiple of 32")
+    s.add_argument("--epochs", type=int, default=30)
+    s.add_argument("--batch", type=int, default=16384)
+    s.add_argument("--lr", type=float, default=1e-3)
+    s.add_argument("--wd", type=float, default=0.01)
+    s.add_argument("--seed", type=int, default=1)
+    s.add_argument("--limit", type=int, default=0, help="only the first N training positions")
+    s.add_argument("--resume", action="store_true")
+    s.add_argument("--device", choices=("mps", "cuda", "cpu"))
+    s.set_defaults(f=cmd_run)
+    c = sub.add_parser("compare")
+    c.add_argument("pack")
+    c.add_argument("nets", nargs="*")
+    c.set_defaults(f=cmd_compare)
+    for s in (s, c):
+        s.add_argument("--reach", type=float, default=0.75)
+        s.add_argument("--far", type=float, default=0.5)
+        s.add_argument("--k", type=float, default=400, help="cp to win rate: sigmoid(cp / K)")
+    a = ap.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

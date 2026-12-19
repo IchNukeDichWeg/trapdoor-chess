@@ -250,10 +250,22 @@ a fixed run of 1,000 pairs at 50,000 nodes per move gave +128.95 +/- 12.25
 Elo (docs/results.md). The tuner still starts from the hand weights.
 
 The first NNUE data set has 1,429,000 games at 20,000 nodes per move, and
-146,690 of them are exact copies of other games. Games with only 4 random
-moves cause almost all of it: 285,679 games, 148,554 different ones.
-Training must drop the copies. That set was made with 4-8 random moves, as
-PROMPT.md asks; the generator has used 6-10 since.
+292,712 of them (20.5 %) are exact copies of other games, because two random
+openings that reach the same position, also with the moves in another order,
+continue as the same game. Training must drop the copies. That set was made
+with 4-8 random moves, as PROMPT.md asks; the generator has used 6-10 since.
+
+| Random moves | Games | Copies |
+|---|---|---|
+| 4 | 285,679 | 76.6 % |
+| 5 | 286,012 | 22.3 % |
+| 6 | 286,610 | 3.0 % |
+| 7 | 285,108 | 0.4 % |
+| 8 | 285,591 | 0.1 % |
+
+The tuner tells copies by their opening moves only, so some reordered ones
+sat on both sides of its held-out split. Its held-out loss is therefore a
+little too good; the gate was the match, which this does not touch.
 
 ## The net (M6)
 
@@ -296,6 +308,26 @@ the two small layers use 16 bits at 512, where precision is nearly free.
 NEON, AVX2 and plain C give the same score. The loader refuses a file with
 another shape, a wrong size or hash, or weights whose sum could leave 16
 bits.
+
+**Training.** `tools/train.py`, with the positions prepared by
+`tools/nnuedata.c`, which uses the engine's own index functions. It drops
+copied games, the opening moves, positions in check, positions whose move is
+a capture or promotion, mates within 10 plies, and doomed kings. 125.1M
+positions of `data/v1` leave 60.5M to train on and 1.2M to validate, split by
+whole games. Games from the same start position stay on one side. The loss compares win rates.
+The target mixes the search score and the game result, 75 % score when the
+search saw past the drop and 50 % when it could not (PROMPT 6.2). These
+shares and the width of the sigmoid are starting values, not measured ones.
+
+The trainer rounds the weights as the file will. Without that, the 8-bit
+layer moved scores by 11 cp on average in a first test; with it the
+engine and the float model differ by 1.2 cp. `train.py` repeats this check
+on 20,000 positions for every net it writes and fails above 4 cp.
+
+**No teacher.** Fairy-Stockfish cannot label positions for us. None of the
+rule options in its `variants.ini` (read 19.12.2026) removes squares after a
+fixed move: walls appear only when a move places them or a capture leaves
+one. The labels are our own searches.
 
 ## Protocol
 
