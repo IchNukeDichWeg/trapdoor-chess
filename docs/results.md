@@ -71,3 +71,17 @@ State: `campaigns/m4_search.json`.
 
 With the confirmed defaults (91a5e41) the bench is 89,757, tactics 212/212
 at 20,000 nodes, and symtest over 3,000 games finds 0 failures.
+
+## M4 against M3 at a fixed time per move (19.12.2026)
+
+Apple M5 Pro, 9 workers, `go movetime 100`, 1,000 pairs (fixed budget, no
+early stop), `openings/trapdoor_2-6_seed2_20k.epd`, frozen engines m4
+(53f2243) and m3 (4d3b52d). M4 wins 1,589, draws 210, loses 201:
+
+| Elo | Normalized | Ptnml |
+|---|---|---|
+| +297.28 +/- 17.29 | +410.67 | 2 / 5 / 199 / 191 / 603 |
+
+Ends: checkmate 1,767, threefold 128, insufficient material 42, kings
+exploded 34, king exploded 23, 50-move 5, stalemate 1. No engine failures
+and no illegal moves. This is self-play Elo against one opponent at 100 ms.
