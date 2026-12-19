@@ -75,7 +75,7 @@ BUGS = [
     ("perft depth not capped", "uci.c",
      "d < 0 || d > MAX_DEPTH", "d < 0"),
     ("eval: pawn advance counted from White's side for Black too", "eval.c",
-     "s += 3 * (c == WHITE ? r - 1 : 6 - r);", "s += 3 * (r - 1);"),
+     "r = c == WHITE ? sq >> 3 : 7 - (sq >> 3);", "r = sq >> 3;"),
     ("search: the side whose king fell is scored as the winner", "search.c",
      "return winner == p->side ? MATE - ply : -MATE + ply;",
      "return winner == p->side ? -MATE + ply : MATE - ply;"),

@@ -168,23 +168,43 @@ How they meet the drop:
 The campaign that measures them is `tools/campaign.py` (see
 docs/testing.md and docs/results.md).
 
-## Evaluation (M3)
+## Evaluation (M3, weights in one table since M5)
 
-`src/eval.c`, side to move's view. The weights are first guesses; M5 tunes
-them. It counts material and a centre bonus (d4-e5 is the centre of both
-boards). After the drop it adds passed pawns by steps to their last inner
-rank, and scores a pawn frozen on that rank by the drop as about zero.
+`src/eval.c`, side to move's view. Every weight sits in one struct,
+`EvalWeights`, and the hand-set values are in `src/eval_weights.h`:
+
+| Weight | Count | What |
+|---|---|---|
+| `psq` | 3 x 6 x 32 | material plus square, per piece, files mirrored. Before the drop it is tapered by the countdown between its first two tables; the third is the 6x6 board |
+| `lost` | 2 x 5 | a piece that cannot leave the rim in time, per type, tapered the same way |
+| `slack` | 3 | a rim king that can still escape, with 0 / 1 / 2 spare moves |
+| `passed` | 6 | passed pawns after the drop, by steps to the last rank |
+| `tempo` | 3 | the side to move, 0 by hand |
+
+The hand values are the first guesses of M3: material plus a centre bonus
+(d4-e5 is the centre of both boards), and about zero for a pawn frozen on
+its last inner rank by the drop.
+
 Before the drop comes the doomed-material term from PROMPT 5.3. Each side
 has `ceil(countdown / 2)` moves left if it is to move, else
 `floor(countdown / 2)`. A rim piece costs 1 move to rescue if it can step
 onto a free inner square now, else 2; for the king that square must also
-not be attacked. A pawn on file a or h escapes only
-by capturing inward. Moves go to the king first, then to the most valuable
-types, and within a type to the cheapest rescues. Whatever cannot be saved
-counts as lost, weighted by `(32 - countdown) / 32`. A king that cannot
-escape in time scores +-15000, or 0 if both kings are doomed. A rim king
-that can still escape costs 300 / 120 / 40 with 0 / 1 / 2 spare moves,
-because with no spare move one check costs the game.
+not be attacked. A pawn on file a or h escapes only by capturing inward.
+Moves go to the king first, then to the most valuable types, and within a
+type to the cheapest rescues. Whatever cannot be saved counts as lost. A
+king that cannot escape in time scores +-15000, or 0 if both kings are
+doomed. A rim king that can still escape pays the slack penalty, because
+with no spare move one check costs the game.
+
+The score is linear in the weights. `eval_trace` runs the same code and also
+writes the coefficient of every weight, which is what the tuner fits.
+Moving the weights into the table changed no score: 127,121 positions from
+the timed M4 match give the same eval as the M4 binary, and the bench
+stays 89,757.
+
+Left out on purpose: mobility and king safety after the drop, which PROMPT
+5.3 also lists. The net of M6 replaces this eval, so M5 tunes the terms it
+has.
 
 Both king terms came from games lost to the gate opponents, and each was
 measured against the version before it at `go nodes 5000` over 1,000 pairs:
