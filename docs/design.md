@@ -243,6 +243,10 @@ margins are in centipawns. One game in ten is held out, always whole games,
 and two games with the same random opening (the same game) land on the same
 side.
 
+The fit on 120,000 games (6.2M usable positions) is `EVAL_WEIGHTS_TUNED` in
+`src/eval_weights.h`. The UCI option `TunedEval` switches between the two
+tables. It is off until the SPRT against the hand weights.
+
 ## Protocol
 
 UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play

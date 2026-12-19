@@ -17,7 +17,8 @@ typedef struct {
 } EvalWeights;
 #define N_WEIGHTS ((int)(sizeof(EvalWeights) / sizeof(int16_t)))
 
-extern const EvalWeights EVAL_HAND;
+extern const EvalWeights EVAL_HAND, EVAL_TUNED;
+extern int opt_tuned_eval;   /* UCI option TunedEval: which of the two eval() uses */
 
 int eval(const Pos *p);
 

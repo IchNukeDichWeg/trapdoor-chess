@@ -1,4 +1,5 @@
 /* eval.c -- hand-written evaluation, linear in its weights (EvalWeights).
+ * Two sets of weights: EVAL_HAND and the Texel-tuned EVAL_TUNED (TunedEval).
  *
  * Terms (white's view, negated for Black at the end):
  *   psq           material and square value in one table per phase, files
@@ -33,6 +34,8 @@
 const int PIECE_VALUE[6] = {100, 300, 320, 480, 900, 0};
 
 const EvalWeights EVAL_HAND = EVAL_WEIGHTS_HAND;
+const EvalWeights EVAL_TUNED = EVAL_WEIGHTS_TUNED;
+int opt_tuned_eval = 0;   /* off until the M5 SPRT against the hand weights */
 
 #define TAPER START_COUNTDOWN
 #define INLINE static inline __attribute__((always_inline))
@@ -205,7 +208,7 @@ INLINE int eval_core(const Pos *p, const EvalWeights *w, int *tr, int *fixed)
 
 int eval(const Pos *p)
 {
-    int fixed, s = eval_core(p, &EVAL_HAND, 0, &fixed);
+    int fixed, s = eval_core(p, opt_tuned_eval ? &EVAL_TUNED : &EVAL_HAND, 0, &fixed);
     return p->side == WHITE ? s : -s;
 }
 
