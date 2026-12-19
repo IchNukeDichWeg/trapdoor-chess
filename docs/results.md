@@ -117,3 +117,39 @@ The fit: 120,000 games at 5,000 nodes per move, 10,051,139 positions,
 
 With `TunedEval` on the bench is 129,793, tactics 212/212 at 20,000 nodes,
 and symtest over 3,000 games finds 0 failures.
+
+## Speed, M5b gate (19.12.2026)
+
+Apple M5 Pro, one thread, `tools/speed.py` at depth 13 (3,794,061 nodes on
+12 positions). Every step searches the same nodes as m5. The steps were
+measured one by one with 8 rounds, the total with 12.
+
+| Step | Nodes per CPU second | 95 % interval |
+|---|---|---|
+| quiescence generates only captures and promotions | +60.25 % | +59.34 to +61.52 |
+| one sort key per move | +12.90 % | +12.41 to +14.15 |
+| quiet moves pruned before they are made | +2.00 % | +0.96 to +4.06 |
+| prefetch of the child's hash entry | +1.24 % | +0.40 to +1.86 |
+| move list only after the pre-move pruning | +11.20 % | +10.67 to +12.57 |
+| exchange evaluation against a threshold | +4.01 % | +1.35 to +4.29 |
+| hopeless quiet moves cut together | +1.96 % | +0.56 to +2.87 |
+| the prefetch before the move is made | +1.77 % | +0.65 to +3.35 |
+| **all, m5b against m5** | **+125.29 %** | +124.44 to +125.91 |
+
+That is 2.94M to 6.61M nodes per CPU second, and 4,737 to 2,759
+instructions per node. Two ideas stayed out because their gain was within
+the noise: a PGO build (+0.36 %, -0.25 to +0.89) and the static eval in the
+hash entry (+0.73 %, -1.89 to +1.55). The second is worth another try with
+the net, whose eval costs more. The layout and the replacement rule of the
+hash table did not change.
+
+The timed match: 9 workers, `go movetime 100`, 1,000 pairs (fixed, no early
+stop), `openings/trapdoor_2-6_seed2_20k.epd`, m5b (64051c9) against m5
+(e506227).
+
+| W / D / L | Elo | Normalized | LLR [0, 4] at the end | Ptnml |
+|---|---|---|---|---|
+| 887 / 582 / 531 | +62.51 +/- 8.44 | +115.31 | +5.545, CONFIRMED | 7 / 73 / 556 / 285 / 79 |
+
+Ends: checkmate 1,414, threefold 400, insufficient material 102, kings
+exploded 39, 50-move 23, stalemate 18, king exploded 4.

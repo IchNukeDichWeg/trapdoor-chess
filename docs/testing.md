@@ -19,7 +19,7 @@ point the same suite at a broken build.
 | `tests/fuzz.py` | 4.2, 4.3 | 10,000 seeded random games through the oracle and all three builds side by side: legal move set, game status, countdown and FEN at every ply; both keys as one-to-one maps to the oracle's keys. Half the games start from the fixture FENs and resend `position fen ... moves ...` every ply | 45 s |
 | debug build asserts | 4.3 | `pos_verify` after every `pos_make`: occupancy, mailbox, repetition key from scratch, checkers, canonical e.p., no rim pieces and no castling after the drop, the result matches the kings | inside the other suites |
 | `tests/test_match.py` | M2 | a 1,000-pair match between two random movers: all 2,000 games replayed in the oracle give the recorded result and termination, W/D/L and the pentanomial follow from the per-game scores, every ending type occurs (one king falls, both fall, mate, stalemate, threefold, 50-move, insufficient material); an engine that plays an illegal move, sends a bare `bestmove`, crashes or does not answer loses with either colour; insufficient material on 8 hand positions and the Elo formula on fixed values | 15 s |
-| `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt` | 6 s |
+| `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt`; 600 small positions at depth 6 give the hash in `tests/search_signature.txt` | 6 s |
 | `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
 | `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
 
@@ -117,6 +117,23 @@ result must all agree. `tests/test_texel.py` runs the tuner's self-test,
 which compares the trace with the eval on every position and has to find
 hidden weights again, and feeds it six damaged files, which it must refuse.
 
+The M5b bugs (19.12.2026) ran against symmetry, bench, divide, tactics and
+the asserts. The bench suite now also pins 600 small positions
+(`tests/search_signature.txt`), which it needs for the stalemate rows: with
+the first one planted the bench itself stays 129,793.
+
+| Planted bug | symmetry | bench suite |
+|---|---|---|
+| gen_noisy leaves out quiet promotions | caught | caught |
+| has_legal counts a pawn that is pinned | caught | - |
+| has_legal lets the king step into check | caught | caught |
+| qsearch: stalemate ignored when the eval is above beta | - | caught |
+| qsearch: stalemate ignored without captures | - | caught |
+| see_ge: no x-ray behind a rook | - | caught |
+| see_ge: an even exchange counts as lost | - | caught |
+| search: quiet checks cut with the other quiet moves | - | caught |
+| search: discovered checks not seen before the move | - | caught |
+
 ## The drop tactics suite (gate 4.5)
 
 `tools/gen_tactics.py` takes positions 1-4 plies before the drop from 300
@@ -187,6 +204,7 @@ the committed record of the frozen builds.
 | m3 | 4d3b52d (M3 done) | 4,769,054 |
 | m4 | 53f2243 (M4 done) | 89,757 |
 | m5 | e506227 (M5 done) | 129,793 |
+| m5b | 64051c9 (M5b done) | 129,793 |
 
 Speed changes are measured at a fixed time per move (`go movetime 100`),
 with half the cores as workers (`--workers` defaults to all cores but one).
