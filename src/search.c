@@ -395,49 +395,12 @@ static int is_repetition(const Pos *p)
     return 0;
 }
 
-static void score_moves(const Pos *p, const Move *ml, int *sc, int n, Move ttm, int ply)
-{
-    for (int i = 0; i < n; i++) {
-        Move m = ml[i];
-        int from = MOVE_FROM(m), to = MOVE_TO(m);
-        int attacker = p->board[from] % 6;
-        if (m == ttm) {
-            sc[i] = 1 << 30;
-        } else if (is_capture(p, m)) {
-            int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
-            sc[i] = 10000000 + PIECE_VALUE[victim] * 16 - attacker + (MOVE_PROMO(m) == QUEEN) * 9000000;
-            if (opt_capt_hist)
-                sc[i] += capt_hist[p->board[from]][to][victim] / 8;
-        } else if (MOVE_PROMO(m) == QUEEN) {
-            sc[i] = 9000000;
-        } else if (m == S.killers[ply][0]) {
-            sc[i] = 8000000;
-        } else if (m == S.killers[ply][1]) {
-            sc[i] = 7900000;
-        } else {
-            sc[i] = S.history[p->side][from][to];
-            if (opt_cont_hist) {
-                int pc = p->board[from] * 64 + to;
-                if (S.pcto[ply] >= 0)
-                    sc[i] += cont_hist[0][S.pcto[ply]][pc];
-                if (ply && S.pcto[ply - 1] >= 0)
-                    sc[i] += cont_hist[1][S.pcto[ply - 1]][pc];
-            }
-            if (MOVE_PROMO(m))
-                sc[i] -= 1000000;   /* underpromotions last */
-            /* rescue: rim square to inner square, more urgent near the drop */
-            if (p->countdown && ((RIM >> from) & 1) && ((INNER >> to) & 1))
-                sc[i] += (START_COUNTDOWN + 1 - p->countdown) * 1000;
-        }
-    }
-}
-
 /* Ties in the ordering score break on the move's squares seen from the
  * mover's side (Black's mirrored), not on generation order. With any
  * pruning the result depends on move order, so a position and its colour
  * flip must order alike for the symmetry gate (4.4); generation order is
  * not symmetric. */
-static int tiebreak(Move m, int side)
+static inline int tiebreak(Move m, int side)
 {
     int f = MOVE_FROM(m), t = MOVE_TO(m);
     if (side == BLACK) {
@@ -447,15 +410,54 @@ static int tiebreak(Move m, int side)
     return (f * 64 + t) * 8 + MOVE_PROMO(m);
 }
 
-static Move pick(Move *ml, int *sc, int n, int i, int side)
+/* sc[i] = the ordering score * 2^15 + the tiebreak, so no two are equal
+ * and pick() compares one number */
+static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move ttm, int ply)
+{
+    for (int i = 0; i < n; i++) {
+        Move m = ml[i];
+        int from = MOVE_FROM(m), to = MOVE_TO(m), v;
+        int pc = p->board[from];
+        if (m == ttm) {
+            v = 1 << 30;
+        } else if (is_capture(p, m)) {
+            int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
+            v = 10000000 + PIECE_VALUE[victim] * 16 - pc % 6 + (MOVE_PROMO(m) == QUEEN) * 9000000;
+            if (opt_capt_hist)
+                v += capt_hist[pc][to][victim] / 8;
+        } else if (MOVE_PROMO(m) == QUEEN) {
+            v = 9000000;
+        } else if (m == S.killers[ply][0]) {
+            v = 8000000;
+        } else if (m == S.killers[ply][1]) {
+            v = 7900000;
+        } else {
+            v = S.history[p->side][from][to];
+            if (opt_cont_hist) {
+                if (S.pcto[ply] >= 0)
+                    v += cont_hist[0][S.pcto[ply]][pc * 64 + to];
+                if (ply && S.pcto[ply - 1] >= 0)
+                    v += cont_hist[1][S.pcto[ply - 1]][pc * 64 + to];
+            }
+            if (MOVE_PROMO(m))
+                v -= 1000000;   /* underpromotions last */
+            /* rescue: rim square to inner square, more urgent near the drop */
+            if (p->countdown && ((RIM >> from) & 1) && ((INNER >> to) & 1))
+                v += (START_COUNTDOWN + 1 - p->countdown) * 1000;
+        }
+        sc[i] = (int64_t)v * 32768 + tiebreak(m, p->side);
+    }
+}
+
+static inline Move pick(Move *ml, int64_t *sc, int n, int i)
 {
     int b = i;
-    for (int j = i + 1; j < n; j++)
-        if (sc[j] > sc[b] ||
-            (sc[j] == sc[b] && tiebreak(ml[j], side) > tiebreak(ml[b], side)))
-            b = j;
+    int64_t s = sc[i];
+    for (int j = i + 1; j < n; j++) {
+        b = sc[j] > s ? j : b;
+        s = sc[j] > s ? sc[j] : s;
+    }
     Move m = ml[b];
-    int s = sc[b];
     ml[b] = ml[i];
     sc[b] = sc[i];
     ml[i] = m;
@@ -477,7 +479,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     if (ply >= MAX_PLY - 1)
         return eval(p);
     Move ml[MAX_MOVES];
-    int sc[MAX_MOVES];
+    int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
     int all = p->checkers || (p->countdown == 1 && opt_qs_drop_all);
     int best = -INF, stand = -INF, n;
@@ -498,7 +500,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     int prune = !all && !guarded(p);
     score_moves(p, ml, sc, n, 0, ply);
     for (int i = 0; i < n; i++) {
-        Move m = pick(ml, sc, n, i, p->side);
+        Move m = pick(ml, sc, n, i);
         if (prune && !MOVE_PROMO(m)) {
             int to = MOVE_TO(m);
             int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
@@ -616,7 +618,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     }
 
     Move ml[MAX_MOVES];
-    int sc[MAX_MOVES];
+    int64_t sc[MAX_MOVES];
     int n = gen_legal(p, ml);
     if (!n)
         return p->checkers ? -MATE + ply : 0;
@@ -671,7 +673,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
             int rbeta = beta + PROBCUT_MARGIN;
             score_moves(p, ml, sc, n, ttm, ply);
             for (int i = 0; i < n; i++) {
-                Move m = pick(ml, sc, n, i, p->side);
+                Move m = pick(ml, sc, n, i);
                 if (!is_capture(p, m) && !MOVE_PROMO(m))
                     continue;
                 if (see(p, m) < rbeta - peval)
@@ -717,7 +719,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     Move quiets[MAX_MOVES], caps[MAX_MOVES];
     int nq = 0, nc = 0;
     for (int i = 0; i < n; i++) {
-        Move m = pick(ml, sc, n, i, p->side);
+        Move m = pick(ml, sc, n, i);
         if (m == excluded)
             continue;
         int quiet = !is_capture(p, m) && !MOVE_PROMO(m);
