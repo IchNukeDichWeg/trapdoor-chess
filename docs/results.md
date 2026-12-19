@@ -176,3 +176,17 @@ Both nets beat the hand-written eval at equal nodes, and the two are equal
 within the error. The timed match is lower because a net about halves the
 nodes per second. It was too short for the test to reach its bound of 2.944,
 although the error bar is far from zero.
+
+## Countdown rows 21-24 filled (20.12.2026)
+
+`v1k200_0831771be774` is `v1k200_f6b03b6ffed0` with the rows of countdown
+21-24, which were zero, copied from 19 and 20. Both sides ran engine 479c4d8 at
+50,000 nodes from `openings/trapdoor_2-6_seed2_20k.epd`, 1,500 pairs, fixed.
+
+| W / D / L | Elo | LLR [0, 4] at the end | Ptnml |
+|---|---|---|---|
+| 1,053 / 884 / 1,063 | -1.16 +/- 2.44 | -0.773, no decision | 6 / 40 / 1417 / 32 / 5 |
+
+NULL. The static eval two plies into a game is 28 cp from a 50,000-node search
+instead of 180, but that does not change who wins. The trainer fills the rows
+anyway, because the scores of the first moves are wrong without it.

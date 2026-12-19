@@ -19,7 +19,7 @@ measured on the Apple M5 Pro: training 0.91M positions per second, matches at
 
 So 67 % of the searched positions are used. Less is probably lost than that
 says, because neighbouring positions of a game are much alike and most of them
-stay. Three other problems look bigger:
+stay. Three other problems looked bigger:
 
 - Only 23 % of the used positions are before the drop. That is where the net
   is worst: its validation loss (x 1000) is 21-25 there and 5 after the drop.
@@ -31,12 +31,14 @@ stay. Three other problems look bigger:
   zero. Two plies into a game its static eval is 180 cp away from its own
   50,000-node search, the hand-written eval 37 cp (60 random openings). With
   the rows of countdown 19 and 20 copied up, side to move kept, it is 28 cp.
+  A match of 1,500 pairs then showed no gain (-1.16 +/- 2.44 Elo), so this one
+  costs accuracy of the shown score and no strength.
 
 ## Steps
 
 | | Step | Time | Goes on when |
 |---|---|---|---|
-| 1 | Trainer: copy the last trained countdown rows up. Patch the current net the same way and play it against the old one | code, then 5 min | the early error is as low as above, and the match is not a loss |
+| 1 | Trainer: copy the last trained countdown rows up. Patch the current net the same way and play it against the old one | done 20.12.2026 | the early error is as low as above, and the match is not a loss |
 | 2 | Check v2: replay a sample of games through the oracle, share per countdown, copies | 5 min | no bad record |
 | 3 | Pack v2 alone, and v1 and v2 together | 2 min | |
 | 4 | Train both with K 200, 20 epochs | about 1 h and 1.4 h | |

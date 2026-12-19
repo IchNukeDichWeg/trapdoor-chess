@@ -14,7 +14,8 @@ implementation in this file:
   batch   king buckets, feature numbers, countdown, stack and target of
           every position, side to move first;
   eval    a net's score of a sample equals the engine's `eval` of the
-          position.
+          position;
+  fill    the countdown rows of a net that had no data.
 """
 
 import math
@@ -189,6 +190,17 @@ def main():
                                 for i in some])
         b = list(train.engine_scores(lib, net, raw, np.array(some)))
         check(a == b, f"{len(some)} scores equal the engine's")
+    # 1 in 6,000 of 600,000 samples are 100, and never more than MIN_SEEN
+    for total, least, most in ((600_000, 100, 10_000), (600_000, 50, 50)):
+        train.MIN_SEEN = most
+        seen = {c: 300 for c in range(1, 19)} | {19: least, 20: least + 1, 21: least - 1}
+        cds = np.repeat([0, *seen], [total - sum(seen.values()), *seen.values()])
+        raw = np.full((total, 32), 99, dtype=np.uint8)
+        raw[:, 26] = cds
+        rows = np.arange(25)[:, None] * np.ones((25, 3))
+        filled = train.fill_counts(rows, raw.ravel())
+        check(filled == [21, 22, 23, 24] and (rows[:, 0] == [*range(21), 19, 20, 19, 20]).all(),
+              f"countdown rows under {least} positions take over the row two plies later")
     print(f"traindata: {'FAILED' if fails else 'all passed'}")
     sys.exit(1 if fails else 0)
 

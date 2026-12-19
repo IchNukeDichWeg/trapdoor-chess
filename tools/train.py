@@ -57,6 +57,8 @@ SKIPPED = ["read", "games", "copied games", "opening", "in check", "capture or p
 FT_CLIP, BIAS_CLIP = 1.98, 4.0
 L1_CLIP, SMALL_CLIP = 127 / QB, 8.0
 VAL_LIMIT = 1_000_000           # positions scored after every epoch
+MIN_SEEN = 10_000               # training positions a countdown needs for a row of
+                                # its own, or 1 in 6,000 if that is fewer
 CHECK_POSITIONS, CHECK_CP = 20_000, 4.0   # export check: mean difference allowed
 
 
@@ -285,6 +287,21 @@ def save(torch, obj, path):
     os.replace(path + ".tmp", path)
 
 
+def fill_counts(rows, raw):
+    """The countdown rows with too few positions in the samples raw take over
+    the row two plies later, which has the same side to move. The random
+    openings leave the first plies out of the data, and a row that stays zero is
+    worth up to 180 cp of error there (docs/plan_m6.md). Scored openings do not
+    change that for 21-24: each position is used once, and only 1, 20, 400 and
+    7,602 exist at 24, 23, 22 and 21. Changes rows, returns the filled ones."""
+    seen = np.bincount(raw.reshape(-1, SAMPLE_BYTES)[:, 26], minlength=COUNTS)
+    need = min(MIN_SEEN, seen.sum() // 6000)
+    filled = [c for c in range(3, COUNTS) if seen[c] < max(need, 1)]
+    for c in filled:
+        rows[c] = rows[c - 2]
+    return filled
+
+
 def cmd_run(a):
     import torch
     F = torch.nn.functional
@@ -376,6 +393,10 @@ def cmd_run(a):
         sys.exit(f"\nstopped; epochs 1 to {saved} are in {os.path.relpath(last, ROOT)}, "
                  f"--resume goes on from there" if saved else "\nstopped, nothing saved yet")
 
+    filled = fill_counts(best_w["count"], train[:n_train * SAMPLE_BYTES])
+    if filled:
+        print(f"countdown {', '.join(map(str, filled))}: too few positions, "
+              f"took over the row two plies later")
     net.load_state_dict(best_w)
     path = write_net({k: v.numpy() for k, v in best_w.items()}, os.path.join(ROOT, "nets", a.name))
     print(f"wrote {os.path.relpath(path, ROOT)}")

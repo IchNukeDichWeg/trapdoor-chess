@@ -347,6 +347,11 @@ positions of `data/v1` leave 60.5M to train on and 1.2M to validate, split by
 whole games. Games from the same start position stay on one side. A scored
 opening position is used once, since many games share the first plies.
 
+A countdown with fewer than 10,000 training positions (or 1 in 6,000 of them,
+if that is fewer) gets no row of its own: the trainer copies the row two
+plies later, which has the same side to move. For `data/v1` these are 21-24
+(`docs/plan_m6.md` has the error they caused).
+
 The loss compares win rates.
 The target mixes the search score and the game result, 75 % score when the
 search saw past the drop and 50 % when it could not (PROMPT 6.2). These
