@@ -81,7 +81,7 @@ static int play(uint64_t *rng, uint64_t nodes, int decided, int openings, Pos *p
     if (next_random(&own) % SCORED_OPENINGS)
         openings = 0;
     int term, n = 0, opening = MIN_RANDOM + (int)(next_random(rng) % (MAX_RANDOM - MIN_RANDOM + 1));
-    Limits lim = {0, nodes, 0, -1, -1, 0, 0, 0};
+    Limits lim = {.nodes = nodes, .wtime = -1, .btime = -1};
     pos_set_fen(&pos[0], START_FEN, err, sizeof err);
     search_clear();
     for (;;) {

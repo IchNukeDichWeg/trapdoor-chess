@@ -1,6 +1,6 @@
 /* uci.c -- the UCI loop plus the debug commands the test suites drive.
  *
- * Standard: uci, isready, ucinewgame, setoption, position, quit.
+ * Standard: uci, isready, ucinewgame, setoption, position, go, stop, quit.
  * Debug and test commands (not UCI):
  *   perft N      leaf count to depth N
  *   divide N     leaf count per root move, then the total
@@ -18,14 +18,20 @@
  *   datagen PATH GAMES SEED NODES [decided] [openings]
  *                self-play records into a new file
  *                (datagen.c); tools/datagen.py runs many of these
- * go takes depth, nodes, movetime and wtime/btime/winc/binc/movestogo.
- * With no limit at all (plain go, go infinite) it thinks about 1 s: there
- * is no stop command before the input thread of M7. searchmoves is not
+ * go takes depth, nodes, movetime, wtime/btime/winc/binc/movestogo and
+ * infinite. With no limit at all it thinks about 1 s. searchmoves is not
  * supported and ends the parsing.
+ * The search runs in a thread of its own. Meanwhile stop, isready and quit
+ * act at once; any other command waits for the search to end, and ends it
+ * first if it is an infinite one. During such a wait nothing is read, so a
+ * stop behind another command comes too late. The end of the input does the same, so a
+ * script may send go as its last line, without quit.
  * Option Player: "search" (default); "random", a reproducible random legal
  * move (seed RandomSeed); "greedy", the move with the best material one
  * ply ahead (ties by RandomSeed). The last two are opponents for the M3
  * gate and test players for the match runner. */
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -265,7 +271,7 @@ static void cmd_bench(char *args)
     char err[128];
     uint64_t total = 0;
     double t0 = now_s();
-    Limits lim = {SEARCH_BENCH_DEPTH, 0, 0, -1, -1, 0, 0, 0};
+    Limits lim = {.depth = SEARCH_BENCH_DEPTH, .wtime = -1, .btime = -1};
     for (size_t i = 0; i < sizeof SEARCH_BENCH / sizeof SEARCH_BENCH[0]; i++) {
         static Pos hist[1];
         if (!pos_set_fen(&hist[0], SEARCH_BENCH[i], err, sizeof err)) {
@@ -346,10 +352,55 @@ static Move pick_simple(const Pos *p, const Move *ml, int n)
     return ties[mix(x) % (uint64_t)nbest];
 }
 
+/* The search that runs, if any. The game and the options belong to its
+ * thread until it has ended. */
+static struct {
+    pthread_t thread;
+    int running;       /* only the input thread uses it */
+    _Atomic int stop;
+    Limits lim;
+} job;
+
+static void *go_thread(void *unused)
+{
+    (void)unused;
+    const Pos *p = &game.pos[game.n];
+    Move ml[MAX_MOVES];
+    int n = pos_game_status(game.pos, game.n, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
+    Move m = 0;
+    if (n && player != PLAYER_SEARCH)
+        m = pick_simple(p, ml, n);
+    else if (n)
+        m = search_run(game.pos, game.n, &job.lim, 1).best;
+    /* UCI: the answer to go infinite comes after stop, not before */
+    while (job.lim.infinite && !atomic_load(&job.stop))
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+    char u[6] = "0000";
+    if (m)
+        move_uci(m, u);
+    printf("bestmove %s\n", u);
+    fflush(stdout);
+    return NULL;
+}
+
+static void end_search(int now)
+{
+    if (!job.running)
+        return;
+    if (now || job.lim.infinite)
+        atomic_store(&job.stop, 1);
+    pthread_join(job.thread, NULL);
+    job.running = 0;
+}
+
+void uci_finish(void)
+{
+    end_search(0);
+}
+
 static void cmd_go(char *args)
 {
-    const Pos *p = &game.pos[game.n];
-    Limits lim = {0, 0, 0, -1, -1, 0, 0, 0};
+    Limits lim = {.wtime = -1, .btime = -1, .stop = &job.stop};
     static const char *VALUED[] = {"depth", "nodes", "movetime", "wtime", "btime",
                                    "winc", "binc", "movestogo", "mate"};
     for (char *t = strtok(args, " \t"); t; t = strtok(NULL, " \t")) {
@@ -357,10 +408,10 @@ static void cmd_go(char *args)
         for (size_t k = 0; k < sizeof VALUED / sizeof VALUED[0]; k++)
             valued |= !strcmp(t, VALUED[k]);
         if (!valued) {
-            /* infinite, ponder: no stop command yet (M7), so they are
-             * ignored and the other limits, or the 1 s default, apply */
             if (!strcmp(t, "searchmoves"))
                 break;
+            if (!strcmp(t, "infinite"))
+                lim.infinite = 1;
             continue;
         }
         char *v = strtok(NULL, " \t");
@@ -378,17 +429,21 @@ static void cmd_go(char *args)
         else if (!strcmp(t, "binc")) lim.binc = x > 1 << 30 ? 1 << 30 : (int)x;
         else if (!strcmp(t, "movestogo")) lim.movestogo = x > 1000 ? 1000 : (int)x;
     }
-    Move ml[MAX_MOVES];
-    int n = pos_game_status(game.pos, game.n, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
-    Move m = 0;
-    if (n && player != PLAYER_SEARCH)
-        m = pick_simple(p, ml, n);
-    else if (n)
-        m = search_run(game.pos, game.n, &lim, 1).best;
-    char u[6];
-    if (m)
-        move_uci(m, u);
-    printf("bestmove %s\n", m ? u : "0000");
+    job.lim = lim;
+    atomic_store(&job.stop, 0);
+    pthread_attr_t attr;
+    int bad = pthread_attr_init(&attr);
+    if (!bad) {
+        pthread_attr_setstacksize(&attr, SEARCH_STACK);
+        bad = pthread_create(&job.thread, &attr, go_thread, NULL);
+        pthread_attr_destroy(&attr);
+    }
+    job.running = !bad;
+    if (bad) {
+        printf("info string error no thread for the search, stop does not work\n");
+        job.lim.infinite = 0;
+        go_thread(NULL);
+    }
 }
 
 /* gen_noisy must give the captures and promotions of gen_legal, gen_quiet the
@@ -499,7 +554,7 @@ static void cmd_symtest(char *args)
             if (!bad && plies % 389 == 0 && p.result == RES_NONE) {
                 /* the search too: same score at a fixed depth from a clean
                  * state (killers, history, TT), on the flipped position */
-                Limits lim = {4, 0, 0, -1, -1, 0, 0, 0};
+                Limits lim = {.depth = 4, .wtime = -1, .btime = -1};
                 Pos f;
                 pos_flip(&p, &f);
                 search_clear();
@@ -625,8 +680,18 @@ int uci_command(char *line)
     if (*args)
         *args++ = 0;
 
+    if (job.running) {
+        if (!strcmp(cmd, "stop")) {
+            atomic_store(&job.stop, 1);
+            return 1;
+        }
+        if (strcmp(cmd, "isready") && *cmd)
+            end_search(!strcmp(cmd, "quit"));
+    }
     if (!strcmp(cmd, "quit")) {
         return 0;
+    } else if (!strcmp(cmd, "stop")) {
+        /* nothing to stop */
     } else if (!strcmp(cmd, "uci")) {
         printf("id name TrapDoorEngine\nid author IchNukeDichWeg\n");
         printf("option name UCI_Variant type combo default trapdoor var trapdoor\n");

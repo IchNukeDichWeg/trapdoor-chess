@@ -194,6 +194,7 @@ typedef struct {
     uint64_t others;           /* nodes of the other threads, a moment ago */
     double t0, soft, hard;
     int use_time, stop;
+    const _Atomic int *asked;  /* Limits.stop */
     uint64_t keys[MAX_KEYS];
     uint8_t cds[MAX_KEYS];   /* countdown of each keys[] entry */
     int nkeys;
@@ -437,7 +438,7 @@ static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int 
     }
 }
 
-/* The main thread alone watches the clock. All threads watch the node limit:
+/* The main thread alone watches the clock and the stop command. All threads watch the node limit:
  * with more than one, each adds its nodes to a common count, 256 at a time. */
 static void check_stop(Search *S)
 {
@@ -450,7 +451,9 @@ static void check_stop(Search *S)
     }
     if (S->node_limit && S->nodes + S->others >= S->node_limit)
         S->stop = 1;
-    if (S->use_time && (S->nodes & 1023) == 0 && now_s() - S->t0 >= S->hard)
+    if ((S->nodes & 1023) == 0 &&
+        ((S->asked && atomic_load_explicit(S->asked, memory_order_relaxed)) ||
+         (S->use_time && now_s() - S->t0 >= S->hard)))
         S->stop = 1;
 }
 
@@ -1116,6 +1119,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
 static void print_info(const Search *S, uint64_t nodes, double dt)
 {
     int score = S->found.score;
+    flockfile(stdout);   /* isready is answered during a search: not in this line */
     printf("info depth %d score ", S->found.depth);
     if (score > MATE_BOUND)
         printf("mate %d", (MATE - score + 1) / 2);
@@ -1132,6 +1136,7 @@ static void print_info(const Search *S, uint64_t nodes, double dt)
     }
     printf("\n");
     fflush(stdout);
+    funlockfile(stdout);
 }
 
 /* Whether helper id leaves out depth d. If all threads went through the same
@@ -1221,9 +1226,7 @@ static int start_helpers(pthread_t *th)
     atomic_store(&helpers.nodes, 0);
     if (nthreads == 1 || pthread_attr_init(&attr))
         return n;
-    /* a frame of search() is about 8 kB and the default stack of a thread on
-     * macOS only 512 kB */
-    pthread_attr_setstacksize(&attr, 16 << 20);
+    pthread_attr_setstacksize(&attr, SEARCH_STACK);
     for (; n < nthreads; n++) {
         Search *S = threads[n];
         S->nodes = S->others = 0;
@@ -1257,6 +1260,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     S->node_limit = lim->nodes;
     S->t0 = now_s();
     S->use_time = 0;
+    S->asked = lim->stop;
     int t = root->side == WHITE ? lim->wtime : lim->btime;
     int inc = root->side == WHITE ? lim->winc : lim->binc;
     if (t < 0) {   /* only the other side's clock was sent: use it */
@@ -1266,9 +1270,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     if (lim->movetime > 0) {
         S->use_time = 1;
         S->soft = S->hard = lim->movetime / 1000.0;
-    } else if (t >= 0 || (!lim->depth && !lim->nodes)) {
-        /* no limit at all: there is no stop command before the input
-         * thread (M7), so an endless search could never be ended */
+    } else if (!lim->infinite && (t >= 0 || (!lim->depth && !lim->nodes))) {
         if (t < 0)
             t = 30 * DEFAULT_MOVETIME;
         /* a first time plan; M7 spends more around moves 8-13 */

@@ -164,7 +164,7 @@ def options(path, tmp, plain):
             moves.append(td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63)
                          + " nbrq"[r[4] >> 12].strip())
             g.push_uci(moves[-1])
-        out = subprocess.run([path], input="\n".join(script + ["quit", ""]), capture_output=True,
+        out = subprocess.run([path], input="\n".join(script + [""]), capture_output=True,
                              text=True, timeout=300).stdout.splitlines()
         score, i = None, 0
         for line in out:

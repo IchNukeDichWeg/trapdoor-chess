@@ -40,7 +40,7 @@ SMALL_SIG = os.path.join(ROOT, "tests", "search_signature.txt")
 def small_signature(path):
     fens = open(SMALL).read().split("\n")[:-1]
     script = "setoption name Hash value 1\n" + "".join(
-        f"ucinewgame\nposition fen {f}\ngo depth 6\n" for f in fens) + "quit\n"
+        f"ucinewgame\nposition fen {f}\ngo depth 6\n" for f in fens)   # no quit: it would stop the last search
     out = subprocess.run([path], input=script, capture_output=True, text=True, timeout=600).stdout
     h, last, n = hashlib.sha256(), "", 0
     for line in out.splitlines():

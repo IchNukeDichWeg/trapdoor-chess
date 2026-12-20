@@ -79,7 +79,7 @@ def main():
         script += f"setoption name {name} value {value}\n"
     for fen in bench_fens():
         script += f"ucinewgame\nposition fen {fen}\ngo depth {a.depth}\n"
-    script += "quit\n"
+    # no quit: it would stop the last search
 
     runs = {"A": [], "B": []}
     t0 = time.time()

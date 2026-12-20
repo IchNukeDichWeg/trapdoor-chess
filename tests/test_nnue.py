@@ -133,7 +133,8 @@ def write(path, body, h, magic=b"TDNNUE1\0", feature_set=1, digest=None):
 
 
 def ask(engine, lines):
-    r = subprocess.run([engine], input="\n".join(lines + ["quit", ""]), capture_output=True,
+    # no quit at the end: it would stop the last search
+    r = subprocess.run([engine], input="\n".join(lines + [""]), capture_output=True,
                        text=True, timeout=600)
     return r.stdout.splitlines() if not r.returncode else [f"exit {r.returncode} {r.stderr[-300:]}"]
 

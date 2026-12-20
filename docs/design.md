@@ -412,8 +412,9 @@ one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
 `Threads`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
-`wtime`/`btime`/`winc`/`binc`/`movestogo`. There is no `go infinite` and no
-`stop` yet, because nothing reads the input during a search (M7).
+`wtime`/`btime`/`winc`/`binc`/`movestogo`. With `infinite` it searches
+until `stop`. The search runs in a thread of its own: `stop`, `isready` and `quit`
+act during it, and every other command waits for its end.
 
 `Player` is `search` by default. `random` plays a random legal move and
 `greedy` plays the move with the best material one ply ahead. Both choose

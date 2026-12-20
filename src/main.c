@@ -21,6 +21,7 @@ int main(int argc, char **argv)
             strncat(line, argv[i], sizeof line - strlen(line) - 1);
         }
         uci_command(line);
+        uci_finish();
         return 0;
     }
     while (fgets(line, sizeof line, stdin)) {
@@ -39,5 +40,6 @@ int main(int argc, char **argv)
         if (!uci_command(line))
             break;
     }
+    uci_finish();
     return 0;
 }

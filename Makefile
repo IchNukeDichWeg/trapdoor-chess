@@ -132,6 +132,7 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
+	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
@@ -156,6 +157,7 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
+	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 
 clean:
 	rm -rf $(BUILD)

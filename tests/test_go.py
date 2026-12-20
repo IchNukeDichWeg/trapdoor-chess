@@ -1,0 +1,116 @@
+"""tests/test_go.py -- go, stop and the clock.
+
+    python3 tests/test_go.py build/trapdoor [more builds ...]
+
+The search runs in a thread of its own, so these check the order of the
+answers as well as the limits: stop, isready and quit act during a search,
+every other command waits for it, go infinite answers only after stop, and
+the engine never uses more than its clock.
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+from engine import Engine
+
+START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+MATED = "8/8/8/8/2k5/1q6/1K6/8 w - - 0 20"
+MATERIAL = "8/8/2k5/8/8/3K4/8/8 w - - 0 20"
+fails = 0
+
+
+def check(ok, what):
+    global fails
+    print(f"  {'ok  ' if ok else 'FAIL'} {what}", flush=True)
+    fails += not ok
+
+
+def main():
+    for path in sys.argv[1:]:
+        name = os.path.basename(path)
+        e = Engine(path)
+
+        def timed(go, fen=START):
+            e.position(fen)
+            t0 = time.time()
+            e.send(go)
+            best = e.until("bestmove")[-1].split()[1]
+            return best, time.time() - t0
+
+        # an endless search: isready is answered, then stop ends it
+        e.position(START)
+        e.send("go infinite")
+        time.sleep(0.3)
+        e.send("isready")
+        e.until("readyok")
+        t0 = time.time()
+        e.send("stop")
+        best = e.until("bestmove")[-1].split()[1]
+        check(best != "0000" and time.time() - t0 < 1, f"{name}: stop ends go infinite ({best})")
+
+        # nothing left to search: the answer still waits for stop
+        for fen, what in ((MATED, "no legal move"), (MATERIAL, "bare kings")):
+            e.position(fen)
+            e.send("go infinite depth 3")
+            time.sleep(0.2)
+            e.send("isready")
+            out = e.until("readyok")
+            check(not any(l.startswith("bestmove") for l in out), f"{name}: {what}: go infinite waits")
+            e.send("stop")
+            e.until("bestmove")
+
+        e.send("stop")      # without a search: no answer
+        e.send("isready")
+        check(e.until("readyok") == ["readyok"], f"{name}: stop without a search is ignored")
+
+        # other commands wait for a search that ends by itself
+        e.position(START)
+        e.send("go depth 5")
+        e.send("position startpos moves e2e4")
+        e.send("state")
+        out = e.until("state")
+        check(out[-2].startswith("bestmove") and " b KQkq " in out[-1],
+              f"{name}: position waits for the search before it")
+        # and end one that does not
+        e.send("go infinite")
+        e.send("eval")
+        check(e.until("eval")[-2].startswith("bestmove"), f"{name}: eval ends an infinite search")
+
+        _, took = timed("go movetime 200")
+        check(0.1 < took < 1, f"{name}: movetime 200 takes {took * 1000:.0f} ms")
+        e.position(START)
+        e.send("go movetime 60000")
+        e.send("stop")
+        t0 = time.time()
+        e.until("bestmove")
+        check(time.time() - t0 < 1, f"{name}: stop ends a timed search, also right after go")
+        for go, limit in (("go wtime 100 btime 100", 0.1), ("go wtime 1 btime 60000", 0.1),
+                          ("go wtime 1000 btime 1 winc 10", 0.6),
+                          ("go wtime 2000 movestogo 1", 2), ("go wtime 1000 winc 60000", 1)):
+            slack = 0.1     # for a busy machine
+            best, took = timed(go)
+            check(best != "0000" and took < limit + slack,
+                  f"{name}: {go[3:]}: {took * 1000:.0f} ms")
+        best, took = timed("go wtime 600000", "8/1k6/8/1K6/8/8/6R1/8 b - - 0 20")
+        check(took < 0.5, f"{name}: the only move is played at once ({best}, {took * 1000:.0f} ms)")
+        e.send("go infinite")
+        e.send("quit")
+        try:
+            check(e.proc.wait(5) == 0, f"{name}: quit ends an infinite search")
+        except subprocess.TimeoutExpired:
+            e.proc.kill()
+            check(False, f"{name}: quit ends an infinite search")
+
+        # the end of the input: a search with a limit finishes
+        r = subprocess.run([path], input="go depth 6\n", capture_output=True, text=True, timeout=60)
+        check("info depth 6" in r.stdout and "bestmove" in r.stdout, f"{name}: go as the last line finishes")
+        r = subprocess.run([path], input="go infinite\n", capture_output=True, text=True, timeout=60)
+        check("bestmove" in r.stdout and not r.returncode, f"{name}: the end of the input ends go infinite")
+    print(f"go: {'FAILED' if fails else 'all passed'}")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
