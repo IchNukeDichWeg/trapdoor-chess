@@ -342,7 +342,15 @@ when the hard limit cuts a depth.
 Alone, only TimeNodes showed a gain, and that one inside the error. Together the
 four gain more than the sum of their single results, so they ship as a bundle.
 Which of them it needs is not measured. The defaults are the bundle,
-TimeMoves 22 and PartialIter. No match with a real clock was run on this
-version, because the busy machine made engines lose on time. After the review
-two details changed without a new match: the stability count starts at depth 2,
-and PartialIter acts in the main thread only.
+TimeMoves 22 and PartialIter. After the review two details changed: the stability count starts at depth 2,
+and PartialIter acts in the main thread only. The final version was then checked
+with a real clock on an idle Mac (21.12.2026, `--clock 5+0.05`, 1,000 pairs,
+net on both sides, against the same binary with the old time rule):
+
+| Test | Pairs | Elo | Ptnml | W / D / L |
+|---|---|---|---|---|
+| new time use vs old, real clock 5+0.05 | 1,000 | **+13.38 +/- 5.51** | 3 / 78 / 766 / 145 / 8 | 731 / 615 / 654 |
+
+No game was lost on time. The gain is about half of the node-clock result; the
+node clock gives 2+0.02 at a third of the real speed, so the two are not the
+same time control.
