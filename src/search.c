@@ -36,6 +36,8 @@
  * a real threefold.
  */
 #include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -166,21 +168,30 @@ static int LMR[64][64];
 enum { BOUND_UPPER = 1, BOUND_LOWER = 2, BOUND_EXACT = 3 };
 
 typedef struct {
-    uint64_t key;
     int16_t score;
     Move move;
     int8_t depth;
     uint8_t bound;
-    uint8_t pad[2];
+    uint16_t unused;
 } TTEntry;
+_Static_assert(sizeof(TTEntry) == 8, "an entry is one word");
 
-static TTEntry *tt;
+/* The threads share the table without a lock. The key is stored XORed with the
+ * entry, so if two threads write a slot at once and the halves do not belong
+ * together, the key does not match and the slot counts as empty. */
+typedef struct {
+    _Atomic uint64_t check, data;
+} TTSlot;
+
+static TTSlot *tt;
 static size_t tt_mask;
 
 /* Everything one searching thread writes to, except the two tables all of
  * them share: the hash table here and the net's table of scores. */
 typedef struct {
+    int id;                    /* 0 = the main thread */
     uint64_t nodes, node_limit;
+    uint64_t others;           /* nodes of the other threads, a moment ago */
     double t0, soft, hard;
     int use_time, stop;
     uint64_t keys[MAX_KEYS];
@@ -193,6 +204,11 @@ typedef struct {
     int seval[MAX_PLY + 2];    /* static eval per ply, EVAL_NONE in check */
     int pcto[MAX_PLY + 2];     /* piece * 64 + to of the move into ply, -1 none */
     int root_depth;
+    Pos root;
+    int max_depth;
+    SearchResult found;        /* of the last depth searched to its end */
+    Move found_pv[MAX_PLY];
+    int found_len;
     int16_t capt_hist[12][64][6];       /* [piece][to][victim type] */
     int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
     int16_t corr_hist[CORR_SIZE];       /* side-to-move relative */
@@ -200,6 +216,13 @@ typedef struct {
 } Search;
 
 static Search main_thread;
+static Search *threads[SEARCH_MAX_THREADS] = {&main_thread};   /* [0, nthreads) are set */
+static int nthreads = 1;
+/* every thread reads stop at every node, so it has a cache line of its own */
+static struct {
+    _Alignas(128) _Atomic int stop;
+    _Alignas(128) _Atomic uint64_t nodes;   /* of all threads */
+} helpers;
 
 static double now_s(void)
 {
@@ -211,10 +234,10 @@ static double now_s(void)
 void tt_resize(int mb)
 {
     size_t n = 1;
-    while (n * 2 * sizeof(TTEntry) <= (size_t)mb << 20)
+    while (n * 2 * sizeof(TTSlot) <= (size_t)mb << 20)
         n *= 2;
     free(tt);
-    tt = calloc(n, sizeof(TTEntry));
+    tt = calloc(n, sizeof(TTSlot));
     if (!tt) {
         fprintf(stderr, "no memory for the hash table\n");
         exit(1);
@@ -224,13 +247,39 @@ void tt_resize(int mb)
 
 void search_clear(void)
 {
-    Search *S = &main_thread;
-    memset(tt, 0, (tt_mask + 1) * sizeof(TTEntry));
-    memset(S->killers, 0, sizeof S->killers);
-    memset(S->history, 0, sizeof S->history);
-    memset(S->capt_hist, 0, sizeof S->capt_hist);
-    memset(S->cont_hist, 0, sizeof S->cont_hist);
-    memset(S->corr_hist, 0, sizeof S->corr_hist);
+    memset(tt, 0, (tt_mask + 1) * sizeof(TTSlot));
+    for (int i = 0; i < nthreads; i++) {
+        Search *S = threads[i];
+        memset(S->killers, 0, sizeof S->killers);
+        memset(S->history, 0, sizeof S->history);
+        memset(S->capt_hist, 0, sizeof S->capt_hist);
+        memset(S->cont_hist, 0, sizeof S->cont_hist);
+        memset(S->corr_hist, 0, sizeof S->corr_hist);
+    }
+}
+
+int search_thread_count(void)
+{
+    return nthreads;
+}
+
+int search_threads(int n)
+{
+    int had = nthreads;
+    while (nthreads < n) {
+        Search *S = aligned_alloc(_Alignof(Search), sizeof *S);
+        if (!S) {
+            while (nthreads > had)
+                free(threads[--nthreads]);
+            return 0;
+        }
+        memset(S, 0, sizeof *S);
+        S->id = nthreads;
+        threads[nthreads++] = S;
+    }
+    while (nthreads > n)
+        free(threads[--nthreads]);
+    return 1;
 }
 
 void search_init(void)
@@ -363,23 +412,43 @@ static int score_from_tt(int s, int ply)
     return s > MATE_BOUND ? s - ply : s < -MATE_BOUND ? s + ply : s;
 }
 
+/* 1 = e is the entry of key */
+static inline int tt_read(uint64_t key, TTEntry *e)
+{
+    const TTSlot *t = &tt[key & tt_mask];
+    uint64_t data = atomic_load_explicit(&t->data, memory_order_relaxed);
+    memcpy(e, &data, sizeof *e);
+    return (atomic_load_explicit(&t->check, memory_order_relaxed) ^ data) == key;
+}
+
 static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int ply)
 {
-    TTEntry *e = &tt[key & tt_mask];
-    if (e->key != key || depth >= e->depth || bound == BOUND_EXACT) {
-        if (!m && e->key == key)
-            m = e->move;
-        e->key = key;
-        e->score = (int16_t)score_to_tt(score, ply);
-        e->move = m;
-        e->depth = (int8_t)depth;
-        e->bound = (uint8_t)bound;
+    TTEntry e;
+    int same = tt_read(key, &e);
+    if (!same || depth >= e.depth || bound == BOUND_EXACT) {
+        TTSlot *t = &tt[key & tt_mask];
+        uint64_t data;
+        if (!m && same)
+            m = e.move;
+        e = (TTEntry){(int16_t)score_to_tt(score, ply), m, (int8_t)depth, (uint8_t)bound, 0};
+        memcpy(&data, &e, sizeof data);
+        atomic_store_explicit(&t->check, key ^ data, memory_order_relaxed);
+        atomic_store_explicit(&t->data, data, memory_order_relaxed);
     }
 }
 
+/* The main thread alone watches the clock. All threads watch the node limit:
+ * with more than one, each adds its nodes to a common count, 256 at a time. */
 static void check_stop(Search *S)
 {
-    if (S->node_limit && S->nodes >= S->node_limit)
+    if (nthreads > 1) {
+        if ((S->nodes & 255) == 0)
+            S->others = atomic_fetch_add_explicit(&helpers.nodes, 256, memory_order_relaxed) +
+                        256 - S->nodes;
+        if (S->id && atomic_load_explicit(&helpers.stop, memory_order_relaxed))
+            S->stop = 1;
+    }
+    if (S->node_limit && S->nodes + S->others >= S->node_limit)
         S->stop = 1;
     if (S->use_time && (S->nodes & 1023) == 0 && now_s() - S->t0 >= S->hard)
         S->stop = 1;
@@ -742,20 +811,20 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     int pv_node = beta - alpha > 1;
     int in_check = p->checkers != 0;
     uint64_t key = pos_tt_key(p);
-    TTEntry *e = &tt[key & tt_mask];
+    TTEntry e;
     Move ttm = 0;
     int tt_score = 0, tt_depth = -1, tt_bound = 0;
     /* an excluded-move search shares the key, so it neither reads nor
      * writes the TT */
-    if (!excluded && e->key == key) {
-        ttm = e->move;
-        tt_score = score_from_tt(e->score, ply);
-        tt_depth = e->depth;
-        tt_bound = e->bound;
-        if (!pv_node && ply && e->depth >= depth &&
-            (e->bound == BOUND_EXACT ||
-             (e->bound == BOUND_LOWER && tt_score >= beta) ||
-             (e->bound == BOUND_UPPER && tt_score <= alpha)))
+    if (!excluded && tt_read(key, &e)) {
+        ttm = e.move;
+        tt_score = score_from_tt(e.score, ply);
+        tt_depth = e.depth;
+        tt_bound = e.bound;
+        if (!pv_node && ply && tt_depth >= depth &&
+            (tt_bound == BOUND_EXACT ||
+             (tt_bound == BOUND_LOWER && tt_score >= beta) ||
+             (tt_bound == BOUND_UPPER && tt_score <= alpha)))
             return tt_score;
     }
 
@@ -1043,24 +1112,139 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     return best;
 }
 
-static void print_info(const Search *S, int depth, int score, double dt)
+/* the last depth S searched to its end */
+static void print_info(const Search *S, uint64_t nodes, double dt)
 {
-    printf("info depth %d score ", depth);
+    int score = S->found.score;
+    printf("info depth %d score ", S->found.depth);
     if (score > MATE_BOUND)
         printf("mate %d", (MATE - score + 1) / 2);
     else if (score < -MATE_BOUND)
         printf("mate %d", -(MATE + score) / 2);
     else
         printf("cp %d", score);
-    printf(" nodes %llu nps %llu time %d pv", (unsigned long long)S->nodes,
-           (unsigned long long)(dt > 0 ? S->nodes / dt : 0), (int)(dt * 1000));
+    printf(" nodes %llu nps %llu time %d pv", (unsigned long long)nodes,
+           (unsigned long long)(dt > 0 ? nodes / dt : 0), (int)(dt * 1000));
     char u[6];
-    for (int i = 0; i < S->pvlen[0]; i++) {
-        move_uci(S->pv[0][i], u);
+    for (int i = 0; i < S->found_len; i++) {
+        move_uci(S->found_pv[i], u);
         printf(" %s", u);
     }
     printf("\n");
     fflush(stdout);
+}
+
+/* Whether helper id leaves out depth d. If all threads went through the same
+ * depths they would mostly repeat each other's work, so the helpers take turns
+ * in blocks of 1 to 4 depths (the scheme of older Stockfish versions). It
+ * reached depth 15 2.2 times as fast as one thread with 4 threads and 2.4
+ * times with 8; without it 1.8 and 2.0 (20 game positions, Apple M5 Pro). */
+static int skips(int id, int d)
+{
+    static const uint8_t SIZE[20] = {1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4};
+    static const uint8_t PHASE[20] = {0, 1, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 6, 7};
+    int i = (id - 1) % 20;
+    return (d + PHASE[i]) / SIZE[i] % 2;
+}
+
+/* Iterative deepening from S->root, the whole work of one thread. */
+static void deepen(Search *S, int only_move, int print)
+{
+    const Pos *root = &S->root;
+    int prev = 0;
+    assert(S->nkeys > 0 && S->keys[S->nkeys - 1] == root->rkey);
+    for (int d = 1; d <= S->max_depth; d++) {
+        if (S->id && d > 1 && d < S->max_depth && skips(S->id, d))
+            continue;
+        S->root_depth = d;
+        int s;
+        if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
+            int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
+            for (;;) {
+                s = search(S, root, lo, hi, d, 0, 0);
+                if (S->stop)
+                    break;
+                if (s <= lo)
+                    lo = s - w > -INF ? s - w : -INF;
+                else if (s >= hi)
+                    hi = s + w < INF ? s + w : INF;
+                else
+                    break;
+                w *= 2;
+                if (w > 1000)
+                    lo = -INF, hi = INF;
+            }
+        } else {
+            s = search(S, root, -INF, INF, d, 0, 0);
+        }
+        if (S->stop && (d > 1 || S->id))
+            break;
+        assert(!S->id || !S->stop);   /* a helper's result is a finished depth */
+        prev = s;
+        S->found.score = s;
+        S->found.depth = S->stop ? 0 : d;   /* 0: depth 1 was cut short */
+        if (S->pvlen[0] > 0) {
+            S->found.best = S->pv[0][0];
+            S->found_len = S->pvlen[0];
+            memcpy(S->found_pv, S->pv[0], (size_t)S->found_len * sizeof(Move));
+        }
+        if (S->id)
+            continue;
+        double dt = now_s() - S->t0;
+        if (print && !S->stop)   /* a depth 1 cut short has no real score */
+            print_info(S, S->nodes + S->others, dt);
+        if (S->stop)
+            break;
+        if (S->use_time && dt >= S->soft * 0.6)
+            break;
+        if (only_move && S->use_time)
+            break;
+    }
+}
+
+static void *helper(void *arg)
+{
+    Search *S = arg;
+    deepen(S, 0, 0);
+    return NULL;
+}
+
+/* Lazy SMP: every helper searches the same position on its own, and what one
+ * finds reaches the others through the hash table. The threads start anew for
+ * every search, which costs far less than a millisecond. */
+static int start_helpers(pthread_t *th)
+{
+    Search *M = &main_thread;
+    pthread_attr_t attr;
+    int n = 1;
+    atomic_store(&helpers.stop, 0);
+    atomic_store(&helpers.nodes, 0);
+    if (nthreads == 1 || pthread_attr_init(&attr))
+        return n;
+    /* a frame of search() is about 8 kB and the default stack of a thread on
+     * macOS only 512 kB */
+    pthread_attr_setstacksize(&attr, 16 << 20);
+    for (; n < nthreads; n++) {
+        Search *S = threads[n];
+        S->nodes = S->others = 0;
+        S->node_limit = M->node_limit;
+        S->stop = 0;
+        S->root = M->root;
+        S->max_depth = M->max_depth;
+        S->found = (SearchResult){0, 0, 0, 0};
+        S->found_len = 0;
+        S->nkeys = M->nkeys;
+        memcpy(S->keys, M->keys, (size_t)M->nkeys * sizeof M->keys[0]);
+        memcpy(S->cds, M->cds, (size_t)M->nkeys * sizeof M->cds[0]);
+        S->pcto[0] = -1;
+        if (pthread_create(&th[n], &attr, helper, S)) {
+            /* go on with those that run */
+            printf("info string only %d of %d threads started\n", n, nthreads);
+            break;
+        }
+    }
+    pthread_attr_destroy(&attr);
+    return n;
 }
 
 SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
@@ -1068,7 +1252,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     Search *S = &main_thread;
     const Pos *root = &hist[n];
     SearchResult r = {0, 0, 0, 0};
-    S->nodes = 0;
+    S->nodes = S->others = 0;
     S->stop = 0;
     S->node_limit = lim->nodes;
     S->t0 = now_s();
@@ -1117,49 +1301,30 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     int nm = gen_legal(root, ml);
     if (!nm || root->result != RES_NONE)
         return r;
-    r.best = ml[0];
-    int max_depth = lim->depth > 0 && lim->depth < MAX_PLY - 1 ? lim->depth : MAX_PLY - 2;
+    S->root = *root;
+    S->max_depth = lim->depth > 0 && lim->depth < MAX_PLY - 1 ? lim->depth : MAX_PLY - 2;
     S->pcto[0] = -1;
-    int prev = 0;
-    for (int d = 1; d <= max_depth; d++) {
-        S->root_depth = d;
-        int s;
-        if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
-            int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
-            for (;;) {
-                s = search(S, root, lo, hi, d, 0, 0);
-                if (S->stop)
-                    break;
-                if (s <= lo)
-                    lo = s - w > -INF ? s - w : -INF;
-                else if (s >= hi)
-                    hi = s + w < INF ? s + w : INF;
-                else
-                    break;
-                w *= 2;
-                if (w > 1000)
-                    lo = -INF, hi = INF;
-            }
-        } else {
-            s = search(S, root, -INF, INF, d, 0, 0);
-        }
-        if (S->stop && d > 1)
-            break;
-        prev = s;
-        if (S->pvlen[0] > 0)
-            r.best = S->pv[0][0];
-        r.score = s;
-        r.depth = d;
-        double dt = now_s() - S->t0;
-        if (print && !S->stop)   /* a depth 1 cut short has no real score */
-            print_info(S, d, s, dt);
-        if (S->stop)
-            break;
-        if (S->use_time && dt >= S->soft * 0.6)
-            break;
-        if (nm == 1 && S->use_time)
-            break;
+    S->found = (SearchResult){ml[0], 0, 0, 0};
+    S->found_len = 0;
+    pthread_t th[SEARCH_MAX_THREADS];
+    int running = start_helpers(th);
+    deepen(S, nm == 1, print);
+    atomic_store(&helpers.stop, 1);
+    const Search *from = S;
+    uint64_t nodes = S->nodes;
+    for (int i = 1; i < running; i++) {
+        pthread_join(th[i], NULL);
+        const Search *h = threads[i];
+        nodes += h->nodes;
+        /* a helper may have finished a depth the main thread did not; it does
+         * not replace a win by mate with a lower score */
+        if (h->found.depth > from->found.depth &&
+            (from->found.score <= MATE_BOUND || h->found.score >= from->found.score))
+            from = h;
     }
-    r.nodes = S->nodes;
+    if (print && from != S)
+        print_info(from, nodes, now_s() - S->t0);
+    r = from->found;
+    r.nodes = nodes;
     return r;
 }

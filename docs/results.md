@@ -275,3 +275,37 @@ changed by +0.6 % (95 %: -1.4 to +2.6), and at 10,000 nodes per move it scored
 Tried and not used: the sums and the activation in one pass, with or without
 the first small layer (no gain that repeated), a score table of 2^20 entries
 (-2.5 %) and -O2 (-2.2 %).
+
+## Threads (M7, 20.12.2026)
+
+Apple M5 Pro (18 cores: 6 fast, 12 slower), net `v12k200`, 256 MB hash, 20
+positions from games, each from an empty hash. Other programs kept part of the
+machine busy during all runs of this section, so the numbers for 8 and 18
+threads are probably too low. The speedup is the geometric mean over the
+positions of the time one thread needs for depth 15, divided by the time here.
+
+| Threads | Nodes per second | Nodes, against 1 thread | Speedup to depth 15 |
+|---|---|---|---|
+| 1 | 2.98M | 1.00 | 1.00 |
+| 2 | 5.39M | 1.81 | 1.45 |
+| 4 | 10.95M | 3.67 | 1.93 |
+| 8 | 20.95M | 7.03 | 2.71 |
+| 18 | 30.18M | 10.12 | 2.38 |
+
+18 threads were not faster to the depth than 8. Repeated runs of one setting
+differ by 10 to 20 %.
+
+Match, 4 threads against 1 thread of the same engine: 120 pairs at 50 ms per
+move, 3 games at a time, `trapdoor_2-6_seed2_20k.epd`, fixed number of games.
+W/D/L 108/73/59, ptnml 0/5/70/36/9, **+71.95 +/- 22.48 Elo**.
+
+Helpers that skip depths (three runs each, speedup to depth 15):
+
+| Scheme | 4 threads | 8 threads |
+|---|---|---|
+| all threads go through all depths | 1.84, 1.83, 1.67 | 1.99, 1.85, 2.11 |
+| blocks of 1 to 4 depths in turn (used) | 2.15, 2.21, 2.16 | 2.56, 2.35, 2.36 |
+| every second helper leaves out even depths | 1.97, 2.03, 2.01 | 2.42, 2.33, 2.10 |
+
+One thread searches the same tree as before (bench 122,079). The speed over 300
+game positions, -0.70 %, is within the noise of that measurement (0.7 %).

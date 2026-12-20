@@ -21,6 +21,11 @@ typedef struct {
 
 void search_init(void);
 void tt_resize(int mb);
+/* how many threads search, 1 to SEARCH_MAX_THREADS. Only one thread gives the same
+ * search every time. 0 = no memory, nothing changed. */
+#define SEARCH_MAX_THREADS 128
+int search_threads(int n);
+int search_thread_count(void);
 void search_clear(void);   /* TT, history, killers: a new game */
 void search_print_options(void);   /* the toggles, as UCI option lines */
 /* 1 = name is a search option (applied, or an error printed), 0 = not one;

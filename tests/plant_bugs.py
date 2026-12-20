@@ -111,6 +111,19 @@ BUGS = [
      "        if (ml[i] == m) {\n            ml[i] = ml[n - 1];", "        if (0) {\n            ml[i] = ml[n - 1];"),
     ("search: quiet moves score without the reply history", "search.c",
      "+ c0[at] + c1[at];", "+ c0[at];"),
+    ("threads: no helper starts", "search.c",
+     "for (; n < nthreads; n++) {", "for (; 0;) {"),
+    ("threads: the helpers share the main thread's net sums", "search.c",
+     "        static_eval = peval = eval(p, &S->nn, ply);",
+     "        static_eval = peval = eval(p, &main_thread.nn, ply);"),
+    ("threads: the node limit counts the main thread only", "search.c",
+     "S->nodes + S->others >= S->node_limit", "S->nodes >= S->node_limit"),
+    ("threads: the helpers do not stop", "search.c",
+     "    atomic_store(&helpers.stop, 1);\n", ""),
+    ("threads: the helpers know no game before the root", "search.c",
+     "S->nkeys = M->nkeys;", "S->nkeys = 0;"),
+    ("threads: a helper's unfinished depth counts", "search.c",
+     "if (S->stop && (d > 1 || S->id))", "if (S->stop && !S->id && d > 1)"),
     ("gen_quiet leaves out castling", "movegen.c",
      "if (kind != NOISY && p->castling", "if (kind == ALL && p->castling"),
     ("gen_quiet gives promotions too", "movegen.c",
@@ -155,9 +168,9 @@ BUGS = [
     ("net: a move into another king bucket uses the parent's sum", "nnue.c",
      "near->view[c] == view && move", "move"),
     ("net: the score table forgets the countdown", "nnue.c",
-     "uint64_t key = pos_tt_key(p),", "uint64_t key = p->rkey,"),
+     "uint64_t key = pos_tt_key(p);", "uint64_t key = p->rkey;"),
     ("net: the score table survives a new net", "nnue.c",
-     "    memset(nnue_kept, 0, sizeof nnue_kept);\n", ""),
+     "        atomic_store_explicit(&nnue_kept[i], 0, memory_order_relaxed);\n", "        ;\n"),
     ("net: the parents' sums survive a new net", "nnue.c",
      "        memset(st->slots[i].board, EMPTY, 64);\n        st->slots[i].view[0] = st->slots[i].view[1] = -1;\n", ""),
     ("net: sums that overflow 32 bits are accepted", "nnue.c",
@@ -245,6 +258,8 @@ def check(build):
     res["net"] = (run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0 or
                   run([PY, f"{T}/test_traindata.py", rel,
                        os.path.join(build, "libnnuedata.so")])[0] != 0)
+    res["threads"] = run([PY, f"{T}/test_threads.py", rel, dbg,
+                          os.path.join(build, "trapdoor-race")])[0] != 0
     return res
 
 
@@ -264,7 +279,7 @@ def build(scratch, tag, plant=None):
             print(f"  plant failed, pattern count {text.count(old)}: {name}")
             sys.exit(2)
         open(path, "w").write(text.replace(old, new))
-    rc, out = run(["make", "-s", "-C", d, "release", "debug", "texel", "nnuedata"])
+    rc, out = run(["make", "-s", "-C", d, "release", "debug", "race", "texel", "nnuedata"])
     if rc:
         print(f"  build failed: {tag}\n{out}")
         sys.exit(2)

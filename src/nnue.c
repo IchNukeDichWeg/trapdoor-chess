@@ -16,6 +16,7 @@
  *
  * All arithmetic is on integers, so the NEON, AVX2 and plain versions give
  * the same score; symtest checks that against nnue_eval_ref. */
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,7 @@ static ALIGN const int16_t zeros[NN_MAX_H];
  * score. With v12k200_df2c80e038b1 it answers 18 % of the evaluations in the
  * searches of tools/speed.py (depth 13), mostly in the quiescence search,
  * which does not use the hash table. */
-uint64_t nnue_kept[NN_KEPT_SIZE];
+_Atomic uint64_t nnue_kept[NN_KEPT_SIZE];
 static int net_id;                           /* counts the nets loaded */
 
 /* ---- loading ----------------------------------------------------------- */
@@ -200,7 +201,8 @@ int nnue_load(const char *path, char *err, int errlen)
         nnue_unload();
         return snprintf(err, errlen, "%s: %s", path, why), 0;
     }
-    memset(nnue_kept, 0, sizeof nnue_kept);
+    for (int i = 0; i < NN_KEPT_SIZE; i++)
+        atomic_store_explicit(&nnue_kept[i], 0, memory_order_relaxed);
     net_id++;
     nnue_loaded = 1;
     return 1;
@@ -501,11 +503,13 @@ int nnue_eval(const Pos *p, NNState *st, int ply)
 
 int nnue_eval_kept(const Pos *p, NNState *st, int ply)
 {
-    uint64_t key = pos_tt_key(p), *e = &nnue_kept[key & (NN_KEPT_SIZE - 1)];
-    if ((*e ^ key) >> 16 == 0)
-        return (int16_t)*e;
+    uint64_t key = pos_tt_key(p);
+    _Atomic uint64_t *e = &nnue_kept[key & (NN_KEPT_SIZE - 1)];
+    uint64_t old = atomic_load_explicit(e, memory_order_relaxed);
+    if ((old ^ key) >> 16 == 0)
+        return (int16_t)old;
     int s = nnue_eval(p, st, ply);
-    *e = (key & ~0xFFFFULL) | (uint16_t)s;
+    atomic_store_explicit(e, (key & ~0xFFFFULL) | (uint16_t)s, memory_order_relaxed);
     return s;
 }
 

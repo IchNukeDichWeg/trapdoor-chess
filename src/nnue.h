@@ -110,11 +110,12 @@ void nnue_unload(void);
 /* Both kings must be on the board. ply (0 to NN_MAX_PLY - 1) only helps to find
  * a sum to start from, so any value gives the same score. */
 int nnue_eval(const Pos *p, NNState *st, int ply);
-/* the same, with a table of the scores already computed; needs p->rkey */
+/* the same, with a table of the scores already computed; needs p->rkey. Key and
+ * score of an entry are one word, so threads can share it without a lock. */
 int nnue_eval_kept(const Pos *p, NNState *st, int ply);
 /* fetches the place of p in the table of scores, for an evaluation soon */
 #define NN_KEPT_SIZE (1 << 18)
-extern uint64_t nnue_kept[NN_KEPT_SIZE];
+extern _Atomic uint64_t nnue_kept[NN_KEPT_SIZE];   /* all threads share it */
 static inline void nnue_prefetch(const Pos *p)
 {
     __builtin_prefetch(&nnue_kept[pos_tt_key(p) & (NN_KEPT_SIZE - 1)]);

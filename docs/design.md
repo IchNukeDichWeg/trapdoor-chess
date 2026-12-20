@@ -176,6 +176,29 @@ How they meet the drop:
 The campaign that measures them is `tools/campaign.py` (see
 docs/testing.md and docs/results.md).
 
+## Threads (20.12.2026)
+
+`Threads` (1 by default) sets how many threads search. The method is Lazy SMP:
+every thread runs the whole iterative deepening on the same position, with its
+own history tables, killers and net sums, and what one finds reaches the others
+through the hash table. If all went through the same depths they would mostly
+repeat each other's work, so the helpers leave out blocks of 1 to 4 depths in
+turn. The main thread alone watches the clock. The node limit counts the nodes of
+all threads, and each of them stops at it. When the main thread is done the
+helpers stop, and the answer comes from the thread that finished the deepest
+iteration. The main thread's answer
+stays if it is a mate and the deeper one is worse.
+
+The threads share two tables without a lock. A slot of the hash table is two
+words, the entry and the key XORed with the entry. If two threads write at once
+and the words do not belong together, the key does not match and the slot counts
+as empty. Without the XOR the assert on illegal hash moves failed within 30 s at
+18 threads and 1 MB. An entry of the net's score table is one word.
+
+One thread gives the same search every time. Several threads do not, because it
+depends on who writes first. `bench`, `symtest` and `datagen` therefore always
+run with one.
+
 ## Evaluation (M3, weights in one table since M5)
 
 `src/eval.c`, side to move's view. Every weight sits in one struct,
@@ -388,9 +411,9 @@ UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
-`Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
+`Threads`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. There is no `go infinite` and no
-`stop` yet, because there is no input thread before Lazy SMP (M7).
+`stop` yet, because nothing reads the input during a search (M7).
 
 `Player` is `search` by default. `random` plays a random legal move and
 `greedy` plays the move with the best material one ply ahead. Both choose

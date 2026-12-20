@@ -1,7 +1,7 @@
 # Correctness gates
 
-`make test` builds release, debug (asserts on) and sanitize (address and
-undefined-behaviour sanitizers) and runs every suite below. It must pass
+`make test` builds release, debug (asserts on), sanitize (address and
+undefined-behaviour sanitizers) and race (thread sanitizer) and runs every suite below. It must pass
 before every commit. About 65 s on an Apple M5 Pro (18 cores). `make
 test-full` runs everything in `make test`, plus the oracle's `--full` mode,
 full-depth perft and divide on the debug build, and 50,000 fuzz games.
@@ -24,6 +24,7 @@ point the same suite at a broken build.
 | `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
 | `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 642 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 17 damaged, foreign or overflowing files are refused, and the largest sums that fit are accepted | 4 s |
 | `tests/test_traindata.py` | 6.3 | 80 self-play games, the same games behind other opening moves (copies) and with other scores (not copies): kept positions, counts, split by game and start position, features, countdown, stack and target equal a second implementation, and a net scores a sample as the engine scores the position, countdown rows without data are filled | 1 s |
+| `tests/test_threads.py` | M7 | one thread searches the same tree after the number went up and down; with 6 threads the helpers search, depth, node and time limits hold, all 212 drop tactics are solved; 20 positions on the debug build and under the thread sanitizer, with and without a net | 10 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
 slow to recompute them on every run, so `tests/gen_divide_fixtures.py`
@@ -186,6 +187,11 @@ twice. `symtest` now compares gen_quiet with gen_legal, and the fast check test
 and the fast scores of quiet moves with the long way. The two bugs for the new
 row sums (a piece that left stays in the sum, the fourth piece taken away is
 forgotten) were caught by the net suites.
+
+The bugs for the threads (20.12.2026) ran against `test_threads.py`, all caught:
+no helper starts; the helpers share the main thread's net sums; the node limit
+counts the main thread only; the helpers do not stop; they know no game before
+the root; a helper's unfinished depth counts.
 
 No suite notices when a kept sum or score is never used again, because the
 scores stay right and only the speed is lost. `tools/speed.py` is the check

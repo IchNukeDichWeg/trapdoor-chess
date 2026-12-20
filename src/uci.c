@@ -260,7 +260,7 @@ static const char *SEARCH_BENCH[] = {
 };
 #define SEARCH_BENCH_DEPTH 7
 
-static void cmd_bench(void)
+static void cmd_bench(char *args)
 {
     char err[128];
     uint64_t total = 0;
@@ -573,6 +573,13 @@ static void set_option(char *args)
     } else if (!strcasecmp(name, "Hash")) {
         long mb = strtol(val, NULL, 10);
         tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
+    } else if (!strcasecmp(name, "Threads")) {
+        char *end;
+        long n = strtol(val, &end, 10);
+        if (end == val || *end || n < 1 || n > SEARCH_MAX_THREADS)
+            printf("info string error Threads takes 1 to %d\n", SEARCH_MAX_THREADS);
+        else if (!search_threads((int)n))
+            printf("info string error no memory for %ld threads\n", n);
     } else if (!strcasecmp(name, "Player")) {
         if (!strcmp(val, "search")) player = PLAYER_SEARCH;
         else if (!strcmp(val, "random")) player = PLAYER_RANDOM;
@@ -597,6 +604,16 @@ void uci_init(void)
     game.n = 0;
 }
 
+/* for the commands whose result must be the same every time */
+static void with_one_thread(void (*cmd)(char *), char *args)
+{
+    int n = search_thread_count();
+    search_threads(1);
+    cmd(args);
+    if (!search_threads(n))
+        printf("info string error no memory for %d threads, 1 is left\n", n);
+}
+
 /* Returns 0 on quit. */
 int uci_command(char *line)
 {
@@ -614,6 +631,7 @@ int uci_command(char *line)
         printf("id name TrapDoorEngine\nid author IchNukeDichWeg\n");
         printf("option name UCI_Variant type combo default trapdoor var trapdoor\n");
         printf("option name Hash type spin default 64 min 1 max 4096\n");
+        printf("option name Threads type spin default 1 min 1 max %d\n", SEARCH_MAX_THREADS);
         printf("option name Player type combo default search var search var random var greedy\n");
         printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
         printf("option name EvalFile type string default <empty>\n");
@@ -660,15 +678,15 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "d")) {
         cmd_d();
     } else if (!strcmp(cmd, "bench")) {
-        cmd_bench();
+        with_one_thread(cmd_bench, args);
     } else if (!strcmp(cmd, "perftbench")) {
         cmd_perftbench();
     } else if (!strcmp(cmd, "eval")) {
         printf("eval %d\n", eval(&game.pos[game.n], &nn, 0));
     } else if (!strcmp(cmd, "datagen")) {
-        cmd_datagen(args);
+        with_one_thread(cmd_datagen, args);
     } else if (!strcmp(cmd, "symtest")) {
-        cmd_symtest(args);
+        with_one_thread(cmd_symtest, args);
     } else if (*cmd) {
         printf("info string unknown command %s\n", cmd);
     }
