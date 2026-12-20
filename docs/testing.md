@@ -252,6 +252,13 @@ instrument stops. `--plan` shows what runs next, `--report` prints the
 results as table rows. Ctrl-C stops it without recording the test in
 progress.
 
+`--campaign m8` is the second round (M8 options and the M4 rejects again).
+It starts from the engine's defaults, puts the net on both sides and plays
+with a node clock (`--clock 2+0.02 --nodes-time 1000`), at most 3,000 pairs
+per test, state in `campaigns/m8_search.json`. The node clock keeps the
+result free of the machine's load, but it does not see speed: a feature
+that costs NPS looks free there.
+
 The match runner sends `ucinewgame` before every game, so the same engine on
 both sides plays the same game twice with colours swapped. `test_match.py`
 checks that every pair then scores exactly 1. A test whose option changes

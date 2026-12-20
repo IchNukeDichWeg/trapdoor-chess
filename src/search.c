@@ -70,6 +70,10 @@ static int opt_nodes_time;
 /* time use per move (M7, docs/results.md), measured on the node clock */
 static int opt_partial = 1, opt_time_nodes = 1, opt_time_stable = 1, opt_time_score = 1;
 static int opt_time_drop = 30, opt_time_moves = 22, opt_time_hard = 4, opt_time_next = 60;
+/* M8 search round (21.12.2026): Stockfish-style ideas the M4 list did not
+ * have, each off until its screen (tools/campaign.py --campaign m8) */
+static int opt_qs_tt, opt_tt_eval, opt_null_r, opt_lmr_stat, opt_fut_depth, opt_lmp_depth,
+           opt_hist_prune, opt_sing_double, opt_sing_neg, opt_razor, opt_tt_hist;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -103,6 +107,17 @@ static const struct {
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
+    {"QsTT", &opt_qs_tt, 0, 1, "unmeasured"},
+    {"TTEval", &opt_tt_eval, 0, 1, "unmeasured"},
+    {"NullR", &opt_null_r, 0, 1, "unmeasured"},
+    {"LMRStat", &opt_lmr_stat, 0, 1, "unmeasured, replaces LMRHist when on"},
+    {"FutDepth", &opt_fut_depth, 0, 1, "unmeasured, acts only with Futility"},
+    {"LMPDepth", &opt_lmp_depth, 0, 1, "unmeasured, acts only with LMP"},
+    {"HistPrune", &opt_hist_prune, 0, 1, "unmeasured"},
+    {"SingDouble", &opt_sing_double, 0, 1, "unmeasured, acts only with Singular"},
+    {"SingNeg", &opt_sing_neg, 0, 1, "unmeasured, acts only with Singular"},
+    {"Razor", &opt_razor, 0, 1, "unmeasured"},
+    {"TTHist", &opt_tt_hist, 0, 1, "unmeasured"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -169,6 +184,10 @@ static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define PROBCUT_DEPTH 5
 #define SINGULAR_DEPTH 6   /* Pygin uses 7; the 50k-node campaign reaches depth 7-8 */
 #define ASP_WINDOW 25
+#define RAZOR_MARGIN 250         /* M8 values: first guesses, not tuned */
+#define FUT_STEP 100             /* FutDepth: margin per ply above depth 1 */
+#define HIST_PRUNE 1500          /* HistPrune: continuation history below -this x depth */
+#define SING_DOUBLE 20           /* SingDouble: fail this far below the singular beta */
 #define HIST_MAX 16384           /* gravity bound of the new history tables */
 #define CORR_SIZE (1 << 14)
 #define CORR_GRAIN 32
@@ -456,6 +475,25 @@ static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int 
     }
 }
 
+/* quiescence entries (depth 0) never push out an entry of the main search */
+static void tt_store_qs(uint64_t key, int score, Move m, int bound, int ply)
+{
+    TTEntry e;
+    tt_read(key, &e);   /* fills e from the slot whether or not the key matches */
+    if (e.depth <= 0)
+        tt_store(key, score, m, 0, bound, ply);
+}
+
+/* the LMP limit at this depth, INT_MAX when none */
+static inline int lmp_limit(int depth)
+{
+    if (!opt_lmp)
+        return 1 << 30;
+    if (depth <= 3)
+        return LMP_LIMIT[depth];
+    return opt_lmp_depth && depth <= 8 ? 4 + depth * depth : 1 << 30;
+}
+
 /* The main thread alone watches the clock and the stop command. All threads watch the node limit:
  * with more than one, each adds its nodes to a common count, 256 at a time. */
 /* seconds since the search started, by the clock or by NodesTime */
@@ -719,7 +757,21 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
     int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
     int all = p->checkers || (p->countdown == 1 && opt_qs_drop_all);
-    int best = -INF, stand = -INF, n;
+    int best = -INF, stand = -INF, n, old_alpha = alpha;
+    uint64_t key = 0;
+    Move qttm = 0, best_move = 0;
+    if (opt_qs_tt) {
+        TTEntry e;
+        key = pos_tt_key(p);
+        if (tt_read(key, &e)) {
+            int ts = score_from_tt(e.score, ply);
+            if (beta - alpha == 1 && (e.bound == BOUND_EXACT ||
+                                      (e.bound == BOUND_LOWER && ts >= beta) ||
+                                      (e.bound == BOUND_UPPER && ts <= alpha)))
+                return ts;
+            qttm = e.move;
+        }
+    }
     if (all) {
         n = gen_legal(p, ml);
         if (!n)
@@ -735,7 +787,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
             alpha = best;
     }
     int prune = !all && !guarded(p);
-    score_moves(S, p, ml, sc, n, 0, ply);
+    score_moves(S, p, ml, sc, n, qttm, ply);
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i);
         if (prune && !MOVE_PROMO(m)) {
@@ -757,11 +809,15 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
             best = s;
             if (s > alpha) {
                 alpha = s;
+                best_move = m;
                 if (s >= beta)
                     break;
             }
         }
     }
+    if (opt_qs_tt)
+        tt_store_qs(key, best, best_move,
+                    best >= beta ? BOUND_LOWER : best > old_alpha ? BOUND_EXACT : BOUND_UPPER, ply);
     return best;
 }
 
@@ -851,8 +907,14 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         if (!pv_node && ply && tt_depth >= depth &&
             (tt_bound == BOUND_EXACT ||
              (tt_bound == BOUND_LOWER && tt_score >= beta) ||
-             (tt_bound == BOUND_UPPER && tt_score <= alpha)))
+             (tt_bound == BOUND_UPPER && tt_score <= alpha))) {
+            if (opt_tt_hist && ttm && tt_score >= beta && !is_capture(p, ttm) && !MOVE_PROMO(ttm)) {
+                history_update(S, p->side, ttm, depth, 1);
+                if (opt_cont_hist)
+                    cont_update(S, p, ttm, ply, stat_bonus(depth));
+            }
             return tt_score;
+        }
     }
 
     Move ml[MAX_MOVES];
@@ -875,13 +937,18 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     int guard = guarded(p);
     int static_eval = EVAL_NONE, peval = EVAL_NONE;
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
-                      opt_improving || opt_corr_hist)) {
+                      opt_improving || opt_corr_hist || opt_razor || opt_tt_eval)) {
         static_eval = peval = eval(p, &S->nn, ply);
         if (opt_corr_hist) {
             int cv = S->corr_hist[corr_index(p)] / CORR_GRAIN;
             peval += cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv;
         }
     }
+    /* a TT bound on the right side of the eval is the better guess */
+    if (opt_tt_eval && peval != EVAL_NONE && tt_depth >= 0 &&
+        tt_score > -MATE_BOUND && tt_score < MATE_BOUND &&
+        (tt_bound & (tt_score > peval ? BOUND_LOWER : BOUND_UPPER)))
+        peval = tt_score;
     S->seval[ply] = static_eval;
     int improving = opt_improving && ply >= 2 && static_eval != EVAL_NONE &&
                     S->seval[ply - 2] != EVAL_NONE && static_eval > S->seval[ply - 2];
@@ -892,6 +959,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     /* pre-move pruning: non-PV, not in check, no mate bound in play */
     if (!pv_node && !in_check && !excluded && ply &&
         beta > -MATE_BOUND && beta < MATE_BOUND) {
+        if (opt_razor && !guard && depth <= 2 && peval + RAZOR_MARGIN * depth < alpha) {
+            int s = qsearch(S, p, alpha, alpha + 1, ply);
+            if (S->stop)
+                return 0;
+            if (s <= alpha)
+                return s;
+        }
         if (opt_rfp && !guard && depth <= RFP_DEPTH &&
             peval - RFP_MARGIN * (depth - improving) >= beta)
             return peval;
@@ -900,7 +974,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         if (opt_null && depth >= 3 && peval >= beta && has_non_pawn(p) &&
             S->pcto[ply] != NULL_MARK &&
             (p->countdown == 0 || p->countdown >= opt_null_min_cd)) {
-            int R = 2 + depth / 6;
+            int over = (peval - beta) / 200;
+            int R = opt_null_r ? 3 + depth / 3 + (over < 3 ? over : 3) : 2 + depth / 6;
             Pos c;
             pos_make_null(p, &c);
             S->cds[S->nkeys] = c.countdown;
@@ -953,9 +1028,12 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             return 0;
         S->pvlen[ply] = ply;   /* the excluded search wrote this ply's PV */
         if (s < sbeta)
-            se_ext = 1;
+            se_ext = opt_sing_double && !pv_node && ply < S->root_depth &&
+                     s < sbeta - SING_DOUBLE ? 2 : 1;
         else if (sbeta >= beta)
             return sbeta;
+        else if (opt_sing_neg && tt_score >= beta)
+            se_ext = -1;   /* the TT move is not alone, but it will likely cut: search it less */
     }
 
     /* The moves come in stages, so a node that cuts early never makes the
@@ -976,13 +1054,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     int nq = 0, nc = 0, quiets_cut = 0;
     Checks checks;
     int prunes = ply && !pv_node && !in_check && !guard;
-    int futile = opt_futility && depth == 1 ?
-                 peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) : INF;
+    int futile = opt_futility && (depth == 1 || (opt_fut_depth && depth <= 6)) ?
+                 peval + FUT_MARGIN + FUT_STEP * (depth - 1) + (improving ? RFP_MARGIN / 2 : 0) : INF;
     /* Once this holds it holds for the rest of the node (nquiet and alpha only
      * grow), so every later quiet move without check goes at once. The ones
      * that check stay, and only SEE prunes them. */
 #define CUT_QUIETS (prunes && best > -MATE_BOUND && \
-                    ((opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth]) || futile <= alpha))
+                    (nquiet >= lmp_limit(depth) || futile <= alpha))
     for (int i = 0;; i++) {
         Move m;
         if (stage == GEN_TT) {
@@ -1036,6 +1114,15 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         pos_make(p, m, &c);
         nnue_prefetch(&c);
         int gives_check = c.checkers != 0;
+        /* a quiet move the continuation history hates goes at low depth */
+        if (opt_hist_prune && prunes && best > -MATE_BOUND && quiet && !gives_check &&
+            depth <= 3) {
+            int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+            int ch = (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
+                     (ply && S->pcto[ply - 1] >= 0 ? S->cont_hist[1][S->pcto[ply - 1]][at] : 0);
+            if (ch < -HIST_PRUNE * depth)
+                continue;
+        }
         if (quiet) {
             nquiet++;
             quiets[nq++] = m;
@@ -1048,7 +1135,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             if (opt_check_ext && gives_check)
                 nd++;
             else if (se_ext && m == ttm)
-                nd++;
+                nd += se_ext;
         }
 
         S->cds[S->nkeys] = c.countdown;
@@ -1066,7 +1153,14 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     R--;
                 if (opt_improving && !improving)
                     R++;
-                if (opt_lmr_hist) {
+                if (opt_lmr_stat) {   /* history and both continuation tables */
+                    int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+                    int st = S->history[p->side][MOVE_FROM(m)][MOVE_TO(m)] +
+                             (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
+                             (ply && S->pcto[ply - 1] >= 0 ? S->cont_hist[1][S->pcto[ply - 1]][at] : 0);
+                    int adj = st / 8192;
+                    R -= adj > 2 ? 2 : adj < -2 ? -2 : adj;
+                } else if (opt_lmr_hist) {
                     int adj = S->history[p->side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
                     R -= adj > 1 ? 1 : adj < -1 ? -1 : adj;
                 }

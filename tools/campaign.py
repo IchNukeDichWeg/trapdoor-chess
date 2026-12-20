@@ -1,6 +1,7 @@
 """tools/campaign.py -- the M4 search-feature campaign: one SPRT per toggle.
 
     python3 tools/campaign.py                     # run or resume the campaign
+    python3 tools/campaign.py --campaign m8       # the M8 search round (below)
     python3 tools/campaign.py --plan              # what runs next, nothing played
     python3 tools/campaign.py --report            # results as docs/results.md rows
 
@@ -22,6 +23,13 @@ normalized, at most 20,000 pairs, workers = cores - 1 (fixed nodes, so the
 worker count does not change the result). The binary is build/trapdoor; its
 bench signature (default options) goes into the state, and a resume with a
 different binary stops, because results from two binaries cannot be pooled.
+
+The M8 round (--campaign m8, 21.12.2026) uses the same rules on top of the
+engine's defaults, with the net on both sides and a node clock instead of
+fixed nodes: --clock 2+0.02 --nodes-time 1000, so time management plays its
+part and the result does not depend on the load of the machine. A node clock
+does not see a change in speed: a feature that costs NPS looks free here.
+At most 3,000 pairs per test. State: campaigns/m8_search.json.
 
 State: campaigns/m4_search.json, one entry per finished test. Commit it
 after each session. Ctrl-C stops the campaign; the test in progress is not
@@ -52,6 +60,17 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
+CAMPAIGNS = {"m4": None, "m8": None}   # filled below
+
+INSTRUMENT_M8 = {
+    "clock": "2+0.02",
+    "nodes_time": 1000,
+    "net": "nets/v12k200_df2c80e038b1.nnue",
+    "openings": "openings/trapdoor_2-6_seed2_20k.epd",
+    "sprt": [0.0, 4.0],
+    "max_pairs": 3000,
+}
+
 # name, options it sets, and what it needs in the base: every entry, where a
 # tuple is satisfied by any one of its options
 TESTS = [
@@ -79,6 +98,30 @@ TESTS = [
      [("RFP", "Futility", "LMP", "SEEPrune", "ProbCut", "QsSEE", "Delta")]),
     ("QsDropAll=false", {"QsDropAll": "false"}, []),
 ]
+
+
+# M8: ideas the M4 list did not have, then the M4 rejects again, because the
+# net replaced the hand eval they were measured with. Each runs on the
+# engine's defaults plus what this round confirmed.
+TESTS_M8 = [
+    ("QsTT", {"QsTT": "true"}, []),
+    ("TTEval", {"TTEval": "true"}, []),
+    ("NullR", {"NullR": "true"}, []),
+    ("LMRStat", {"LMRStat": "true"}, []),
+    ("LMPDepth", {"LMPDepth": "true"}, []),
+    ("FutDepth", {"FutDepth": "true"}, []),
+    ("SingNeg", {"SingNeg": "true"}, []),
+    ("SingDouble", {"SingDouble": "true"}, []),
+    ("Razor", {"Razor": "true"}, []),
+    ("HistPrune", {"HistPrune": "true"}, []),
+    ("TTHist", {"TTHist": "true"}, []),
+    ("Improving", {"Improving": "true"}, []),
+    ("ProbCut", {"ProbCut": "true"}, []),
+    ("CheckExt", {"CheckExt": "true"}, []),
+]
+
+CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
+CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 
 
 def needs_text(needs):
@@ -137,19 +180,19 @@ def nelo(ptnml):
     return 0.0 if var <= 0 else (m - 0.5) / math.sqrt(2 * var) * 800 / math.log(10)
 
 
-def plan(st):
+def plan(st, tests):
     done = {r["test"] for r in st["results"]}
-    return [t for t in TESTS if t[0] not in done]
+    return [t for t in tests if t[0] not in done]
 
 
 def report(st):
     ins = st["instrument"]
-    print(f"Instrument: {ins['go']}, {ins['openings']}, SPRT [{ins['sprt'][0]:g}, "
+    print(f"Instrument: {ins.get('go') or 'clock ' + ins['clock']}, {ins['openings']}, SPRT [{ins['sprt'][0]:g}, "
           f"{ins['sprt'][1]:g}] normalized, bench {st['bench']:,}")
     print("| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |")
     print("|---|---|---|---|---|---|---|---|")
     for r in st["results"]:
-        base = " ".join(f"{k}={v}" for k, v in r["base"].items()) or "M3 defaults"
+        base = " ".join(f"{k}={v}" for k, v in r["base"].items()) or "defaults"
         if r["verdict"] == "SKIPPED":
             print(f"| {r['test']} | {base} | SKIPPED: {r['reason']} | | | | | |")
             continue
@@ -163,16 +206,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", action="store_true", help="show what runs next and stop")
     ap.add_argument("--report", action="store_true", help="print the results as table rows")
-    ap.add_argument("--state", default=STATE, help="state file (a scratch path for smoke tests)")
+    ap.add_argument("--campaign", choices=sorted(CAMPAIGNS), default="m4")
+    ap.add_argument("--state", help="state file (a scratch path for smoke tests)")
     ap.add_argument("--engine", default=ENGINE)
     ap.add_argument("--go", help="a NEW state only: the go command")
     ap.add_argument("--max-pairs", type=int, help="a NEW state only: pairs per test at most")
     ap.add_argument("--only", help="comma list of test names: run these, in TESTS order")
     a = ap.parse_args()
+    state_path, instrument, tests = CAMPAIGNS[a.campaign]
+    a.state = a.state or state_path
+    if a.go and "clock" in instrument:
+        sys.exit("campaign: this campaign plays with a clock, not --go")
 
     st = load(a.state)
     if st is None:
-        ins = dict(INSTRUMENT)
+        ins = dict(instrument)
         if a.go:
             ins["go"] = a.go
         if a.max_pairs:
@@ -189,12 +237,12 @@ def main():
     if a.report:
         report(st)
         return
-    todo = plan(st)
+    todo = plan(st, tests)
     if a.only:
         names = set(a.only.split(","))
         todo = [t for t in todo if t[0] in names]
     if a.plan:
-        print(f"base: {base_options(st) or 'M3 defaults'}")
+        print(f"base: {base_options(st) or 'defaults'}")
         for name, opts, needs in todo:
             print(f"  {name:16s} {opts}" + (f"  needs {needs_text(needs)}" if needs else ""))
         return
@@ -215,15 +263,20 @@ def main():
             save(a.state, st)
             print(f"[{k + 1}/{len(todo)}] {name}: SKIPPED, needs {miss}")
             continue
-        print(f"[{k + 1}/{len(todo)}] {name} {opts} on base {base or 'M3 defaults'}", flush=True)
-        out = os.path.join(ROOT, "runs", f"campaign_{name.replace('=', '_')}.json")
+        print(f"[{k + 1}/{len(todo)}] {name} {opts} on base {base or 'defaults'}", flush=True)
+        out = os.path.join(ROOT, "runs", f"campaign_{a.campaign}_{name.replace('=', '_')}.json")
         cmd = [sys.executable, os.path.join(ROOT, "tools", "match.py"), a.engine, a.engine,
                "--openings", os.path.join(ROOT, ins["openings"]), "--pairs", str(ins["max_pairs"]),
-               "--go", ins["go"], "--workers", "0",
+               "--workers", "0",
                "--sprt", str(ins["sprt"][0]), str(ins["sprt"][1]), "--json", out]
-        for o, v in {**base, **opts}.items():
+        if "clock" in ins:
+            cmd += ["--clock", ins["clock"], "--nodes-time", str(ins["nodes_time"])]
+        else:
+            cmd += ["--go", ins["go"]]
+        net = {"EvalFile": os.path.join(ROOT, ins["net"])} if ins.get("net") else {}
+        for o, v in {**net, **base, **opts}.items():
             cmd += ["--a-opt", f"{o}={v}"]
-        for o, v in base.items():
+        for o, v in {**net, **base}.items():
             cmd += ["--b-opt", f"{o}={v}"]
         t0 = time.time()
         try:
@@ -243,7 +296,7 @@ def main():
         e, err = elo_err(ptnml)
         print(f"[{k + 1}/{len(todo)}] {name}: {verdict}, {sum(ptnml):,} pairs, "
               f"Elo {e:+.2f} +/- {err:.2f}, LLR {r['llr']:+.3f}\n", flush=True)
-    print("campaign: all tests done; commit campaigns/m4_search.json")
+    print(f"campaign: all tests done; commit {os.path.relpath(a.state, ROOT)}")
 
 
 if __name__ == "__main__":

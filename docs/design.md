@@ -186,6 +186,28 @@ How they meet the drop:
 The campaign that measures them is `tools/campaign.py` (see
 docs/testing.md and docs/results.md).
 
+## Search round two (M8, 21.12.2026)
+
+Eleven more options, all off until the M8 campaign measures them
+(`tools/campaign.py --campaign m8`). The values are first guesses.
+
+| Option | What it does | Value |
+|---|---|---|
+| `QsTT` | quiescence reads the TT (cuts in null windows, orders by its move) and stores its result at depth 0, but only in a slot that holds no deeper entry | |
+| `TTEval` | a TT bound on the far side of the eval replaces it for the pruning decisions | |
+| `NullR` | null-move reduction 3 + depth / 3 + (eval - beta) / 200, the last part at most 3 | |
+| `LMRStat` | LMR adjusts by history plus both continuation tables, / 8192, at most 2 plies either way; replaces `LMRHist` | |
+| `LMPDepth` | LMP up to depth 8, limit 4 + depth^2 above depth 3 | |
+| `FutDepth` | futility up to depth 6, margin 150 + 100 per ply above 1 | |
+| `SingNeg` | a TT move that is not singular but beats beta is searched one ply less | |
+| `SingDouble` | a TT move far below the singular beta gets two plies, at non-PV nodes in the first half of the line | 20 cp |
+| `Razor` | depth 1-2, eval + 250 x depth below alpha: quiescence decides, and a fail low returns | 250 cp |
+| `HistPrune` | at depth 1-3, a quiet move without check whose continuation history is below -1500 x depth goes | |
+| `TTHist` | a TT cutoff by a quiet move gives that move a history bonus | |
+
+The pruning ones stay out of the countdown guard (`PruneGuardCD`), as in M4.
+Each passes the 212 drop tactics alone; all eleven together solve 211.
+
 ## Threads (20.12.2026)
 
 `Threads` (1 by default) sets how many threads search. The method is Lazy SMP:
