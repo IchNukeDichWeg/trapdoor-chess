@@ -30,6 +30,7 @@
 #endif
 
 #define ALIGN _Alignas(64)
+#define BLOCK 32                             /* H is a multiple of it */
 
 int nnue_loaded;
 
@@ -67,8 +68,7 @@ static ALIGN const int16_t zeros[NN_MAX_H];
  * score. With v12k200_df2c80e038b1 it answers 18 % of the evaluations in the
  * searches of tools/speed.py (depth 13), mostly in the quiescence search,
  * which does not use the hash table. */
-#define KEPT_SIZE (1 << 18)
-static uint64_t kept[KEPT_SIZE];
+uint64_t nnue_kept[NN_KEPT_SIZE];
 
 /* ---- loading ----------------------------------------------------------- */
 
@@ -165,7 +165,7 @@ int nnue_load(const char *path, char *err, int errlen)
     if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, NN_MAGIC, 8))
         why = "not a net file";
     else if (h.feature_set != NN_FEATURE_SET || h.inputs != NN_INPUTS || h.stacks != NN_STACKS ||
-             h.l1 != NN_L1 || h.l2 != NN_L2 || !h.h || h.h > NN_MAX_H || h.h % 32 ||
+             h.l1 != NN_L1 || h.l2 != NN_L2 || !h.h || h.h > NN_MAX_H || h.h % BLOCK ||
              h.scale < 1 || h.scale > 10000)
         why = "a net of another shape";
     if (!why) {
@@ -215,7 +215,7 @@ int nnue_load(const char *path, char *err, int errlen)
     memset(cache, 0, sizeof cache);          /* sum 0 for an empty board */
     for (int i = 0; i < 2 * NN_BUCKETS * 2; i++)
         memset((&cache[0][0][0])[i].board, EMPTY, 64);
-    memset(kept, 0, sizeof kept);
+    memset(nnue_kept, 0, sizeof nnue_kept);
     for (int i = 0; i < NN_MAX_PLY; i++) {
         memset(slots[i].board, EMPTY, 64);
         slots[i].view[0] = slots[i].view[1] = -1;
@@ -287,18 +287,34 @@ static inline Bitboard board_diff(const uint8_t *a, const uint8_t *b)
 #endif
 }
 
-/* out = in + the rows that turn board `from` into `to` on the squares d */
+/* out = in + the rows that turn board `from` into `to` on the squares d;
+ * out may be in. The lists grow without a branch on what stands on a square,
+ * and up to two new pieces and four old ones share one loop with rows of zeros
+ * in the free places: both are faster than branches the CPU cannot predict. */
 static void update(int16_t *out, const int16_t *in, const uint8_t *from, const uint8_t *to,
                    Bitboard d, int c, View w)
 {
-    const int16_t *add[64], *sub[64];
+    const int16_t *add[66], *sub[68];
     int na = 0, ns = 0;
     while (d) {
         int sq = pop_lsb(&d), old = from[sq], now = to[sq];
-        if (old != EMPTY)
-            sub[ns++] = ft + (size_t)nn_feature(c, w.bucket, w.orient, old, sq) * H;
-        if (now != EMPTY)
-            add[na++] = ft + (size_t)nn_feature(c, w.bucket, w.orient, now, sq) * H;
+        sub[ns] = ft + (size_t)nn_feature(c, w.bucket, w.orient, old % EMPTY, sq) * H;
+        ns += old != EMPTY;
+        add[na] = ft + (size_t)nn_feature(c, w.bucket, w.orient, now % EMPTY, sq) * H;
+        na += now != EMPTY;
+    }
+    if (na <= 2 && ns <= 4) {
+        add[na] = add[na + 1] = sub[ns] = sub[ns + 1] = sub[ns + 2] = sub[ns + 3] = zeros;
+        const int16_t *a0 = add[0], *a1 = add[1];
+        const int16_t *s0 = sub[0], *s1 = sub[1], *s2 = sub[2], *s3 = sub[3];
+        /* the block lets the compiler use vectors although out may be in */
+        for (int i = 0; i < H; i += BLOCK) {
+            int16_t t[BLOCK];
+            for (int j = i; j < i + BLOCK; j++)
+                t[j - i] = (int16_t)(in[j] + a0[j] + a1[j] - s0[j] - s1[j] - s2[j] - s3[j]);
+            memcpy(out + i, t, sizeof t);
+        }
+        return;
     }
     if (out != in)
         memcpy(out, in, (size_t)H * sizeof *out);
@@ -488,7 +504,7 @@ int nnue_eval(const Pos *p, int ply)
 
 int nnue_eval_kept(const Pos *p, int ply)
 {
-    uint64_t key = pos_tt_key(p), *e = &kept[key & (KEPT_SIZE - 1)];
+    uint64_t key = pos_tt_key(p), *e = &nnue_kept[key & (NN_KEPT_SIZE - 1)];
     if ((*e ^ key) >> 16 == 0)
         return (int16_t)*e;
     int s = nnue_eval(p, ply);

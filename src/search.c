@@ -572,6 +572,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
         }
         Pos c;
         pos_make(p, m, &c);
+        nnue_prefetch(&c);
         S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s = -qsearch(&c, -beta, -alpha, ply + 1);
         if (S.stop)
@@ -747,6 +748,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                     continue;
                 Pos c;
                 pos_make(p, m, &c);
+                nnue_prefetch(&c);
                 S.cds[S.nkeys] = c.countdown;
                 S.keys[S.nkeys++] = c.rkey;
                 S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
@@ -820,6 +822,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         }
         __builtin_prefetch(&tt[pos_key_after(p, m) & tt_mask]);
         pos_make(p, m, &c);
+        nnue_prefetch(&c);
         int gives_check = c.checkers != 0;
         if (quiet) {
             nquiet++;

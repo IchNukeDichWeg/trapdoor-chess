@@ -91,5 +91,12 @@ void nnue_unload(void);
 int nnue_eval(const Pos *p, int ply);
 /* the same, with a table of the scores already computed; needs p->rkey */
 int nnue_eval_kept(const Pos *p, int ply);
+/* fetches the place of p in the table of scores, for an evaluation soon */
+#define NN_KEPT_SIZE (1 << 18)
+extern uint64_t nnue_kept[NN_KEPT_SIZE];
+static inline void nnue_prefetch(const Pos *p)
+{
+    __builtin_prefetch(&nnue_kept[pos_tt_key(p) & (NN_KEPT_SIZE - 1)]);
+}
 /* the same from scratch in plain C: what nnue_eval must give (symtest) */
 int nnue_eval_ref(const Pos *p);
