@@ -194,7 +194,8 @@ typedef struct {
     uint64_t others;           /* nodes of the other threads, a moment ago */
     double t0, soft, hard;
     int use_time, stop;
-    const _Atomic int *asked;  /* Limits.stop */
+    const _Atomic uint64_t *asked;   /* Limits.stopped */
+    uint64_t go_id;                  /* Limits.id */
     uint64_t keys[MAX_KEYS];
     uint8_t cds[MAX_KEYS];   /* countdown of each keys[] entry */
     int nkeys;
@@ -452,7 +453,7 @@ static void check_stop(Search *S)
     if (S->node_limit && S->nodes + S->others >= S->node_limit)
         S->stop = 1;
     if ((S->nodes & 1023) == 0 &&
-        ((S->asked && atomic_load_explicit(S->asked, memory_order_relaxed)) ||
+        ((S->asked && atomic_load_explicit(S->asked, memory_order_relaxed) >= S->go_id) ||
          (S->use_time && now_s() - S->t0 >= S->hard)))
         S->stop = 1;
 }
@@ -1260,7 +1261,8 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     S->node_limit = lim->nodes;
     S->t0 = now_s();
     S->use_time = 0;
-    S->asked = lim->stop;
+    S->asked = lim->stopped;
+    S->go_id = lim->id;
     int t = root->side == WHITE ? lim->wtime : lim->btime;
     int inc = root->side == WHITE ? lim->winc : lim->binc;
     if (t < 0) {   /* only the other side's clock was sent: use it */

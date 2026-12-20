@@ -21,11 +21,10 @@
  * go takes depth, nodes, movetime, wtime/btime/winc/binc/movestogo and
  * infinite. With no limit at all it thinks about 1 s. searchmoves is not
  * supported and ends the parsing.
- * The search runs in a thread of its own. Meanwhile stop, isready and quit
- * act at once; any other command waits for the search to end, and ends it
- * first if it is an infinite one. During such a wait nothing is read, so a
- * stop behind another command comes too late. The end of the input does the same, so a
- * script may send go as its last line, without quit.
+ * During a search stop, isready and quit act at once; any other command waits
+ * for the search to end, and ends it first if it is an infinite one. The end of
+ * the input does the same, so a script may send go as its last line, without
+ * quit. On the command line (trapdoor go infinite) infinite means 1 s.
  * Option Player: "search" (default); "random", a reproducible random legal
  * move (seed RandomSeed); "greedy", the move with the best material one
  * ply ahead (ties by RandomSeed). The last two are opponents for the M3
@@ -352,55 +351,67 @@ static Move pick_simple(const Pos *p, const Move *ml, int n)
     return ties[mix(x) % (uint64_t)nbest];
 }
 
-/* The search that runs, if any. The game and the options belong to its
- * thread until it has ended. */
+/* While the main thread searches, a second thread reads the input (uci_loop).
+ * It passes stop on at once and keeps every other line in a queue for the main
+ * thread. The search stays in the main thread, because the search in a thread
+ * of its own made 2-3 % fewer nodes per CPU second on a busy machine (Apple M5
+ * Pro, load 30), with the same instructions per node.
+ *
+ * Each go has a number. stop raises `stopped` to the number of the last go
+ * read so far, which ends the running search and any go still in the queue,
+ * never one read later. isready is answered once every command before it
+ * except go is done, so also during a search. */
+typedef struct {
+    char *data;
+    size_t elem, head, tail, size;
+} Ring;
+
+static void ring_push(Ring *r, const void *x)
+{
+    if (r->tail - r->head == r->size) {
+        size_t size = r->size ? 2 * r->size : 64;
+        char *data = malloc(size * r->elem);
+        if (!data) {
+            fprintf(stderr, "out of memory\n");
+            exit(1);
+        }
+        for (size_t i = r->head; i < r->tail; i++)
+            memcpy(data + (i - r->head) * r->elem, r->data + i % r->size * r->elem, r->elem);
+        free(r->data);
+        r->data = data;
+        r->tail -= r->head;
+        r->head = 0;
+        r->size = size;
+    }
+    memcpy(r->data + r->tail++ % r->size * r->elem, x, r->elem);
+}
+
+static const void *ring_front(const Ring *r)
+{
+    return r->head < r->tail ? r->data + r->head % r->size * r->elem : NULL;
+}
+
 static struct {
-    pthread_t thread;
-    int running;       /* only the input thread uses it */
-    _Atomic int stop;
-    Limits lim;
-} job;
+    pthread_mutex_t lock;
+    pthread_cond_t ready;
+    Ring lines;            /* char *, the commands for the main thread */
+    Ring owed;             /* uint64_t: a readyok once others_done reaches it */
+    int eof;
+    uint64_t gos;          /* go lines read */
+    uint64_t done;         /* go lines answered */
+    uint64_t infinite;     /* the number of the last go infinite read, 0 = none */
+    uint64_t others_read, others_done;   /* the other lines in the queue */
+    _Atomic uint64_t stopped;   /* written by the reader only */
+} in = {.lock = PTHREAD_MUTEX_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER,
+        .lines = {.elem = sizeof(char *)}, .owed = {.elem = sizeof(uint64_t)}};
 
-static void *go_thread(void *unused)
-{
-    (void)unused;
-    const Pos *p = &game.pos[game.n];
-    Move ml[MAX_MOVES];
-    int n = pos_game_status(game.pos, game.n, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
-    Move m = 0;
-    if (n && player != PLAYER_SEARCH)
-        m = pick_simple(p, ml, n);
-    else if (n)
-        m = search_run(game.pos, game.n, &job.lim, 1).best;
-    /* UCI: the answer to go infinite comes after stop, not before */
-    while (job.lim.infinite && !atomic_load(&job.stop))
-        nanosleep(&(struct timespec){0, 1000000}, NULL);
-    char u[6] = "0000";
-    if (m)
-        move_uci(m, u);
-    printf("bestmove %s\n", u);
-    fflush(stdout);
-    return NULL;
-}
+#define TOO_LONG "\001"   /* the queued line for an input line that was too long */
 
-static void end_search(int now)
-{
-    if (!job.running)
-        return;
-    if (now || job.lim.infinite)
-        atomic_store(&job.stop, 1);
-    pthread_join(job.thread, NULL);
-    job.running = 0;
-}
-
-void uci_finish(void)
-{
-    end_search(0);
-}
+static uint64_t go_id;   /* of the go the main thread runs; 0 = from the command line */
 
 static void cmd_go(char *args)
 {
-    Limits lim = {.wtime = -1, .btime = -1, .stop = &job.stop};
+    Limits lim = {.wtime = -1, .btime = -1, .stopped = go_id ? &in.stopped : NULL, .id = go_id};
     static const char *VALUED[] = {"depth", "nodes", "movetime", "wtime", "btime",
                                    "winc", "binc", "movestogo", "mate"};
     for (char *t = strtok(args, " \t"); t; t = strtok(NULL, " \t")) {
@@ -411,7 +422,7 @@ static void cmd_go(char *args)
             if (!strcmp(t, "searchmoves"))
                 break;
             if (!strcmp(t, "infinite"))
-                lim.infinite = 1;
+                lim.infinite = go_id != 0;   /* no stop can come on the command line */
             continue;
         }
         char *v = strtok(NULL, " \t");
@@ -429,21 +440,24 @@ static void cmd_go(char *args)
         else if (!strcmp(t, "binc")) lim.binc = x > 1 << 30 ? 1 << 30 : (int)x;
         else if (!strcmp(t, "movestogo")) lim.movestogo = x > 1000 ? 1000 : (int)x;
     }
-    job.lim = lim;
-    atomic_store(&job.stop, 0);
-    pthread_attr_t attr;
-    int bad = pthread_attr_init(&attr);
-    if (!bad) {
-        pthread_attr_setstacksize(&attr, SEARCH_STACK);
-        bad = pthread_create(&job.thread, &attr, go_thread, NULL);
-        pthread_attr_destroy(&attr);
-    }
-    job.running = !bad;
-    if (bad) {
-        printf("info string error no thread for the search, stop does not work\n");
-        job.lim.infinite = 0;
-        go_thread(NULL);
-    }
+    const Pos *p = &game.pos[game.n];
+    Move ml[MAX_MOVES];
+    int n = pos_game_status(game.pos, game.n, &(int){0}) == RES_NONE ? gen_legal(p, ml) : 0;
+    Move m = 0;
+    if (n && player != PLAYER_SEARCH)
+        m = pick_simple(p, ml, n);
+    else if (n)
+        m = search_run(game.pos, game.n, &lim, 1).best;
+    /* UCI: the answer to go infinite comes after stop, not before */
+    while (lim.infinite && lim.stopped && atomic_load(lim.stopped) < lim.id)
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+    char u[6] = "0000";
+    if (m)
+        move_uci(m, u);
+    flockfile(stdout);
+    printf("bestmove %s\n", u);
+    fflush(stdout);
+    funlockfile(stdout);
 }
 
 /* gen_noisy must give the captures and promotions of gen_legal, gen_quiet the
@@ -669,6 +683,148 @@ static void with_one_thread(void (*cmd)(char *), char *args)
         printf("info string error no memory for %d threads, 1 is left\n", n);
 }
 
+static int is_cmd(const char *line, const char *cmd)
+{
+    line += strspn(line, " \t");
+    size_t n = strlen(cmd);
+    return !strncmp(line, cmd, n) && (!line[n] || strchr(" \t\r\n", line[n]));
+}
+
+/* the word w among the words of line, as cmd_go splits them */
+static int has_word(const char *line, const char *w)
+{
+    size_t n = strlen(w);
+    for (const char *s = line; *(s += strspn(s, " \t\r\n"));) {
+        size_t k = strcspn(s, " \t\r\n");
+        if (k == n && !strncmp(s, w, n))
+            return 1;
+        s += k;
+    }
+    return 0;
+}
+
+static void stop_upto(uint64_t go)
+{
+    if (atomic_load(&in.stopped) < go)
+        atomic_store(&in.stopped, go);
+}
+
+static void ready_ok(void)
+{
+    flockfile(stdout);
+    printf("readyok\n");
+    fflush(stdout);
+    funlockfile(stdout);
+}
+
+/* a line for the main thread, under in.lock */
+static void queue(const char *line)
+{
+    char *copy = strdup(line);
+    if (!copy) {
+        fprintf(stderr, "out of memory\n");
+        exit(1);
+    }
+    if (is_cmd(line, "go")) {
+        in.gos++;
+        if (has_word(line, "infinite"))
+            in.infinite = in.gos;
+    } else {
+        in.others_read++;
+    }
+    ring_push(&in.lines, &copy);
+    pthread_cond_signal(&in.ready);
+}
+
+static void *reader(void *unused)
+{
+    (void)unused;
+    static char line[1 << 16];
+    while (fgets(line, sizeof line, stdin)) {
+        size_t n = strlen(line);
+        if (strspn(line, " \t\r\n") == n)
+            continue;
+        pthread_mutex_lock(&in.lock);
+        if (n == sizeof line - 1 && line[n - 1] != '\n') {
+            /* longer than the buffer: drop the rest of the line, one error in
+             * its turn, so its tail never runs as a second command */
+            int c;
+            while ((c = getchar()) != EOF && c != '\n')
+                ;
+            queue(TOO_LONG);
+        } else if (is_cmd(line, "stop")) {
+            stop_upto(in.gos);
+        } else if (is_cmd(line, "isready")) {
+            if (in.others_done == in.others_read)
+                ready_ok();
+            else
+                ring_push(&in.owed, &in.others_read);
+        } else {
+            if (is_cmd(line, "quit"))
+                stop_upto(in.gos);
+            else if (in.infinite > in.done)   /* a command after go infinite ends it */
+                stop_upto(in.infinite);
+            queue(line);
+        }
+        pthread_mutex_unlock(&in.lock);
+    }
+    pthread_mutex_lock(&in.lock);
+    if (in.infinite > in.done)   /* nobody is left to send stop */
+        stop_upto(in.infinite);
+    in.eof = 1;
+    pthread_cond_signal(&in.ready);
+    pthread_mutex_unlock(&in.lock);
+    return NULL;
+}
+
+void uci_loop(void)
+{
+    pthread_t th;
+    if (pthread_create(&th, NULL, reader, NULL)) {
+        fprintf(stderr, "no thread to read the input\n");
+        exit(1);
+    }
+    pthread_detach(th);
+    for (;;) {
+        pthread_mutex_lock(&in.lock);
+        while (!ring_front(&in.lines) && !in.eof)
+            pthread_cond_wait(&in.ready, &in.lock);
+        char *line = NULL;
+        if (ring_front(&in.lines)) {
+            line = *(char *const *)ring_front(&in.lines);
+            in.lines.head++;
+        }
+        int go = line && is_cmd(line, "go");
+        if (go)
+            go_id++;
+        pthread_mutex_unlock(&in.lock);
+        if (!line)
+            return;
+        int more = 1;
+        if (!strcmp(line, TOO_LONG)) {
+            printf("info string error input line longer than %d bytes\n", (1 << 16) - 2);
+            fflush(stdout);
+        } else {
+            more = uci_command(line);
+        }
+        free(line);
+        pthread_mutex_lock(&in.lock);
+        if (go) {
+            in.done = go_id;
+        } else {
+            in.others_done++;
+            const uint64_t *at;
+            while ((at = ring_front(&in.owed)) && *at <= in.others_done) {
+                ready_ok();
+                in.owed.head++;
+            }
+        }
+        pthread_mutex_unlock(&in.lock);
+        if (!more)
+            return;
+    }
+}
+
 /* Returns 0 on quit. */
 int uci_command(char *line)
 {
@@ -680,14 +836,6 @@ int uci_command(char *line)
     if (*args)
         *args++ = 0;
 
-    if (job.running) {
-        if (!strcmp(cmd, "stop")) {
-            atomic_store(&job.stop, 1);
-            return 1;
-        }
-        if (strcmp(cmd, "isready") && *cmd)
-            end_search(!strcmp(cmd, "quit"));
-    }
     if (!strcmp(cmd, "quit")) {
         return 0;
     } else if (!strcmp(cmd, "stop")) {

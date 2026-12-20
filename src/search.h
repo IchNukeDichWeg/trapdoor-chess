@@ -12,7 +12,9 @@ typedef struct {
     int movetime;         /* ms, 0 = none */
     int wtime, btime, winc, binc, movestogo;   /* ms; wtime/btime < 0 = none */
     int infinite;         /* no time limit, also when no other limit is set */
-    const _Atomic int *stop;   /* another thread sets it to end the search, or NULL */
+    /* another thread ends the search by raising *stopped to id or more; NULL = never */
+    const _Atomic uint64_t *stopped;
+    uint64_t id;
 } Limits;
 
 typedef struct {

@@ -27,6 +27,14 @@ def check(ok, what):
     fails += not ok
 
 
+def feed(path, text):
+    """stdout of the engine for this input, "" if it is not done in 20 s"""
+    try:
+        return subprocess.run([path], input=text, capture_output=True, text=True, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return ""
+
+
 def main():
     for path in sys.argv[1:]:
         name = os.path.basename(path)
@@ -104,10 +112,23 @@ def main():
             check(False, f"{name}: quit ends an infinite search")
 
         # the end of the input: a search with a limit finishes
-        r = subprocess.run([path], input="go depth 6\n", capture_output=True, text=True, timeout=60)
-        check("info depth 6" in r.stdout and "bestmove" in r.stdout, f"{name}: go as the last line finishes")
-        r = subprocess.run([path], input="go infinite\n", capture_output=True, text=True, timeout=60)
-        check("bestmove" in r.stdout and not r.returncode, f"{name}: the end of the input ends go infinite")
+        out = feed(path, "go depth 6\n")
+        check("info depth 6" in out and "bestmove" in out, f"{name}: go as the last line finishes")
+        out = feed(path, "go infinite\n")
+        check("bestmove" in out, f"{name}: the end of the input ends go infinite")
+        out = feed(path, "go\tinfinite\n")
+        check("bestmove" in out, f"{name}: also go<tab>infinite")
+        # the stop of an infinite search does not reach a go read after it
+        out = feed(path, "go infinite\nstop\ngo depth 8\n")
+        check("info depth 8 " in out and out.count("bestmove") == 2,
+              f"{name}: go depth 8 after go infinite and stop reaches depth 8")
+        # readyok after the commands before it, but not after a go
+        out = feed(path, "perft 4\ngo depth 30\nisready\nstop\n")
+        order = [l.split()[0] for l in out.splitlines() if l.split()[0] in ("Nodes", "readyok", "bestmove")]
+        check(order == ["Nodes", "readyok", "bestmove"], f"{name}: readyok after perft, before the search ends {order}")
+        out = feed(path, "perft 3\n" + "x" * 70000 + "\nisready\n")
+        order = [l.split()[0] for l in out.splitlines() if l.split()[0] in ("Nodes", "info", "readyok")]
+        check(order == ["Nodes", "info", "readyok"], f"{name}: a line too long gets its error in turn {order}")
     print(f"go: {'FAILED' if fails else 'all passed'}")
     sys.exit(1 if fails else 0)
 

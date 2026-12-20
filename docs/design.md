@@ -413,8 +413,10 @@ one move on the current game), `state` (one line for the fuzz driver),
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
 `Threads`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. With `infinite` it searches
-until `stop`. The search runs in a thread of its own: `stop`, `isready` and `quit`
-act during it, and every other command waits for its end.
+until `stop`. While the main thread searches, a second thread reads the
+input: `stop` and `quit` act at once, `isready` is answered once the commands
+before it are done (a running `go` does not count), every other command waits
+for the end of the search.
 
 `Player` is `search` by default. `random` plays a random legal move and
 `greedy` plays the move with the best material one ply ahead. Both choose

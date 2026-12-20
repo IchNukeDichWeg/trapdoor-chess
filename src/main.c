@@ -21,25 +21,8 @@ int main(int argc, char **argv)
             strncat(line, argv[i], sizeof line - strlen(line) - 1);
         }
         uci_command(line);
-        uci_finish();
         return 0;
     }
-    while (fgets(line, sizeof line, stdin)) {
-        size_t n = strlen(line);
-        if (n == sizeof line - 1 && line[n - 1] != '\n') {
-            /* longer than the buffer: drop the rest of the line, one error,
-             * so its tail never runs as a second command */
-            int c;
-            while ((c = getchar()) != EOF && c != '\n')
-                ;
-            printf("info string error input line longer than %zu bytes\n",
-                   sizeof line - 2);
-            fflush(stdout);
-            continue;
-        }
-        if (!uci_command(line))
-            break;
-    }
-    uci_finish();
+    uci_loop();
     return 0;
 }
