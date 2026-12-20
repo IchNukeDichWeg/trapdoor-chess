@@ -427,7 +427,9 @@ static int sym_check(const Pos *p, char *why, int whylen)
     if (e1 != e2)
         return snprintf(why, whylen, "eval %d, flipped %d", e1, e2), 1;
     if (nnue_loaded && p->result == RES_NONE) {   /* vector code and cached sums */
-        int got = nnue_eval(p), want = nnue_eval_ref(p);
+        int got = nnue_eval_kept(p), want = nnue_eval_ref(p);
+        if (got == want)
+            got = nnue_eval(p);
         if (got != want)
             return snprintf(why, whylen, "net %d, from scratch %d", got, want), 1;
     }

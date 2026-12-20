@@ -87,5 +87,7 @@ int nnue_load(const char *path, char *err, int errlen);   /* 1 = ok, else no net
 void nnue_unload(void);
 /* both kings must be on the board */
 int nnue_eval(const Pos *p);
+/* the same, with a table of the scores already computed; needs p->rkey */
+int nnue_eval_kept(const Pos *p);
 /* the same from scratch in plain C: what nnue_eval must give (symtest) */
 int nnue_eval_ref(const Pos *p);

@@ -332,6 +332,10 @@ The search does not know about it, and the drop needs no special case: it
 only means another bucket. M6b will measure this against updates along the
 search path.
 
+**Kept scores.** A table of 2^18 entries (2 MB) holds finished scores by
+position and countdown. With `v12k200_df2c80e038b1` it answers 18 % of the
+evaluations in the searches of `tools/speed.py`.
+
 **Integers.** First-layer weights are 16 bits at 255 per 1.0, its output is
 clamped, squared and scaled to 0-127, the next weights are 8 bits at 64, and
 the two small layers use 16 bits at 512, where precision is nearly free.

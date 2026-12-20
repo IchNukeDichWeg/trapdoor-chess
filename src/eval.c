@@ -225,7 +225,7 @@ int eval(const Pos *p)
         if (fixed)
             return s;
     }
-    return nnue_eval(p);
+    return nnue_eval_kept(p);
 }
 
 int eval_trace(const Pos *p, const EvalWeights *w, int *coef, int *fixed)
