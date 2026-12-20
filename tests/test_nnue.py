@@ -11,9 +11,10 @@ checks, on every build:
              of the size training gives stays within FLOAT_CP of the same
              net in floating point without any rounding. (Trained nets are
              checked by tools/train.py when it writes them.)
-  symtest    random games inside the engine: the cached sums and the vector
-             code give what plain C gives from scratch, the colour-flipped
-             position has the same eval, and the search stays symmetric.
+  symtest    random games inside the engine: the kept sums, the table of
+             scores and the vector code give what plain C gives from scratch,
+             the colour-flipped position has the same eval, and the search
+             stays symmetric.
   bench      every build searches the same tree with the net.
   doomed     a king that cannot leave the rim in time scores as by hand.
   files      a damaged, cut or foreign file is refused, and the engine goes
@@ -162,6 +163,9 @@ def main():
     fens += ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
              "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
              "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 b kq - 0 6"]
+    # the same board at several countdowns: each has its own score
+    fens += [f"r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 b kq - 0 {n}"
+             for n in range(7, 11)]
     with tempfile.TemporaryDirectory() as tmp:
         nets = []
         for h, seed, full in ((32, 1, 1.0), (96, 2, 1.0), (64, 3, 0.2)):
@@ -222,6 +226,32 @@ def main():
         flipped = bytearray(body)
         flipped[1000] ^= 1
         huge = struct.pack("<h", 1100) + body[2:]
+        # the first row of w2 in the first stack, then w3 of the last one
+        at = 2 * h * (INPUTS + 1 + COUNTS) + L1 * (2 * h + 4)
+        big = struct.pack(f"<{L2}h", *[32767] * L2)
+        wide, wide3 = body[:at] + big[:2 * L1] + body[at + 2 * L1:], body[:-4 - 2 * L2] + big + body[-4:]
+        edge = struct.pack("<i", 2 ** 31 - 1)
+        b2 = at + 2 * L1 * L2
+        bias2 = body[:b2] + edge + body[b2 + 4:]
+
+        def column(weight, bias, count):
+            """the body with other weights into the first value of H"""
+            new = bytearray(body)
+            rows = [weight] * INPUTS + [bias, count] + [0] * (COUNTS - 1)
+            for i, v in enumerate(rows):
+                struct.pack_into("<h", new, 2 * h * i, v)
+            return bytes(new)
+
+        edges = {"the largest sums that fit": (column(1010, 0, 447), None),
+                 "the lowest sums that fit": (column(-1010, 0, -447), None),
+                 "a score above the cap": (body[:-4] + struct.pack("<i", 1500000000), [14000]),
+                 "a score below the cap": (body[:-4] + struct.pack("<i", -1500000000), [-14000])}
+        queens = "8/3qk3/8/8/8/8/3QK3/8 w - - 0 20"   # uses the last stack
+        for i, (what, (new, want)) in enumerate(edges.items()):
+            p = os.path.join(tmp, f"edge{i}")
+            write(p, new, h)
+            got = evals(e, p, [queens])
+            check(isinstance(got, list) and want in (None, got), f"{what}: {got}")
         bad = {"a flipped bit": lambda p: open(p, "wb").write(
                    open(nets[0][1], "rb").read()[:48] + flipped),
                "a cut file": lambda p: write(p, body[:-1], h),
@@ -231,6 +261,14 @@ def main():
                "H 48": lambda p: write(p, body, 48),
                "H 0": lambda p: write(p, body, 0),
                "sums that overflow 16 bits": lambda p: write(p, huge, h),
+               "second-layer sums that overflow 32 bits": lambda p: write(p, wide, h),
+               "last-layer sums that overflow 32 bits": lambda p: write(p, wide3, h),
+               "a second-layer bias near 2^31": lambda p: write(p, bias2, h),
+               "a last-layer bias near 2^31": lambda p: write(p, body[:-4] + edge, h),
+               "a piece sum one above 32767": lambda p: write(p, column(1010, 0, 448), h),
+               "a piece sum one below -32767": lambda p: write(p, column(-1010, 0, -448), h),
+               "a bias and a countdown row that wrap around": lambda p: write(
+                   p, column(0, 32767, 32767), h),
                "an empty file": lambda p: open(p, "wb").close(),
                "no file": lambda p: None}
         for i, (what, make) in enumerate(bad.items()):

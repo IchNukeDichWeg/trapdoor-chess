@@ -4,6 +4,7 @@
 #   make portable   optimized build, no CPU-specific flags -> build/trapdoor-portable
 #   make debug      asserts on, -O1 -g                     -> build/trapdoor-debug
 #   make sanitize   address + undefined sanitizers         -> build/trapdoor-sanitize
+#   make plain      release without the net's vector code  -> build/trapdoor-plain
 #   make pgo        profile-guided build (trains on bench) -> build/trapdoor-pgo (clang only)
 #   make texel      the eval tuner (tools/texel.c)         -> build/texel
 #   make nnuedata   training positions for tools/train.py   -> build/libnnuedata.so
@@ -41,7 +42,7 @@ else
   PROFDATA := llvm-profdata
 endif
 
-.PHONY: all release portable debug sanitize pgo texel nnuedata test test-full clean no-src
+.PHONY: all release portable debug sanitize plain pgo texel nnuedata test test-full clean no-src
 
 all: release
 
@@ -52,6 +53,7 @@ release: no-src $(BUILD)/trapdoor
 portable: no-src $(BUILD)/trapdoor-portable
 debug: no-src $(BUILD)/trapdoor-debug
 sanitize: no-src $(BUILD)/trapdoor-sanitize
+plain: no-src $(BUILD)/trapdoor-plain
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -61,6 +63,9 @@ $(BUILD)/trapdoor: $(SRCS) $(HDRS) | $(BUILD)
 
 $(BUILD)/trapdoor-portable: $(SRCS) $(HDRS) | $(BUILD)
 	$(CC) $(WARN) $(OPT) -o $@ $(SRCS) $(LDLIBS)
+
+$(BUILD)/trapdoor-plain: $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -DNN_PLAIN -o $@ $(SRCS) $(LDLIBS)
 
 $(BUILD)/trapdoor-debug: $(SRCS) $(HDRS) | $(BUILD)
 	$(CC) $(WARN) -O1 -g -o $@ $(SRCS) $(LDLIBS)
@@ -100,7 +105,7 @@ pgo: no-src | $(BUILD)
 # match runner scoring checked game by game against the oracle.
 TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
 
-test: release debug sanitize texel nnuedata
+test: release debug sanitize plain texel nnuedata
 	$(PYTHON) oracle/test_trapdoor.py
 	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
@@ -118,12 +123,12 @@ test: release debug sanitize texel nnuedata
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
-	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
-test-full: release debug sanitize texel nnuedata
+test-full: release debug sanitize plain texel nnuedata
 	$(PYTHON) oracle/test_trapdoor.py --full
 	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
@@ -141,7 +146,7 @@ test-full: release debug sanitize texel nnuedata
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
-	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS)
+	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
 
 clean:

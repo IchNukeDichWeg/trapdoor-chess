@@ -15,7 +15,8 @@
 #include <string.h>
 #include "nnue.h"
 
-#if defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
+#if defined(NN_PLAIN)          /* make plain: the C loops, for the tests */
+#elif defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
 #include <arm_neon.h>
 #define USE_NEON 1
 #elif defined(__AVX2__)
@@ -31,14 +32,15 @@ static int H;
 static int32_t scale;
 static int16_t *ft;                          /* [NN_INPUTS][H] */
 static int16_t *count_row;                   /* [NN_COUNTS][H], the bias added in */
-static struct {
-    ALIGN int8_t w1[NN_L1][2 * NN_MAX_H];
-    int32_t b1[NN_L1];
-    ALIGN int16_t w2[NN_L2][NN_L1];
-    int32_t b2[NN_L2];
+/* The weights lie in the order the sums read them, so all 16 and all 32
+ * outputs grow side by side: w1 four inputs at a time, w2 input by input. */
+typedef struct {
+    ALIGN int8_t w1[2 * NN_MAX_H / 4][NN_L1][4];
+    ALIGN int16_t w2[NN_L1][NN_L2];
     ALIGN int16_t w3[NN_L2];
-    int32_t b3;
-} stacks[NN_STACKS];
+    int32_t b1[NN_L1], b2[NN_L2], b3;
+} Stack;
+static Stack stacks[NN_STACKS];
 
 typedef struct {
     ALIGN int16_t v[NN_MAX_H];
@@ -86,6 +88,49 @@ static int sums_fit(void)
     return 1;
 }
 
+/* One copy of the last layers from the file, where every weight matrix is
+ * written output by output. The sums of the last two layers are 32 bits wide;
+ * a file whose sums could be larger is refused (training stays below 3 % of
+ * the range). */
+static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
+{
+    int8_t w1[2 * NN_MAX_H];
+    int16_t w2[NN_L1];
+    for (int i = 0; i < NN_L1; i++) {
+        if (!take(at, end, w1, 2 * (size_t)H))
+            return 0;
+        for (int j = 0; j < 2 * H; j++)
+            s->w1[j / 4][i][j % 4] = w1[j];
+    }
+    if (!take(at, end, s->b1, sizeof s->b1))
+        return 0;
+    /* the dot products are far below 2^30 and the sum is clamped to
+     * 0..NN_QH, so this only keeps it inside 32 bits */
+    for (int i = 0; i < NN_L1; i++)
+        s->b1[i] = s->b1[i] > 1 << 30 ? 1 << 30 : s->b1[i] < -(1 << 30) ? -(1 << 30) : s->b1[i];
+    int64_t most[NN_L2 + 1] = {0};
+    for (int i = 0; i < NN_L2; i++) {
+        if (!take(at, end, w2, sizeof w2))
+            return 0;
+        for (int j = 0; j < NN_L1; j++) {
+            s->w2[j][i] = w2[j];
+            most[i] += (int64_t)abs(w2[j]) * NN_QH;
+        }
+    }
+    if (!take(at, end, s->b2, sizeof s->b2) || !take(at, end, s->w3, sizeof s->w3) ||
+        !take(at, end, &s->b3, sizeof s->b3))
+        return 0;
+    for (int i = 0; i < NN_L2; i++) {
+        most[i] += llabs((long long)s->b2[i]);
+        most[NN_L2] += (int64_t)abs(s->w3[i]) * NN_QH;
+    }
+    most[NN_L2] += llabs((long long)s->b3);
+    for (int i = 0; i <= NN_L2; i++)
+        if (most[i] > INT32_MAX)
+            return 0;
+    return 1;
+}
+
 int nnue_load(const char *path, char *err, int errlen)
 {
     NNHeader h;
@@ -127,15 +172,8 @@ int nnue_load(const char *path, char *err, int errlen)
             int ok = take(&at, end, ft, NN_INPUTS * row) && take(&at, end, bias, row) &&
                      take(&at, end, count_row, NN_COUNTS * row);
             memset(stacks, 0, sizeof stacks);
-            for (int s = 0; s < NN_STACKS; s++) {
-                for (int i = 0; i < NN_L1; i++)
-                    ok &= take(&at, end, stacks[s].w1[i], 2 * (size_t)H);
-                ok &= take(&at, end, stacks[s].b1, sizeof stacks[s].b1) &&
-                      take(&at, end, stacks[s].w2, sizeof stacks[s].w2) &&
-                      take(&at, end, stacks[s].b2, sizeof stacks[s].b2) &&
-                      take(&at, end, stacks[s].w3, sizeof stacks[s].w3) &&
-                      take(&at, end, &stacks[s].b3, sizeof stacks[s].b3);
-            }
+            for (int s = 0; s < NN_STACKS; s++)
+                ok = ok && take_stack(&at, end, &stacks[s]);
             for (int c = 0; ok && c < NN_COUNTS; c++)
                 for (int i = 0; i < H; i++) {
                     int v = count_row[c * H + i] + bias[i];
@@ -223,15 +261,15 @@ static const int16_t *pieces_sum(const Pos *p, int c)
 static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
 {
 #if USE_NEON
-    const int16x8_t zero = vdupq_n_s16(0), one = vdupq_n_s16(NN_QA);
     for (int i = 0; i < H; i += 16) {
-        int16x8_t a = vaddq_s16(vld1q_s16(v + i), vld1q_s16(cd + i));
-        int16x8_t b = vaddq_s16(vld1q_s16(v + i + 8), vld1q_s16(cd + i + 8));
-        uint16x8_t x = vreinterpretq_u16_s16(vminq_s16(vmaxq_s16(a, zero), one));
-        uint16x8_t y = vreinterpretq_u16_s16(vminq_s16(vmaxq_s16(b, zero), one));
-        x = vshrq_n_u16(vmulq_u16(x, x), 9);
-        y = vshrq_n_u16(vmulq_u16(y, y), 9);
-        vst1q_u8(out + i, vcombine_u8(vmovn_u16(x), vmovn_u16(y)));
+        /* narrowing with saturation is the clamp to 0..255 */
+        uint8x16_t x = vqmovun_high_s16(
+            vqmovun_s16(vaddq_s16(vld1q_s16(v + i), vld1q_s16(cd + i))),
+            vaddq_s16(vld1q_s16(v + i + 8), vld1q_s16(cd + i + 8)));
+        uint16x8_t lo = vmull_u8(vget_low_u8(x), vget_low_u8(x)), hi = vmull_high_u8(x, x);
+        /* the upper bytes are the squares >> 8 */
+        x = vuzp2q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi));
+        vst1q_u8(out + i, vshrq_n_u8(x, 1));
     }
 #elif USE_AVX2
     const __m256i zero = _mm256_setzero_si256(), one = _mm256_set1_epi16(NN_QA);
@@ -259,58 +297,81 @@ static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
 
 /* ---- the small layers --------------------------------------------------- */
 
-/* sum of u[i] * w[i] over n values, n a multiple of 64; u is 0..127, so the
- * 16-bit pairs of AVX2's maddubs cannot saturate */
-static inline int32_t dot(const uint8_t *u, const int8_t *w, int n)
+/* out[i] += the sum over j of u[j] * w[j][i]. u is 0..127, so the 16-bit
+ * pairs of AVX2's maddubs cannot saturate. Four inputs go into one 32-bit
+ * lane of every output. The sums are spread over several registers, because
+ * an addition has to wait for the one before it in the same register. */
+static inline void layer1(const uint8_t *u, const int8_t (*w)[NN_L1][4], int32_t *out)
 {
 #if USE_NEON
-    int32x4_t s0 = vdupq_n_s32(0), s1 = s0, s2 = s0, s3 = s0;
-    const int8_t *x = (const int8_t *)u;
-    for (int i = 0; i < n; i += 64) {
-        s0 = vdotq_s32(s0, vld1q_s8(x + i), vld1q_s8(w + i));
-        s1 = vdotq_s32(s1, vld1q_s8(x + i + 16), vld1q_s8(w + i + 16));
-        s2 = vdotq_s32(s2, vld1q_s8(x + i + 32), vld1q_s8(w + i + 32));
-        s3 = vdotq_s32(s3, vld1q_s8(x + i + 48), vld1q_s8(w + i + 48));
+    int32x4_t a[4][4];
+    for (int k = 0; k < 4; k++)
+        for (int i = 0; i < 4; i++)
+            a[k][i] = vdupq_n_s32(0);
+    for (int g = 0; g < 2 * H / 4; g += 4) {
+        int8x16_t x = vreinterpretq_s8_u8(vld1q_u8(u + 4 * g));
+#define GROUP(k) \
+        a[k][0] = vdotq_laneq_s32(a[k][0], vld1q_s8(w[g + k][0]), x, k); \
+        a[k][1] = vdotq_laneq_s32(a[k][1], vld1q_s8(w[g + k][4]), x, k); \
+        a[k][2] = vdotq_laneq_s32(a[k][2], vld1q_s8(w[g + k][8]), x, k); \
+        a[k][3] = vdotq_laneq_s32(a[k][3], vld1q_s8(w[g + k][12]), x, k);
+        GROUP(0) GROUP(1) GROUP(2) GROUP(3)
+#undef GROUP
     }
-    return vaddvq_s32(vaddq_s32(vaddq_s32(s0, s1), vaddq_s32(s2, s3)));
+    for (int i = 0; i < 4; i++) {
+        int32x4_t s = vaddq_s32(vaddq_s32(a[0][i], a[1][i]), vaddq_s32(a[2][i], a[3][i]));
+        vst1q_s32(out + 4 * i, vaddq_s32(vld1q_s32(out + 4 * i), s));
+    }
 #elif USE_AVX2
     const __m256i ones = _mm256_set1_epi16(1);
-    __m256i s = _mm256_setzero_si256();
-    for (int i = 0; i < n; i += 32) {
-        __m256i m = _mm256_maddubs_epi16(_mm256_load_si256((const __m256i *)(u + i)),
-                                         _mm256_load_si256((const __m256i *)(w + i)));
-        s = _mm256_add_epi32(s, _mm256_madd_epi16(m, ones));
+    __m256i a[4][2];
+    for (int k = 0; k < 4; k++)
+        a[k][0] = a[k][1] = _mm256_setzero_si256();
+    for (int g = 0; g < 2 * H / 4; g += 4)
+        for (int k = 0; k < 4; k++) {
+            int32_t four;
+            memcpy(&four, u + 4 * (g + k), 4);
+            __m256i x = _mm256_set1_epi32(four);
+            for (int i = 0; i < 2; i++) {
+                __m256i m = _mm256_maddubs_epi16(
+                    x, _mm256_load_si256((const __m256i *)w[g + k][8 * i]));
+                a[k][i] = _mm256_add_epi32(a[k][i], _mm256_madd_epi16(m, ones));
+            }
+        }
+    for (int i = 0; i < 2; i++) {
+        __m256i s = _mm256_add_epi32(_mm256_add_epi32(a[0][i], a[1][i]),
+                                     _mm256_add_epi32(a[2][i], a[3][i]));
+        __m256i *o = (__m256i *)(out + 8 * i);
+        _mm256_storeu_si256(o, _mm256_add_epi32(_mm256_loadu_si256(o), s));
     }
-    __m128i t = _mm_add_epi32(_mm256_castsi256_si128(s), _mm256_extracti128_si256(s, 1));
-    t = _mm_add_epi32(t, _mm_shuffle_epi32(t, 0x4E));
-    return _mm_cvtsi128_si32(_mm_add_epi32(t, _mm_shuffle_epi32(t, 0xB1)));
 #else
-    int32_t s = 0;
-    for (int i = 0; i < n; i++)
-        s += u[i] * w[i];
-    return s;
+    for (int j = 0; j < 2 * H; j++)
+        for (int i = 0; i < NN_L1; i++)
+            out[i] += u[j] * w[j / 4][i][j % 4];
 #endif
 }
 
-/* u is the side to move's half, then the other's. */
-static int small_layers(const uint8_t *u, int s)
+/* u is the side to move's half, then the other's. The loops over 16 and 32
+ * outputs are left to the compiler, which turns them into vector code. */
+static int small_layers(const uint8_t *u, const Stack *st)
 {
-    int32_t h1[NN_L1], h2[NN_L2];
-    for (int i = 0; i < NN_L1; i++) {
-        int64_t v = (int64_t)stacks[s].b1[i] + dot(u, stacks[s].w1[i], 2 * H);
-        h1[i] = (int32_t)(v < 0 ? 0 : v > NN_QH ? NN_QH : v);
-    }
+    int32_t s1[NN_L1], s2[NN_L2], s3 = st->b3;
+    int16_t h1[NN_L1], h2[NN_L2];
+    memcpy(s1, st->b1, sizeof s1);
+    memcpy(s2, st->b2, sizeof s2);
+    layer1(u, st->w1, s1);
+    for (int i = 0; i < NN_L1; i++)
+        h1[i] = (int16_t)(s1[i] < 0 ? 0 : s1[i] > NN_QH ? NN_QH : s1[i]);
+    for (int j = 0; j < NN_L1; j++)
+        for (int i = 0; i < NN_L2; i++)
+            s2[i] += h1[j] * st->w2[j][i];
     for (int i = 0; i < NN_L2; i++) {
-        int64_t v = stacks[s].b2[i];
-        for (int j = 0; j < NN_L1; j++)
-            v += (int64_t)h1[j] * stacks[s].w2[i][j];
-        v /= NN_QC;
-        h2[i] = (int32_t)(v < 0 ? 0 : v > NN_QH ? NN_QH : v);
+        int32_t v = s2[i] < 0 ? 0 : s2[i] / NN_QC;
+        h2[i] = (int16_t)(v > NN_QH ? NN_QH : v);
     }
-    int64_t v = stacks[s].b3;
     for (int i = 0; i < NN_L2; i++)
-        v += (int64_t)h2[i] * stacks[s].w3[i];
-    v = v * scale / ((int64_t)NN_QH * NN_QC);
+        s3 += h2[i] * st->w3[i];
+    int64_t v = (int64_t)s3 * scale / ((int64_t)NN_QH * NN_QC);
     return (int)(v > NN_MAX_SCORE ? NN_MAX_SCORE : v < -NN_MAX_SCORE ? -NN_MAX_SCORE : v);
 }
 
@@ -320,7 +381,7 @@ int nnue_eval(const Pos *p)
     const int16_t *cd = count_row + p->countdown * H;
     activate(pieces_sum(p, p->side), cd, u);
     activate(pieces_sum(p, !p->side), cd, u + H);
-    return small_layers(u, nn_stack(p->countdown, popcount(p->all)));
+    return small_layers(u, &stacks[nn_stack(p->countdown, popcount(p->all))]);
 }
 
 int nnue_eval_ref(const Pos *p)
@@ -343,13 +404,13 @@ int nnue_eval_ref(const Pos *p)
     for (int i = 0; i < NN_L1; i++) {
         v = stacks[s].b1[i];
         for (int j = 0; j < 2 * H; j++)
-            v += in[j] * stacks[s].w1[i][j];
+            v += in[j] * stacks[s].w1[j / 4][i][j % 4];
         h1[i] = v < 0 ? 0 : v > NN_QH ? NN_QH : v;
     }
     for (int i = 0; i < NN_L2; i++) {
         v = stacks[s].b2[i];
         for (int j = 0; j < NN_L1; j++)
-            v += h1[j] * stacks[s].w2[i][j];
+            v += h1[j] * stacks[s].w2[j][i];
         v /= NN_QC;
         h2[i] = v < 0 ? 0 : v > NN_QH ? NN_QH : v;
     }
