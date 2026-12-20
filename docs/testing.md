@@ -268,6 +268,7 @@ the committed record of the frozen builds.
 | m5b | 64051c9 (M5b done) | 129,793 |
 | m6net | 479c4d8 (first engine that can load a net) | 129,793 |
 | m6b | e6a6b5a (M6b done) | 129,793 |
+| m6c | 2759fea (move list in stages) | 122,079 |
 
 Speed changes are measured at a fixed time per move (`go movetime 100`),
 with half the cores as workers (`--workers` defaults to all cores but one).
