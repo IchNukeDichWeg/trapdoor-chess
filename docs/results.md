@@ -190,3 +190,26 @@ although the error bar is far from zero.
 NULL. The static eval two plies into a game is 28 cp from a 50,000-node search
 instead of 180, but that does not change who wins. The trainer fills the rows
 anyway, because the scores of the first moves are wrong without it.
+
+## Second nets, from data made with the first one (20.12.2026)
+
+`v2k200_0b4995467b97` is trained on `data/v2` alone (151.6M positions),
+`v12k200_df2c80e038b1` on v1 and v2 together (212.1M). Both have H 256, `--k 200`
+and 20 epochs: 56 and 78 minutes on an Apple M5 Pro. The current net in the
+table is `v1k200_0831771be774`. Same engine (479c4d8) and openings as above,
+fixed number of pairs, no early stop.
+
+| Match | Limit | Pairs | W / D / L | Elo | LLR [0, 4] at the end | Ptnml |
+|---|---|---|---|---|---|---|
+| v2k200 against the current net | 50,000 nodes | 1,000 | 942 / 527 / 531 | +72.43 +/- 8.14 | +5.682, CONFIRMED | 3 / 54 / 550 / 315 / 78 |
+| v12k200 against the current net | 50,000 nodes | 1,000 | 950 / 548 / 502 | +79.17 +/- 8.35 | +5.854, CONFIRMED | 2 / 50 / 537 / 320 / 91 |
+| v12k200 against v2k200 | 50,000 nodes | 1,000 | 710 / 583 / 707 | +0.52 +/- 7.49 | -0.062, no decision | 21 / 160 / 631 / 171 / 17 |
+| v12k200 against m5b | 100 ms per move, 9 workers | 1,000 | 1,422 / 331 / 247 | +234.12 +/- 13.38 | +6.594, CONFIRMED | 0 / 2 / 252 / 315 / 431 |
+
+The last row is the M6 gate. `v12k200_df2c80e038b1` becomes the current net.
+Adding the v1 data made no measurable difference, so the next round can train
+on the newest data alone if time is short.
+
+Validation loss (x 1000, lower is better) does not rank nets across data sets.
+Each net is best on the kind of data it was trained on: on the v1 positions
+v2k200 has 11.106 and the net it beats by 72 Elo has 9.179.

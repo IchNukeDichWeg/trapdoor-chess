@@ -41,9 +41,9 @@ stay. Three other problems looked bigger:
 | 1 | Trainer: copy the last trained countdown rows up. Patch the current net the same way and play it against the old one | done 20.12.2026 | the early error is as low as above, and the match is not a loss |
 | 2 | Check v2: replay a sample of games through the oracle, share per countdown, copies | done 20.12.2026 | no bad record |
 | 3 | Pack v2 alone, and v1 and v2 together | done 20.12.2026 | |
-| 4 | Train both with K 200, 20 epochs | about 1 h and 1.4 h | |
-| 5 | Both against the current net at equal nodes, 1,000 pairs each, then the better one against it with an SPRT | 10-40 min | the SPRT accepts; else the current net stays |
-| 6 | The winner against m5b at 100 ms per move, 1,000 pairs | 21 min | the SPRT accepts: M6 gate |
+| 4 | Train both with K 200, 20 epochs | done 20.12.2026 | |
+| 5 | Both against the current net at equal nodes, 1,000 pairs each, then the better one against it with an SPRT | done 20.12.2026 | the SPRT accepts; else the current net stays |
+| 6 | The winner against m5b at 100 ms per move, 1,000 pairs | done 20.12.2026 | the SPRT accepts: M6 gate |
 | 7 | Data experiments on the same positions, one net each (below) | about 1-1.5 h each | |
 | 8 | M6b, speed of the net | code | pinned NPS gain and a timed SPRT win |
 | 9 | Generator changes (below), then v3 data | overnight | |
