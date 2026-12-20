@@ -1,6 +1,6 @@
 # Plan after the v2 data (19.12.2026)
 
-`data/v2` is being generated until 20.12.2026 14:00 with net
+`data/v2` was generated until 20.12.2026 14:00 with net
 `v1k200_f6b03b6ffed0` at 10,000 nodes per move. Times are estimates from rates
 measured on the Apple M5 Pro: training 0.91M positions per second, matches at
 50,000 nodes about 5 minutes per 1,000 pairs when the two sides are close.
@@ -39,8 +39,8 @@ stay. Three other problems looked bigger:
 | | Step | Time | Goes on when |
 |---|---|---|---|
 | 1 | Trainer: copy the last trained countdown rows up. Patch the current net the same way and play it against the old one | done 20.12.2026 | the early error is as low as above, and the match is not a loss |
-| 2 | Check v2: replay a sample of games through the oracle, share per countdown, copies | 5 min | no bad record |
-| 3 | Pack v2 alone, and v1 and v2 together | 2 min | |
+| 2 | Check v2: replay a sample of games through the oracle, share per countdown, copies | done 20.12.2026 | no bad record |
+| 3 | Pack v2 alone, and v1 and v2 together | done 20.12.2026 | |
 | 4 | Train both with K 200, 20 epochs | about 1 h and 1.4 h | |
 | 5 | Both against the current net at equal nodes, 1,000 pairs each, then the better one against it with an SPRT | 10-40 min | the SPRT accepts; else the current net stays |
 | 6 | The winner against m5b at 100 ms per move, 1,000 pairs | 21 min | the SPRT accepts: M6 gate |
@@ -52,6 +52,23 @@ stay. Three other problems looked bigger:
 
 M6b comes before the v3 data because a faster net makes more games in the same
 night. With a net the engine runs at about half the nodes per second.
+
+## The v2 data (20.12.2026)
+
+19.2 hours on an Apple M5 Pro, 3,755 positions per second on average.
+
+| | v1 | v2 | v1 and v2 |
+|---|---|---|---|
+| games | 1,429,000 | 3,073,800 | 4,502,800 |
+| copied games | 292,712 (20.5 %) | 45,830 (1.5 %) | 338,801 (7.5 %) |
+| records | 125,107,385 | 259,100,045 | 384,207,430 |
+| training positions | 60,519,374 | 151,591,285 | 212,110,659 |
+| validation positions | 1,234,682 | 3,082,944 | 4,317,626 |
+| training positions before the drop | 23.2 % | 23.2 % | 23.2 % |
+
+Check: 27,070 random games of v2 (2,282,722 records, 12 processes, 45
+seconds) were replayed through the oracle, none with an error. All 15,369
+shards have a whole number of records.
 
 ## More useful positions
 
