@@ -324,13 +324,15 @@ the drop also give every piece a second set of weights for the small board.
 **Last layers.** One copy for countdown 24-17, 16-9, 8-5 and 4-1, and after
 the drop one each for more than 15, 11-15, 7-10 and at most 6 pieces.
 
-**Kept sums.** The first layer is a sum of one row per piece. For each
-colour, king bucket and mirroring the engine keeps the last sum with the
-pieces it was made of. An evaluation compares those pieces with the board
-and adds or subtracts the difference, a few rows in a depth-first search.
-The search does not know about it, and the drop needs no special case: it
-only means another bucket. M6b will measure this against updates along the
-search path.
+**Kept sums.** The first layer is a sum of one row per piece. The engine
+keeps the sums of the last position evaluated at every ply, with the board
+they belong to. An evaluation compares its board with the one a ply up, which
+is usually the parent, and with the last one at its own ply, and adds or
+subtracts the pieces that differ from the closer one. If the king has changed
+its bucket, or both boards are more than 6 squares away, it starts from a
+second store with one sum per colour, king bucket and mirroring. The search
+only passes the ply, and the drop needs no special case. A wrong starting
+point costs time, never the score.
 
 **Kept scores.** A table of 2^18 entries (2 MB) holds finished scores by
 position and countdown. With `v12k200_df2c80e038b1` it answers 18 % of the

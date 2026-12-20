@@ -30,6 +30,7 @@
 #define NN_L1 16
 #define NN_L2 32
 #define NN_MAX_H 1024          /* H is a multiple of 32 */
+#define NN_MAX_PLY 256
 #define NN_MAX_SCORE 14000     /* cp; below KING_LOST_SCORE of eval.h */
 
 /* quantization: what the float 1.0 is */
@@ -85,9 +86,10 @@ extern int nnue_loaded;        /* 1 = eval() uses the net */
 
 int nnue_load(const char *path, char *err, int errlen);   /* 1 = ok, else no net */
 void nnue_unload(void);
-/* both kings must be on the board */
-int nnue_eval(const Pos *p);
+/* Both kings must be on the board. ply (0 to NN_MAX_PLY - 1) only helps to find
+ * a sum to start from, so any value gives the same score. */
+int nnue_eval(const Pos *p, int ply);
 /* the same, with a table of the scores already computed; needs p->rkey */
-int nnue_eval_kept(const Pos *p);
+int nnue_eval_kept(const Pos *p, int ply);
 /* the same from scratch in plain C: what nnue_eval must give (symtest) */
 int nnue_eval_ref(const Pos *p);

@@ -1,12 +1,17 @@
 /* nnue.c -- loads a net and evaluates with it (nnue.h has the shape).
  *
  * The first layer is the sum of one row per piece. It is kept, not
- * recomputed: for every perspective, king bucket and mirroring there is one
- * cached sum with the piece sets it belongs to. An evaluation compares them
- * with the board and adds or takes away only the pieces that differ. The
- * search walks the tree depth first, so that is a few pieces, and nothing in
- * the search has to know about it. The drop and a king move that changes the
- * bucket need no special case: they use another entry.
+ * recomputed, in two places, always with the board it belongs to:
+ *
+ *   slots   the last position worked out at every ply of the search. The one
+ *           a ply up is usually the parent, one move away.
+ *   cache   one sum per perspective, king bucket and mirroring. It serves
+ *           when the king bucket has changed, after the drop, and when no
+ *           slot is close.
+ *
+ * Every use compares the boards and adds or takes away the pieces that
+ * differ, so a stale entry costs time and never a wrong score, and the search
+ * tells the net nothing but the ply.
  *
  * All arithmetic is on integers, so the NEON, AVX2 and plain versions give
  * the same score; symtest checks that against nnue_eval_ref. */
@@ -44,9 +49,19 @@ static Stack stacks[NN_STACKS];
 
 typedef struct {
     ALIGN int16_t v[NN_MAX_H];
-    Bitboard pcs[2][6];                      /* the pieces v is the sum of */
+    ALIGN uint8_t board[64];                 /* the pieces v is the sum of */
 } Cached;
 static Cached cache[2][NN_BUCKETS][2];       /* [perspective][bucket][mirrored] */
+
+/* The sums of the last position the net had to work out at every ply. A score
+ * from the table below leaves the slot as it was. */
+typedef struct {
+    ALIGN int16_t v[2][NN_MAX_H];
+    ALIGN uint8_t board[64];
+    int8_t view[2];                          /* bucket * 2 + mirrored */
+} Slot;
+static Slot slots[NN_MAX_PLY];
+static ALIGN const int16_t zeros[NN_MAX_H];
 
 /* Scores of positions seen before: the upper 48 bits of the key and the
  * score. With v12k200_df2c80e038b1 it answers 18 % of the evaluations in the
@@ -197,8 +212,14 @@ int nnue_load(const char *path, char *err, int errlen)
         nnue_unload();
         return snprintf(err, errlen, "%s: %s", path, why), 0;
     }
-    memset(cache, 0, sizeof cache);          /* no pieces, sum 0 */
+    memset(cache, 0, sizeof cache);          /* sum 0 for an empty board */
+    for (int i = 0; i < 2 * NN_BUCKETS * 2; i++)
+        memset((&cache[0][0][0])[i].board, EMPTY, 64);
     memset(kept, 0, sizeof kept);
+    for (int i = 0; i < NN_MAX_PLY; i++) {
+        memset(slots[i].board, EMPTY, 64);
+        slots[i].view[0] = slots[i].view[1] = -1;
+    }
     nnue_loaded = 1;
     return 1;
 }
@@ -240,29 +261,101 @@ static void change(int16_t *restrict v, const int16_t **add, int na, const int16
     }
 }
 
-/* the sum over the pieces of p, from colour c */
-static const int16_t *pieces_sum(const Pos *p, int c)
+/* the squares on which two boards differ */
+static inline Bitboard board_diff(const uint8_t *a, const uint8_t *b)
 {
-    View w = view_of(p, c);
-    Cached *e = &cache[c][w.bucket][w.orient & 1];
+#if USE_NEON
+    static const uint8_t BIT[16] = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
+    const uint8x16_t bit = vld1q_u8(BIT);
+    uint8x16_t d[4];
+    for (int i = 0; i < 4; i++)
+        d[i] = vbicq_u8(bit, vceqq_u8(vld1q_u8(a + 16 * i), vld1q_u8(b + 16 * i)));
+    uint8x16_t s = vpaddq_u8(vpaddq_u8(d[0], d[1]), vpaddq_u8(d[2], d[3]));
+    return vgetq_lane_u64(vreinterpretq_u64_u8(vpaddq_u8(s, s)), 0);
+#elif USE_AVX2
+    uint32_t same[2];
+    for (int i = 0; i < 2; i++)
+        same[i] = (uint32_t)_mm256_movemask_epi8(
+            _mm256_cmpeq_epi8(_mm256_loadu_si256((const __m256i *)(a + 32 * i)),
+                              _mm256_loadu_si256((const __m256i *)(b + 32 * i))));
+    return ~((Bitboard)same[1] << 32 | same[0]);
+#else
+    Bitboard d = 0;
+    for (int sq = 0; sq < 64; sq++)
+        d |= (Bitboard)(a[sq] != b[sq]) << sq;
+    return d;
+#endif
+}
+
+/* out = in + the rows that turn board `from` into `to` on the squares d */
+static void update(int16_t *out, const int16_t *in, const uint8_t *from, const uint8_t *to,
+                   Bitboard d, int c, View w)
+{
     const int16_t *add[64], *sub[64];
     int na = 0, ns = 0;
-    for (int pc = 0; pc < 12; pc++) {
-        Bitboard now = p->pcs[pc / 6][pc % 6], old = e->pcs[pc / 6][pc % 6], b = now ^ old;
-        if (!b)
-            continue;
-        e->pcs[pc / 6][pc % 6] = now;
-        while (b) {
-            int sq = pop_lsb(&b);
-            const int16_t *row = ft + (size_t)nn_feature(c, w.bucket, w.orient, pc, sq) * H;
-            if (now >> sq & 1)
-                add[na++] = row;
-            else
-                sub[ns++] = row;
+    while (d) {
+        int sq = pop_lsb(&d), old = from[sq], now = to[sq];
+        if (old != EMPTY)
+            sub[ns++] = ft + (size_t)nn_feature(c, w.bucket, w.orient, old, sq) * H;
+        if (now != EMPTY)
+            add[na++] = ft + (size_t)nn_feature(c, w.bucket, w.orient, now, sq) * H;
+    }
+    if (out != in)
+        memcpy(out, in, (size_t)H * sizeof *out);
+    change(out, add, na, sub, ns);
+}
+
+/* the same when one piece went from src to dst, the usual case; out != in.
+ * Without a capture the second row to take away is all zeros, which is faster
+ * than a branch the CPU cannot predict. */
+static inline void update_move(int16_t *restrict out, const int16_t *in, const uint8_t *from,
+                               const uint8_t *to, int src, int dst, int c, View w)
+{
+    const int16_t *a = ft + (size_t)nn_feature(c, w.bucket, w.orient, to[dst], dst) * H;
+    const int16_t *s = ft + (size_t)nn_feature(c, w.bucket, w.orient, from[src], src) * H;
+    const int16_t *x = ft + (size_t)nn_feature(c, w.bucket, w.orient, from[dst] % EMPTY, dst) * H;
+    x = from[dst] == EMPTY ? zeros : x;
+    for (int i = 0; i < H; i++)
+        out[i] = (int16_t)(in[i] + a[i] - s[i] - x[i]);
+}
+
+/* fills slots[ply] for p */
+static const Slot *sums(const Pos *p, int ply)
+{
+    Slot *me = &slots[ply], *near = me;
+    Bitboard d = board_diff(me->board, p->board);
+    if (ply) {
+        Bitboard e = board_diff(slots[ply - 1].board, p->board);
+        if (popcount(e) <= popcount(d)) {
+            d = e;
+            near = &slots[ply - 1];
         }
     }
-    change(e->v, add, na, sub, ns);
-    return e->v;
+    /* one move from the parent: two squares, one of them empty now */
+    int n = popcount(d), move = 0, src = 0, dst = 0;
+    if (n == 2 && near != me) {
+        int a = lsb(d), b = lsb(d & (d - 1));
+        src = p->board[a] == EMPTY ? a : b;
+        dst = a ^ b ^ src;
+        move = p->board[src] == EMPTY && p->board[dst] != EMPTY && near->board[src] != EMPTY;
+    }
+    for (int c = 0; c < 2; c++) {
+        View w = view_of(p, c);
+        int view = w.bucket * 2 + (w.orient & 1);
+        if (near->view[c] == view && move)
+            update_move(me->v[c], near->v[c], near->board, p->board, src, dst, c, w);
+        else if (near->view[c] == view && n <= 6)
+            update(me->v[c], near->v[c], near->board, p->board, d, c, w);
+        else {
+            Cached *k = &cache[c][w.bucket][w.orient & 1];
+            update(k->v, k->v, k->board, p->board, board_diff(k->board, p->board), c, w);
+            memcpy(k->board, p->board, 64);
+            memcpy(me->v[c], k->v, (size_t)H * sizeof *k->v);
+        }
+        me->view[c] = (int8_t)view;
+    }
+    memcpy(me->board, p->board, 64);
+    return me;
 }
 
 /* clamp to 0..QA, square, scale to 0..QU */
@@ -383,21 +476,22 @@ static int small_layers(const uint8_t *u, const Stack *st)
     return (int)(v > NN_MAX_SCORE ? NN_MAX_SCORE : v < -NN_MAX_SCORE ? -NN_MAX_SCORE : v);
 }
 
-int nnue_eval(const Pos *p)
+int nnue_eval(const Pos *p, int ply)
 {
     ALIGN uint8_t u[2 * NN_MAX_H];
     const int16_t *cd = count_row + p->countdown * H;
-    activate(pieces_sum(p, p->side), cd, u);
-    activate(pieces_sum(p, !p->side), cd, u + H);
+    const Slot *s = sums(p, ply);
+    activate(s->v[p->side], cd, u);
+    activate(s->v[!p->side], cd, u + H);
     return small_layers(u, &stacks[nn_stack(p->countdown, popcount(p->all))]);
 }
 
-int nnue_eval_kept(const Pos *p)
+int nnue_eval_kept(const Pos *p, int ply)
 {
     uint64_t key = pos_tt_key(p), *e = &kept[key & (KEPT_SIZE - 1)];
     if ((*e ^ key) >> 16 == 0)
         return (int16_t)*e;
-    int s = nnue_eval(p);
+    int s = nnue_eval(p, ply);
     *e = (key & ~0xFFFFULL) | (uint16_t)s;
     return s;
 }

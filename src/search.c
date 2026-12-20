@@ -40,11 +40,14 @@
 #include <string.h>
 #include <time.h>
 #include "eval.h"
+#include "nnue.h"
 #include "movegen.h"
 #include "search.h"
 
 #include <math.h>
 #include <strings.h>
+
+_Static_assert(MAX_PLY <= NN_MAX_PLY, "the net keeps sums for every ply");
 
 #define INF (MATE + 1)
 #define EVAL_NONE (-INF - 1)
@@ -535,7 +538,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
     if (p->result != RES_NONE)
         return terminal_score(p, ply);
     if (ply >= MAX_PLY - 1)
-        return eval(p);
+        return eval(p, ply);
     Move ml[MAX_MOVES];
     int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
@@ -546,7 +549,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
         if (!n)
             return p->checkers ? -MATE + ply : 0;
     } else {
-        best = stand = eval(p);
+        best = stand = eval(p, ply);
         if (best >= beta)
             return has_legal(p) ? best : 0;
         n = gen_noisy(p, ml);
@@ -635,7 +638,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     if (ply && is_repetition(p))
         return 0;
     if (ply >= MAX_PLY - 1)
-        return eval(p);
+        return eval(p, ply);
     if (ply) {   /* mate-distance pruning */
         if (alpha < -MATE + ply)
             alpha = -MATE + ply;
@@ -694,7 +697,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     int static_eval = EVAL_NONE, peval = EVAL_NONE;
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
                       opt_improving || opt_corr_hist)) {
-        static_eval = peval = eval(p);
+        static_eval = peval = eval(p, ply);
         if (opt_corr_hist) {
             int cv = corr_hist[corr_index(p)] / CORR_GRAIN;
             peval += cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv;

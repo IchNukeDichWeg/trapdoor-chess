@@ -21,8 +21,9 @@ typedef struct {
 extern const EvalWeights EVAL_HAND, EVAL_TUNED;
 extern int opt_tuned_eval;   /* UCI option TunedEval: which of the two eval() uses */
 
-/* the net if one is loaded (nnue.h), else the hand-written eval */
-int eval(const Pos *p);
+/* the net if one is loaded (nnue.h), else the hand-written eval; ply is the
+ * distance from the root, 0 outside a search */
+int eval(const Pos *p, int ply);
 /* the hand-written eval; *fixed = 1 when a doomed king decides the score */
 int eval_hand(const Pos *p, int *fixed);
 

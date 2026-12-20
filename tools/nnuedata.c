@@ -265,7 +265,7 @@ const char *nd_eval(const char *path, const Sample *all, const int64_t *idx, int
             p.occ[pc / 6] |= 1ULL << sq;
         }
         p.rkey = pos_rkey_scratch(&p);   /* the table of kept scores looks at it */
-        score[i] = eval(&p);
+        score[i] = eval(&p, 0);
     }
     nnue_unload();
     return NULL;

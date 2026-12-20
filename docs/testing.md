@@ -22,7 +22,7 @@ point the same suite at a broken build.
 | `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt`; 600 small positions at depth 6 give the hash in `tests/search_signature.txt` | 6 s |
 | `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
 | `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
-| `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 638 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 10 damaged or foreign files are refused | 4 s |
+| `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 642 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 17 damaged, foreign or overflowing files are refused, and the largest sums that fit are accepted | 4 s |
 | `tests/test_traindata.py` | 6.3 | 80 self-play games, the same games behind other opening moves (copies) and with other scores (not copies): kept positions, counts, split by game and start position, features, countdown, stack and target equal a second implementation, and a net scores a sample as the engine scores the position, countdown rows without data are filled | 1 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
@@ -168,9 +168,22 @@ on 20.12.2026, all caught: scored openings use the result; opening positions
 used again; the random move decides what is noisy; the opening is part of the
 game.
 
-The AVX2 and the plain C code ran through `test_nnue.py` as x86-64 builds
-under Rosetta on the M5 Pro (19.12.2026, all passed). `make test` covers only
-the vector code of the machine it runs on.
+The M6b bugs (20.12.2026) ran against the same suites, all caught: a captured
+piece stays in the kept sum; the mirrored view uses the parent's sum; a move
+into another king bucket uses the parent's sum; the score table forgets the
+countdown; the score table survives a new net; the parents' sums survive a new
+net; sums that overflow 32 bits are accepted; the second-layer bias or the
+last-layer bias is left out of the range check; the piece sums are checked for
+30 pieces; negative weights are left out of the range check; a bias that wraps
+around is accepted; the largest biases wrap around; no cap on the score.
+
+No suite notices when a kept sum or score is never used again, because the
+scores stay right and only the speed is lost. `tools/speed.py` is the check
+for that.
+
+`make test` runs the net code of this machine's vector unit and the plain C
+loops (`make plain`). The AVX2 code ran through `test_nnue.py` as an x86-64
+build under Rosetta on the M5 Pro (20.12.2026, all passed).
 
 ## The drop tactics suite (gate 4.5)
 

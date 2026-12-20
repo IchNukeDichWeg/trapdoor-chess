@@ -416,20 +416,20 @@ static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
 
 /* gate 4.4: the flipped position must have the same eval (side to move's
  * view) and the mirrored move list. Returns 0 if consistent. */
-static int sym_check(const Pos *p, char *why, int whylen)
+static int sym_check(const Pos *p, int ply, char *why, int whylen)
 {
     Pos f, ff;
     pos_flip(p, &f);
     pos_flip(&f, &ff);
     if (!pos_verify(&f) || ff.rkey != p->rkey || memcmp(ff.board, p->board, 64))
         return snprintf(why, whylen, "flip is not consistent"), 1;
-    int e1 = eval(p), e2 = eval(&f);
+    int e1 = eval(p, ply), e2 = eval(&f, 0);
     if (e1 != e2)
         return snprintf(why, whylen, "eval %d, flipped %d", e1, e2), 1;
-    if (nnue_loaded && p->result == RES_NONE) {   /* vector code and cached sums */
-        int got = nnue_eval_kept(p), want = nnue_eval_ref(p);
+    if (nnue_loaded && p->result == RES_NONE) {   /* vector code and kept sums */
+        int got = nnue_eval_kept(p, ply), want = nnue_eval_ref(p);
         if (got == want)
-            got = nnue_eval(p);
+            got = nnue_eval(p, ply);
         if (got != want)
             return snprintf(why, whylen, "net %d, from scratch %d", got, want), 1;
     }
@@ -473,7 +473,7 @@ static void cmd_symtest(char *args)
         else if (pos_status(&p, &term) != RES_DRAW)
             bad = snprintf(why, sizeof why, "not a stalemate");
         else
-            bad = sym_check(&p, why, sizeof why);
+            bad = sym_check(&p, 0, why, sizeof why);
         if (bad) {
             fails++;
             printf("info string symtest FAIL %s: %s\n", SYM_FENS[i], why);
@@ -484,7 +484,7 @@ static void cmd_symtest(char *args)
         pos_set_fen(&p, START_FEN, err, sizeof err);
         for (int ply = 0; ply < 300; ply++) {
             plies++;
-            int bad = sym_check(&p, why, sizeof why);
+            int bad = sym_check(&p, ply % NN_MAX_PLY, why, sizeof why);
             if (!bad && plies % 389 == 0 && p.result == RES_NONE) {
                 /* the search too: same score at a fixed depth from a clean
                  * state (killers, history, TT), on the flipped position */
@@ -653,7 +653,7 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "perftbench")) {
         cmd_perftbench();
     } else if (!strcmp(cmd, "eval")) {
-        printf("eval %d\n", eval(&game.pos[game.n]));
+        printf("eval %d\n", eval(&game.pos[game.n], 0));
     } else if (!strcmp(cmd, "datagen")) {
         cmd_datagen(args);
     } else if (!strcmp(cmd, "symtest")) {
