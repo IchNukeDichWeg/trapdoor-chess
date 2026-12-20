@@ -23,7 +23,7 @@ integration.
 | M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | done 19.12.2026 |
 | M6 | NNUE, iterated | in progress: the second net beats M5b by +234.12 +/- 13.38 Elo at 100 ms per move, so the gate is passed. More rounds follow until one brings less than 20 Elo (`docs/plan_m6.md`) |
 | M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | done 20.12.2026: +45.42 % nodes per CPU second with the same search, +25.58 +/- 5.99 Elo at 100 ms per move. The PGO build waits until the net ships with the engine |
-| M7 | Opening book, time management, Lazy SMP scaling | in progress: Lazy SMP works (option `Threads`), 4 threads beat 1 by +71.95 +/- 22.48 Elo at 50 ms per move. Book and time management are open |
+| M7 | Opening book, time management, Lazy SMP scaling | in progress: Lazy SMP works (option `Threads`), 4 threads beat 1 by +71.95 +/- 22.48 Elo at 50 ms per move. Time management: `stop` and `go infinite`, more time where the move is unclear, +25.02 +/- 7.07 Elo on a node clock. The book is open |
 
 M5b and M6b are not in the original prompt. M5b comes before M6 because
 the net needs a lot of self-play, and faster search means more games per

@@ -111,6 +111,17 @@ def main():
             e.proc.kill()
             check(False, f"{name}: quit ends an infinite search")
 
+        # the time options at their extremes never spend more than the hard
+        # limit, half of the clock less 50 ms: on the node clock that is exact
+        fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 4"
+        opts = ["NodesTime 200", "TimeNodes true", "TimeStable true", "TimeScore true",
+                "TimeDrop 200", "TimeMoves 5", "TimeHard 10", "TimeNext 200"]
+        script = "".join(f"setoption name {o.split()[0]} value {o.split()[1]}\n" for o in opts)
+        clocks = (300, 1000, 5000)
+        script += "".join(f"position fen {fen}\ngo wtime {c} btime {c} winc 10\n" for c in clocks)
+        totals = [int(l.split()[2]) for l in feed(path, script).splitlines() if l.startswith("info nodes")]
+        check(len(totals) == 3 and all(n <= (c - 50) / 2 * 200 + 1024 for n, c in zip(totals, clocks)),
+              f"{name}: extreme time options stay inside the clock ({totals} nodes)")
         # the end of the input: a search with a limit finishes
         out = feed(path, "go depth 6\n")
         check("info depth 6" in out and "bestmove" in out, f"{name}: go as the last line finishes")

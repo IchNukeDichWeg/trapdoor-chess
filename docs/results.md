@@ -315,3 +315,34 @@ Helpers that skip depths (three runs each, speedup to depth 15):
 
 One thread searches the same tree as before (bench 122,079). The speed over 300
 game positions, -0.70 %, is within the noise of that measurement (0.7 %).
+
+## Time use per move (M7, 20.12.2026)
+
+Instrument: a clock that counts nodes (`tools/match.py --clock 2+0.02
+--nodes-time 1000`, 1,000 nodes per millisecond, so about the real speed of the
+net at a third of the time). The games do not depend on the load of the machine;
+another program kept 8 cores busy during these runs. Net `v12k200` on both
+sides, `trapdoor_2-6_seed2_20k.epd`, a fixed number of pairs, no early stop.
+`PartialIter` was measured at 10,000 nodes per move instead, because it acts only
+when the hard limit cuts a depth.
+
+| Test | Base | Pairs | Elo | Ptnml |
+|---|---|---|---|---|
+| PartialIter, 10,000 nodes | off | 1,500 | +11.59 +/- 4.94 | 15 / 109 / 1,172 / 169 / 35 |
+| PartialIter, node clock | off | 800 | +0.22 +/- 0.74 | 0 / 1 / 797 / 2 / 0 |
+| TimeMoves 22 | 30 | 800 | +9.34 +/- 6.88 | 7 / 86 / 567 / 137 / 3 |
+| all of the bundle and TimeMoves 22 | TimeMoves 30 | 800 | **+25.02 +/- 7.07** | 2 / 70 / 550 / 167 / 11 |
+| TimeNodes | TimeMoves 22 | 800 | +7.17 +/- 7.00 | 7 / 88 / 580 / 115 / 10 |
+| TimeStable | TimeMoves 22 | 800 | +1.09 +/- 6.77 | 3 / 103 / 592 / 90 / 12 |
+| TimeScore | TimeMoves 22 | 800 | -0.87 +/- 6.71 | 10 / 88 / 606 / 88 / 8 |
+| TimeDrop 30 | TimeMoves 22 | 800 | -1.52 +/- 4.95 | 2 / 64 / 674 / 59 / 1 |
+| the bundle (the four above) | TimeMoves 22 | 1,200 | +13.76 +/- 5.86 | 6 / 129 / 851 / 192 / 22 |
+| the bundle | TimeMoves 22 and TimeNodes | 1,200 | +12.17 +/- 5.33 | 2 / 118 / 887 / 180 / 13 |
+
+Alone, only TimeNodes showed a gain, and that one inside the error. Together the
+four gain more than the sum of their single results, so they ship as a bundle.
+Which of them it needs is not measured. The defaults are the bundle,
+TimeMoves 22 and PartialIter. No match with a real clock was run on this
+version, because the busy machine made engines lose on time. After the review
+two details changed without a new match: the stability count starts at depth 2,
+and PartialIter acts in the main thread only.

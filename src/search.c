@@ -67,6 +67,9 @@ static int opt_qs_drop_all = 0, opt_aspiration = 1, opt_check_ext, opt_null = 1,
 /* > 0: the clock counts nodes, this many per millisecond. Matches with a clock
  * then give the same games on a busy machine (tools/match.py --nodes-time). */
 static int opt_nodes_time;
+/* time use per move (M7, docs/results.md), measured on the node clock */
+static int opt_partial = 1, opt_time_nodes = 1, opt_time_stable = 1, opt_time_score = 1;
+static int opt_time_drop = 30, opt_time_moves = 22, opt_time_hard = 4, opt_time_next = 60;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -100,6 +103,14 @@ static const struct {
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
+    {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
+    {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
+    {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
+    {"TimeScore", &opt_time_score, 0, 1, "on in the time bundle, NULL alone"},
+    {"TimeDrop", &opt_time_drop, 0, 200, "30 % in the time bundle, NULL alone"},
+    {"TimeMoves", &opt_time_moves, 5, 100, "22 CONFIRMED over 30"},
+    {"TimeHard", &opt_time_hard, 2, 10, "4, not tuned"},
+    {"TimeNext", &opt_time_next, 10, 200, "60 %, not tuned"},
     {"NodesTime", &opt_nodes_time, 0, 1000000, "a measuring tool: nodes per ms on the clock"},
     {"TunedEval", &opt_tuned_eval, 0, 1, "CONFIRMED, the M5 gate; off = the hand weights"},
 };
@@ -198,6 +209,7 @@ typedef struct {
     uint64_t others;           /* nodes of the other threads, a moment ago */
     double t0, soft, hard;
     int use_time, stop;
+    int clock;                 /* the time comes from a clock, not movetime */
     const _Atomic uint64_t *asked;   /* Limits.stopped */
     uint64_t go_id;                  /* Limits.id */
     uint64_t keys[MAX_KEYS];
@@ -212,6 +224,7 @@ typedef struct {
     int root_depth;
     Pos root;
     int max_depth;
+    uint64_t root_nodes[64 * 64];   /* of each root move, in this iteration */
     SearchResult found;        /* of the last depth searched to its end */
     Move found_pv[MAX_PLY];
     int found_len;
@@ -1042,6 +1055,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         S->keys[S->nkeys++] = c.rkey;
         S->pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s;
+        uint64_t before = S->nodes;
         if (searched == 0) {
             s = -search(S, &c, -beta, -alpha, nd, ply + 1, 0);
         } else {
@@ -1069,6 +1083,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
         S->nkeys--;
         searched++;
+        if (!ply)
+            S->root_nodes[MOVE_FROM(m) * 64 + MOVE_TO(m)] += S->nodes - before;
         if (S->stop)
             return 0;
         if (s > best) {
@@ -1163,21 +1179,48 @@ static int skips(int id, int d)
     return (d + PHASE[i]) / SIZE[i] % 2;
 }
 
+/* How much of the planned time this move deserves, after an iteration: more
+ * when the best move took a small part of the nodes, changed lately or the
+ * score fell over the last three depths, less in the opposite cases. */
+static double time_scale(const Search *S, uint64_t iter_nodes, int stable, const int *scores, int d)
+{
+    double f = 1;
+    if (opt_time_nodes && iter_nodes) {
+        Move b = S->found.best;
+        double part = (double)S->root_nodes[MOVE_FROM(b) * 64 + MOVE_TO(b)] / (double)iter_nodes;
+        f *= 1.75 - 1.15 * part;
+    }
+    if (opt_time_stable)
+        f *= 1.3 - 0.07 * (stable < 8 ? stable : 8);
+    if (opt_time_score && d > 4) {
+        double drop = (scores[d - 3] - scores[d]) / 100.0;
+        f *= drop > 0.8 ? 1.6 : drop < -0.2 ? 0.95 : 0.95 + (drop + 0.2) * 0.65;
+    }
+    return f;
+}
+
 /* Iterative deepening from S->root, the whole work of one thread. */
 static void deepen(Search *S, int only_move, int print)
 {
     const Pos *root = &S->root;
-    int prev = 0;
+    int prev = 0, stable = 0, scores[MAX_PLY];
+    Move partial = 0;
     assert(S->nkeys > 0 && S->keys[S->nkeys - 1] == root->rkey);
     for (int d = 1; d <= S->max_depth; d++) {
         if (S->id && d > 1 && d < S->max_depth && skips(S->id, d))
             continue;
         S->root_depth = d;
         int s;
+        uint64_t start = S->nodes;
+        Move was = S->found.best;
+        partial = 0;
+        memset(S->root_nodes, 0, sizeof S->root_nodes);
         if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
             int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
             for (;;) {
                 s = search(S, root, lo, hi, d, 0, 0);
+                if (S->pvlen[0] > 0)
+                    partial = S->pv[0][0];
                 if (S->stop)
                     break;
                 if (s <= lo)
@@ -1192,9 +1235,17 @@ static void deepen(Search *S, int only_move, int print)
             }
         } else {
             s = search(S, root, -INF, INF, d, 0, 0);
+            if (S->pvlen[0] > 0)
+                partial = S->pv[0][0];
         }
-        if (S->stop && (d > 1 || S->id))
+        if (S->stop && (d > 1 || S->id)) {
+            /* main thread only: a helper's choice goes by its finished depth */
+            if (opt_partial && !S->id && partial && partial != S->found.best) {
+                S->found.best = S->found_pv[0] = partial;
+                S->found_len = 1;
+            }
             break;
+        }
         assert(!S->id || !S->stop);   /* a helper's result is a finished depth */
         prev = s;
         S->found.score = s;
@@ -1206,12 +1257,15 @@ static void deepen(Search *S, int only_move, int print)
         }
         if (S->id)
             continue;
+        stable = d > 1 && S->found.best == was ? stable + 1 : 0;   /* at depth 1 was is a stand-in */
+        scores[d] = s;
         double dt = elapsed(S, S->nodes + S->others);
         if (print && !S->stop)   /* a depth 1 cut short has no real score */
             print_info(S, S->nodes + S->others, dt);
         if (S->stop)
             break;
-        if (S->use_time && dt >= S->soft * 0.6)
+        if (S->use_time && dt >= S->soft * opt_time_next / 100 *
+            (S->clock ? time_scale(S, S->nodes - start, stable, scores, d) : 1))
             break;
         if (only_move && S->use_time)
             break;
@@ -1270,7 +1324,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     S->stop = 0;
     S->node_limit = lim->nodes;
     S->t0 = now_s();
-    S->use_time = 0;
+    S->use_time = S->clock = 0;
     S->asked = lim->stopped;
     S->go_id = lim->id;
     int t = root->side == WHITE ? lim->wtime : lim->btime;
@@ -1286,9 +1340,11 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         if (t < 0)
             t = 30 * DEFAULT_MOVETIME;
         /* a first time plan; M7 spends more around moves 8-13 */
-        int mtg = lim->movestogo > 0 ? lim->movestogo : 30;
+        int mtg = lim->movestogo > 0 ? lim->movestogo : opt_time_moves;
         double soft = (t / (double)mtg + inc * 0.75) / 1000.0;
-        double hard = soft * 4;
+        if (root->countdown >= 1 && root->countdown <= 10)
+            soft *= 1 + opt_time_drop / 100.0;
+        double hard = soft * opt_time_hard;
         double cap = (t - 50) / 1000.0 * 0.5;
         if (hard > cap)
             hard = cap;
@@ -1296,7 +1352,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
             hard = 0.005;
         if (soft > hard)
             soft = hard;
-        S->use_time = 1;
+        S->use_time = S->clock = 1;
         S->soft = soft;
         S->hard = hard;
     }

@@ -111,9 +111,19 @@ asserts it. Where late-move or futility pruning is about to drop the quiet
 moves, only the ones that give check are scored. The order is the one of the
 full list, except that each stage reads the history tables when it starts.
 
-Time: `movetime`, or with a clock `time / movestogo (30) + 0.75 * inc` as
-the soft limit and 4x that (at most half the clock) as the hard limit. M7
-spends more time around moves 8-13.
+Time: `movetime`, or with a clock `time / movestogo (22) + 0.75 * inc` as the
+plan for the move and 4x that (at most half the clock less 50 ms) as the hard
+limit, at which the search stops. Before the drop (countdown 1-10) the plan is
+30 % larger. After each depth a new depth starts only if less than 60 % of the
+plan, times a factor, is used up (with `movetime` the factor is 1). The factor grows when the best move took a
+small part of the depth's nodes (1.75 - 1.15 x its part), when the best move
+changed lately (1.3 - 0.07 per depth it stayed, at most 8), and when the score
+fell over the last three depths (up to 1.6 for 80 cp). When the hard limit cuts
+a depth, the best move found in it so far is played if it differs from the
+last finished depth's (`PartialIter`, main thread only; no info line shows
+that move, and the four promotions of a pawn share one node count). Each of these has its option
+(`TimeNodes`, `TimeStable`, `TimeScore`, `TimeDrop`, `TimeMoves`, `TimeHard`,
+`TimeNext`, `PartialIter`).
 
 ## Search features (M4)
 
