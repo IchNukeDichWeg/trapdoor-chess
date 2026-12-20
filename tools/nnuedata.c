@@ -55,6 +55,7 @@ _Static_assert(sizeof(Sample) == 32, "train.py reads 32-byte samples");
 enum { N_READ, N_GAMES, N_COPIES, N_OPENING, N_CHECK, N_NOISY, N_MATE, N_DOOMED, N_REPEAT,
        N_TRAIN, N_VAL, N_COUNTS_OUT };
 
+static NNState nn;
 static uint64_t *seen;
 static size_t nseen;
 
@@ -265,7 +266,7 @@ const char *nd_eval(const char *path, const Sample *all, const int64_t *idx, int
             p.occ[pc / 6] |= 1ULL << sq;
         }
         p.rkey = pos_rkey_scratch(&p);   /* the table of kept scores looks at it */
-        score[i] = eval(&p, 0);
+        score[i] = eval(&p, &nn, 0);
     }
     nnue_unload();
     return NULL;

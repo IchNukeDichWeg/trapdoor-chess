@@ -213,7 +213,7 @@ int eval_hand(const Pos *p, int *fixed)
     return p->side == WHITE ? s : -s;
 }
 
-int eval(const Pos *p, int ply)
+int eval(const Pos *p, NNState *st, int ply)
 {
     int fixed;
     if (!nnue_loaded || p->result != RES_NONE)   /* a fallen king: no net input */
@@ -225,7 +225,7 @@ int eval(const Pos *p, int ply)
         if (fixed)
             return s;
     }
-    return nnue_eval_kept(p, ply);
+    return nnue_eval_kept(p, st, ply);
 }
 
 int eval_trace(const Pos *p, const EvalWeights *w, int *coef, int *fixed)

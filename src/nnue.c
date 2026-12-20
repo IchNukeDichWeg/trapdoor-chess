@@ -1,7 +1,8 @@
 /* nnue.c -- loads a net and evaluates with it (nnue.h has the shape).
  *
  * The first layer is the sum of one row per piece. It is kept, not
- * recomputed, in two places, always with the board it belongs to:
+ * recomputed, in two places of the caller's NNState, always with the board it
+ * belongs to:
  *
  *   slots   the last position worked out at every ply of the search. The one
  *           a ply up is usually the parent, one move away.
@@ -48,20 +49,6 @@ typedef struct {
 } Stack;
 static Stack stacks[NN_STACKS];
 
-typedef struct {
-    ALIGN int16_t v[NN_MAX_H];
-    ALIGN uint8_t board[64];                 /* the pieces v is the sum of */
-} Cached;
-static Cached cache[2][NN_BUCKETS][2];       /* [perspective][bucket][mirrored] */
-
-/* The sums of the last position the net had to work out at every ply. A score
- * from the table below leaves the slot as it was. */
-typedef struct {
-    ALIGN int16_t v[2][NN_MAX_H];
-    ALIGN uint8_t board[64];
-    int8_t view[2];                          /* bucket * 2 + mirrored */
-} Slot;
-static Slot slots[NN_MAX_PLY];
 static ALIGN const int16_t zeros[NN_MAX_H];
 
 /* Scores of positions seen before: the upper 48 bits of the key and the
@@ -69,6 +56,7 @@ static ALIGN const int16_t zeros[NN_MAX_H];
  * searches of tools/speed.py (depth 13), mostly in the quiescence search,
  * which does not use the hash table. */
 uint64_t nnue_kept[NN_KEPT_SIZE];
+static int net_id;                           /* counts the nets loaded */
 
 /* ---- loading ----------------------------------------------------------- */
 
@@ -212,16 +200,23 @@ int nnue_load(const char *path, char *err, int errlen)
         nnue_unload();
         return snprintf(err, errlen, "%s: %s", path, why), 0;
     }
-    memset(cache, 0, sizeof cache);          /* sum 0 for an empty board */
-    for (int i = 0; i < 2 * NN_BUCKETS * 2; i++)
-        memset((&cache[0][0][0])[i].board, EMPTY, 64);
     memset(nnue_kept, 0, sizeof nnue_kept);
-    for (int i = 0; i < NN_MAX_PLY; i++) {
-        memset(slots[i].board, EMPTY, 64);
-        slots[i].view[0] = slots[i].view[1] = -1;
-    }
+    net_id++;
     nnue_loaded = 1;
     return 1;
+}
+
+/* makes st empty, with nothing in it from the net before */
+static void start_state(NNState *st)
+{
+    memset(st->cache, 0, sizeof st->cache);  /* sum 0 for an empty board */
+    for (int i = 0; i < 2 * NN_BUCKETS * 2; i++)
+        memset((&st->cache[0][0][0])[i].board, EMPTY, 64);
+    for (int i = 0; i < NN_MAX_PLY; i++) {
+        memset(st->slots[i].board, EMPTY, 64);
+        st->slots[i].view[0] = st->slots[i].view[1] = -1;
+    }
+    st->net_id = net_id;
 }
 
 /* ---- first layer ------------------------------------------------------- */
@@ -335,16 +330,16 @@ static inline void update_move(int16_t *restrict out, const int16_t *in, const u
         out[i] = (int16_t)(in[i] + a[i] - s[i] - x[i]);
 }
 
-/* fills slots[ply] for p */
-static const Slot *sums(const Pos *p, int ply)
+/* fills st->slots[ply] for p */
+static const NNSlot *sums(const Pos *p, NNState *st, int ply)
 {
-    Slot *me = &slots[ply], *near = me;
+    NNSlot *me = &st->slots[ply], *near = me;
     Bitboard d = board_diff(me->board, p->board);
     if (ply) {
-        Bitboard e = board_diff(slots[ply - 1].board, p->board);
+        Bitboard e = board_diff(st->slots[ply - 1].board, p->board);
         if (popcount(e) <= popcount(d)) {
             d = e;
-            near = &slots[ply - 1];
+            near = &st->slots[ply - 1];
         }
     }
     /* one move from the parent: two squares, one of them empty now */
@@ -363,7 +358,7 @@ static const Slot *sums(const Pos *p, int ply)
         else if (near->view[c] == view && n <= 6)
             update(me->v[c], near->v[c], near->board, p->board, d, c, w);
         else {
-            Cached *k = &cache[c][w.bucket][w.orient & 1];
+            NNCached *k = &st->cache[c][w.bucket][w.orient & 1];
             update(k->v, k->v, k->board, p->board, board_diff(k->board, p->board), c, w);
             memcpy(k->board, p->board, 64);
             memcpy(me->v[c], k->v, (size_t)H * sizeof *k->v);
@@ -492,22 +487,24 @@ static int small_layers(const uint8_t *u, const Stack *st)
     return (int)(v > NN_MAX_SCORE ? NN_MAX_SCORE : v < -NN_MAX_SCORE ? -NN_MAX_SCORE : v);
 }
 
-int nnue_eval(const Pos *p, int ply)
+int nnue_eval(const Pos *p, NNState *st, int ply)
 {
+    if (st->net_id != net_id)
+        start_state(st);
     ALIGN uint8_t u[2 * NN_MAX_H];
     const int16_t *cd = count_row + p->countdown * H;
-    const Slot *s = sums(p, ply);
+    const NNSlot *s = sums(p, st, ply);
     activate(s->v[p->side], cd, u);
     activate(s->v[!p->side], cd, u + H);
     return small_layers(u, &stacks[nn_stack(p->countdown, popcount(p->all))]);
 }
 
-int nnue_eval_kept(const Pos *p, int ply)
+int nnue_eval_kept(const Pos *p, NNState *st, int ply)
 {
     uint64_t key = pos_tt_key(p), *e = &nnue_kept[key & (NN_KEPT_SIZE - 1)];
     if ((*e ^ key) >> 16 == 0)
         return (int16_t)*e;
-    int s = nnue_eval(p, ply);
+    int s = nnue_eval(p, st, ply);
     *e = (key & ~0xFFFFULL) | (uint16_t)s;
     return s;
 }

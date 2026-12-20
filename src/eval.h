@@ -1,6 +1,7 @@
 /* eval.h -- the evaluation, side to move's view: a net, or the hand-written
  * one of PROMPT 5.3. */
 #pragma once
+#include "nnue.h"
 #include "position.h"
 
 #define KING_LOST_SCORE 15000   /* a king on the rim that cannot escape in time */
@@ -23,7 +24,7 @@ extern int opt_tuned_eval;   /* UCI option TunedEval: which of the two eval() us
 
 /* the net if one is loaded (nnue.h), else the hand-written eval; ply is the
  * distance from the root, 0 outside a search */
-int eval(const Pos *p, int ply);
+int eval(const Pos *p, NNState *st, int ply);
 /* the hand-written eval; *fixed = 1 when a doomed king decides the score */
 int eval_hand(const Pos *p, int *fixed);
 

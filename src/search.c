@@ -159,9 +159,6 @@ static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define CORR_CAP 64              /* cp the correction may move the eval */
 
 static int LMR[64][64];
-static int16_t capt_hist[12][64][6];       /* [piece][to][victim type] */
-static int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
-static int16_t corr_hist[CORR_SIZE];        /* side-to-move relative */
 #define NULL_MARK (-2)   /* pcto[] of a null move */
 #define DEFAULT_MOVETIME 1000   /* ms, for a go with no limit at all */
 #define MAX_KEYS (4096 + MAX_PLY + 8)
@@ -180,6 +177,8 @@ typedef struct {
 static TTEntry *tt;
 static size_t tt_mask;
 
+/* Everything one searching thread writes to, except the two tables all of
+ * them share: the hash table here and the net's table of scores. */
 typedef struct {
     uint64_t nodes, node_limit;
     double t0, soft, hard;
@@ -194,9 +193,13 @@ typedef struct {
     int seval[MAX_PLY + 2];    /* static eval per ply, EVAL_NONE in check */
     int pcto[MAX_PLY + 2];     /* piece * 64 + to of the move into ply, -1 none */
     int root_depth;
+    int16_t capt_hist[12][64][6];       /* [piece][to][victim type] */
+    int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
+    int16_t corr_hist[CORR_SIZE];       /* side-to-move relative */
+    NNState nn;
 } Search;
 
-static Search S;
+static Search main_thread;
 
 static double now_s(void)
 {
@@ -221,12 +224,13 @@ void tt_resize(int mb)
 
 void search_clear(void)
 {
+    Search *S = &main_thread;
     memset(tt, 0, (tt_mask + 1) * sizeof(TTEntry));
-    memset(S.killers, 0, sizeof S.killers);
-    memset(S.history, 0, sizeof S.history);
-    memset(capt_hist, 0, sizeof capt_hist);
-    memset(cont_hist, 0, sizeof cont_hist);
-    memset(corr_hist, 0, sizeof corr_hist);
+    memset(S->killers, 0, sizeof S->killers);
+    memset(S->history, 0, sizeof S->history);
+    memset(S->capt_hist, 0, sizeof S->capt_hist);
+    memset(S->cont_hist, 0, sizeof S->cont_hist);
+    memset(S->corr_hist, 0, sizeof S->corr_hist);
 }
 
 void search_init(void)
@@ -373,12 +377,12 @@ static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int 
     }
 }
 
-static void check_stop(void)
+static void check_stop(Search *S)
 {
-    if (S.node_limit && S.nodes >= S.node_limit)
-        S.stop = 1;
-    if (S.use_time && (S.nodes & 1023) == 0 && now_s() - S.t0 >= S.hard)
-        S.stop = 1;
+    if (S->node_limit && S->nodes >= S->node_limit)
+        S->stop = 1;
+    if (S->use_time && (S->nodes & 1023) == 0 && now_s() - S->t0 >= S->hard)
+        S->stop = 1;
 }
 
 /* the side whose king fell lost; both kings falling is a draw */
@@ -390,16 +394,16 @@ static int terminal_score(const Pos *p, int ply)
     return winner == p->side ? MATE - ply : -MATE + ply;
 }
 
-static int is_repetition(const Pos *p)
+static int is_repetition(const Search *S, const Pos *p)
 {
     /* keys[nkeys - 1] is p itself; only the same side to move can match */
-    int stop = S.nkeys - 1 - p->halfmove;
+    int stop = S->nkeys - 1 - p->halfmove;
     if (stop < 0)
         stop = 0;
     int seen = 0;
-    for (int i = S.nkeys - 3; i >= stop; i -= 2)
-        if (S.keys[i] == p->rkey) {
-            if (S.cds[i] == p->countdown || ++seen >= 2)
+    for (int i = S->nkeys - 3; i >= stop; i -= 2)
+        if (S->keys[i] == p->rkey) {
+            if (S->cds[i] == p->countdown || ++seen >= 2)
                 return 1;
         }
     return 0;
@@ -426,7 +430,8 @@ static inline int tiebreak(Move m, int side)
 
 /* sc[i] = the ordering score * 2^15 + the tiebreak, so no two are equal
  * and pick() compares one number */
-static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move ttm, int ply)
+static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+                        Move ttm, int ply)
 {
     for (int i = 0; i < n; i++) {
         Move m = ml[i];
@@ -438,20 +443,20 @@ static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move t
             int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
             v = 10000000 + PIECE_VALUE[victim] * 16 - pc % 6 + (MOVE_PROMO(m) == QUEEN) * 9000000;
             if (opt_capt_hist)
-                v += capt_hist[pc][to][victim] / 8;
+                v += S->capt_hist[pc][to][victim] / 8;
         } else if (MOVE_PROMO(m) == QUEEN) {
             v = 9000000;
-        } else if (m == S.killers[ply][0]) {
+        } else if (m == S->killers[ply][0]) {
             v = 8000000;
-        } else if (m == S.killers[ply][1]) {
+        } else if (m == S->killers[ply][1]) {
             v = 7900000;
         } else {
-            v = S.history[p->side][from][to];
+            v = S->history[p->side][from][to];
             if (opt_cont_hist) {
-                if (S.pcto[ply] >= 0)
-                    v += cont_hist[0][S.pcto[ply]][pc * 64 + to];
-                if (ply && S.pcto[ply - 1] >= 0)
-                    v += cont_hist[1][S.pcto[ply - 1]][pc * 64 + to];
+                if (S->pcto[ply] >= 0)
+                    v += S->cont_hist[0][S->pcto[ply]][pc * 64 + to];
+                if (ply && S->pcto[ply - 1] >= 0)
+                    v += S->cont_hist[1][S->pcto[ply - 1]][pc * 64 + to];
             }
             if (MOVE_PROMO(m))
                 v -= 1000000;   /* underpromotions last */
@@ -465,14 +470,15 @@ static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move t
 
 /* score_moves for a list of quiet moves without the TT move: the same scores, with
  * nothing for the CPU to guess per move */
-static void score_quiets(const Pos *p, const Move *ml, int64_t *sc, int n, int ply)
+static void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+                         int ply)
 {
     static const int16_t none[768];
-    const int *h = S.history[p->side][0];
-    const int16_t *c0 = opt_cont_hist && S.pcto[ply] >= 0 ? cont_hist[0][S.pcto[ply]] : none;
-    const int16_t *c1 = opt_cont_hist && ply && S.pcto[ply - 1] >= 0 ?
-                        cont_hist[1][S.pcto[ply - 1]] : none;
-    Move k0 = S.killers[ply][0], k1 = S.killers[ply][1];
+    const int *h = S->history[p->side][0];
+    const int16_t *c0 = opt_cont_hist && S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]] : none;
+    const int16_t *c1 = opt_cont_hist && ply && S->pcto[ply - 1] >= 0 ?
+                        S->cont_hist[1][S->pcto[ply - 1]] : none;
+    Move k0 = S->killers[ply][0], k1 = S->killers[ply][1];
     Bitboard rim = p->countdown ? RIM : 0;
     int urgent = (START_COUNTDOWN + 1 - p->countdown) * 1000;
     for (int i = 0; i < n; i++) {
@@ -567,12 +573,13 @@ static int quiet_checks(const Pos *p, const Checks *c, Move m)
 
 const char *search_check(const Pos *p, const Move *ml, int n)
 {
+    Search *S = &main_thread;
     int64_t a[MAX_MOVES], b[MAX_MOVES];
     if (!n)
         return NULL;
     Checks c = checks_of(p);
-    score_moves(p, ml, a, n, 0, 2);     /* at a ply with moves before it */
-    score_quiets(p, ml, b, n, 2);
+    score_moves(S, p, ml, a, n, 0, 2);     /* at a ply with moves before it */
+    score_quiets(S, p, ml, b, n, 2);
     for (int i = 0; i < n; i++) {
         Pos child;
         pos_make(p, ml[i], &child);
@@ -604,14 +611,14 @@ static int guarded(const Pos *p)
     return p->countdown >= 1 && p->countdown <= opt_guard_cd;
 }
 
-static int qsearch(const Pos *p, int alpha, int beta, int ply)
+static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
 {
-    S.nodes++;
-    check_stop();
+    S->nodes++;
+    check_stop(S);
     if (p->result != RES_NONE)
         return terminal_score(p, ply);
     if (ply >= MAX_PLY - 1)
-        return eval(p, ply);
+        return eval(p, &S->nn, ply);
     Move ml[MAX_MOVES];
     int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
@@ -622,7 +629,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
         if (!n)
             return p->checkers ? -MATE + ply : 0;
     } else {
-        best = stand = eval(p, ply);
+        best = stand = eval(p, &S->nn, ply);
         if (best >= beta)
             return has_legal(p) ? best : 0;
         n = gen_noisy(p, ml);
@@ -632,7 +639,7 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
             alpha = best;
     }
     int prune = !all && !guarded(p);
-    score_moves(p, ml, sc, n, 0, ply);
+    score_moves(S, p, ml, sc, n, 0, ply);
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i);
         if (prune && !MOVE_PROMO(m)) {
@@ -646,9 +653,9 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
         Pos c;
         pos_make(p, m, &c);
         nnue_prefetch(&c);
-        S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
-        int s = -qsearch(&c, -beta, -alpha, ply + 1);
-        if (S.stop)
+        S->pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+        int s = -qsearch(S, &c, -beta, -alpha, ply + 1);
+        if (S->stop)
             return 0;
         if (s > best) {
             best = s;
@@ -664,16 +671,16 @@ static int qsearch(const Pos *p, int alpha, int beta, int ply)
 
 /* the M3 butterfly history, or with HistGravity a bounded table with a
  * malus for the quiets that did not cut */
-static void history_update(int side, Move m, int depth, int good)
+static void history_update(Search *S, int side, Move m, int depth, int good)
 {
-    int *h = &S.history[side][MOVE_FROM(m)][MOVE_TO(m)];
+    int *h = &S->history[side][MOVE_FROM(m)][MOVE_TO(m)];
     if (!opt_hist_gravity) {
         if (!good)
             return;
         *h += depth * depth;
         if (*h > 1000000)
             for (int a = 0; a < 2 * 64 * 64; a++)
-                (&S.history[0][0][0])[a] /= 2;
+                (&S->history[0][0][0])[a] /= 2;
         return;
     }
     int bonus = depth * depth * 16 > 1600 ? 1600 : depth * depth * 16;
@@ -688,31 +695,31 @@ static int stat_bonus(int depth)
     return depth * depth * 16 > 1600 ? 1600 : depth * depth * 16;
 }
 
-static void cont_update(const Pos *p, Move m, int ply, int bonus)
+static void cont_update(Search *S, const Pos *p, Move m, int ply, int bonus)
 {
     int pc = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
-    if (S.pcto[ply] >= 0)
-        gravity(&cont_hist[0][S.pcto[ply]][pc], bonus);
-    if (ply && S.pcto[ply - 1] >= 0)
-        gravity(&cont_hist[1][S.pcto[ply - 1]][pc], bonus);
+    if (S->pcto[ply] >= 0)
+        gravity(&S->cont_hist[0][S->pcto[ply]][pc], bonus);
+    if (ply && S->pcto[ply - 1] >= 0)
+        gravity(&S->cont_hist[1][S->pcto[ply - 1]][pc], bonus);
 }
 
-static void capt_update(const Pos *p, Move m, int bonus)
+static void capt_update(Search *S, const Pos *p, Move m, int bonus)
 {
     int to = MOVE_TO(m);
     int victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
-    gravity(&capt_hist[p->board[MOVE_FROM(m)]][to][victim], bonus);
+    gravity(&S->capt_hist[p->board[MOVE_FROM(m)]][to][victim], bonus);
 }
 
-static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move excluded)
+static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int ply, Move excluded)
 {
-    S.pvlen[ply] = ply;
+    S->pvlen[ply] = ply;
     if (p->result != RES_NONE)
         return terminal_score(p, ply);
-    if (ply && is_repetition(p))
+    if (ply && is_repetition(S, p))
         return 0;
     if (ply >= MAX_PLY - 1)
-        return eval(p, ply);
+        return eval(p, &S->nn, ply);
     if (ply) {   /* mate-distance pruning */
         if (alpha < -MATE + ply)
             alpha = -MATE + ply;
@@ -722,14 +729,14 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
             return alpha;
     }
     if (depth <= 0)
-        return qsearch(p, alpha, beta, ply);
+        return qsearch(S, p, alpha, beta, ply);
     /* before the TT: its key has no halfmove clock. Mate beats the 50-move
      * rule, so a position in check waits for the move count below. */
     if (p->halfmove >= 100 && !p->checkers)
         return 0;
-    S.nodes++;
-    check_stop();
-    if (S.stop)
+    S->nodes++;
+    check_stop(S);
+    if (S->stop)
         return 0;
 
     int pv_node = beta - alpha > 1;
@@ -773,15 +780,15 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     int static_eval = EVAL_NONE, peval = EVAL_NONE;
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
                       opt_improving || opt_corr_hist)) {
-        static_eval = peval = eval(p, ply);
+        static_eval = peval = eval(p, &S->nn, ply);
         if (opt_corr_hist) {
-            int cv = corr_hist[corr_index(p)] / CORR_GRAIN;
+            int cv = S->corr_hist[corr_index(p)] / CORR_GRAIN;
             peval += cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv;
         }
     }
-    S.seval[ply] = static_eval;
+    S->seval[ply] = static_eval;
     int improving = opt_improving && ply >= 2 && static_eval != EVAL_NONE &&
-                    S.seval[ply - 2] != EVAL_NONE && static_eval > S.seval[ply - 2];
+                    S->seval[ply - 2] != EVAL_NONE && static_eval > S->seval[ply - 2];
 
     if (opt_iir && depth >= IIR_MIN_DEPTH && !ttm && !in_check && !excluded)
         depth--;
@@ -795,17 +802,17 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         /* a null move takes a ply off the countdown too, so it stays away
          * from the drop (NullMinCD) and never follows another null move */
         if (opt_null && depth >= 3 && peval >= beta && has_non_pawn(p) &&
-            S.pcto[ply] != NULL_MARK &&
+            S->pcto[ply] != NULL_MARK &&
             (p->countdown == 0 || p->countdown >= opt_null_min_cd)) {
             int R = 2 + depth / 6;
             Pos c;
             pos_make_null(p, &c);
-            S.cds[S.nkeys] = c.countdown;
-            S.keys[S.nkeys++] = c.rkey;
-            S.pcto[ply + 1] = NULL_MARK;
-            int s = -search(&c, -beta, -beta + 1, depth - 1 - R, ply + 1, 0);
-            S.nkeys--;
-            if (S.stop)
+            S->cds[S->nkeys] = c.countdown;
+            S->keys[S->nkeys++] = c.rkey;
+            S->pcto[ply + 1] = NULL_MARK;
+            int s = -search(S, &c, -beta, -beta + 1, depth - 1 - R, ply + 1, 0);
+            S->nkeys--;
+            if (S->stop)
                 return 0;
             if (s >= beta)
                 return s >= MATE_BOUND ? beta : s;   /* never trust a null mate */
@@ -814,7 +821,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
             beta + PROBCUT_MARGIN < MATE_BOUND) {
             int rbeta = beta + PROBCUT_MARGIN;
             int nn = gen_noisy(p, ml);
-            score_moves(p, ml, sc, nn, ttm, ply);
+            score_moves(S, p, ml, sc, nn, ttm, ply);
             for (int i = 0; i < nn; i++) {
                 Move m = pick(ml, sc, nn, i);
                 if (!see_ge(p, m, rbeta - peval))
@@ -822,14 +829,14 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                 Pos c;
                 pos_make(p, m, &c);
                 nnue_prefetch(&c);
-                S.cds[S.nkeys] = c.countdown;
-                S.keys[S.nkeys++] = c.rkey;
-                S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
-                int s = -qsearch(&c, -rbeta, -rbeta + 1, ply + 1);
-                if (!S.stop && s >= rbeta)
-                    s = -search(&c, -rbeta, -rbeta + 1, depth - 4, ply + 1, 0);
-                S.nkeys--;
-                if (S.stop)
+                S->cds[S->nkeys] = c.countdown;
+                S->keys[S->nkeys++] = c.rkey;
+                S->pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+                int s = -qsearch(S, &c, -rbeta, -rbeta + 1, ply + 1);
+                if (!S->stop && s >= rbeta)
+                    s = -search(S, &c, -rbeta, -rbeta + 1, depth - 4, ply + 1, 0);
+                S->nkeys--;
+                if (S->stop)
                     return 0;
                 if (s >= rbeta)   /* as Pygin: no TT store, the margin taken back */
                     return s - PROBCUT_MARGIN;
@@ -841,14 +848,14 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
      * score, the TT move is the only one and gets a ply more; if the other
      * moves also beat beta, cut (multicut) */
     int se_ext = 0;
-    if (opt_singular && ply && ply < 2 * S.root_depth && depth >= SINGULAR_DEPTH &&
+    if (opt_singular && ply && ply < 2 * S->root_depth && depth >= SINGULAR_DEPTH &&
         ttm && !excluded && tt_depth >= depth - 3 && (tt_bound & BOUND_LOWER) &&
         tt_score > -MATE_BOUND && tt_score < MATE_BOUND) {
         int sbeta = tt_score - 2 * depth;
-        int s = search(p, sbeta - 1, sbeta, (depth - 1) / 2, ply, ttm);
-        if (S.stop)
+        int s = search(S, p, sbeta - 1, sbeta, (depth - 1) / 2, ply, ttm);
+        if (S->stop)
             return 0;
-        S.pvlen[ply] = ply;   /* the excluded search wrote this ply's PV */
+        S->pvlen[ply] = ply;   /* the excluded search wrote this ply's PV */
         if (s < sbeta)
             se_ext = 1;
         else if (sbeta >= beta)
@@ -862,7 +869,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
      * after the moves before it were searched. */
     enum { GEN_TT, GEN_NOISY, GEN_QUIET, GEN_DONE } stage = GEN_DONE;
     if (n)
-        score_moves(p, ml, sc, n, ttm, ply);
+        score_moves(S, p, ml, sc, n, ttm, ply);
     else if (ttm)
         stage = GEN_TT;
     else
@@ -890,7 +897,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         } else {
             if (stage == GEN_NOISY) {
                 int k = drop_move(ml + i, gen_noisy(p, ml + i), ttm);
-                score_moves(p, ml + i, sc + i, k, 0, ply);
+                score_moves(S, p, ml + i, sc + i, k, 0, ply);
                 n = i + k;
                 stage = GEN_QUIET;
             }
@@ -903,7 +910,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                     checks = checks_of(p);
                     k = only_checks(p, &checks, ml + n, NULL, k);
                 }
-                score_quiets(p, ml + n, sc + n, k, ply);
+                score_quiets(S, p, ml + n, sc + n, k, ply);
                 n += k;
                 stage = GEN_DONE;
                 m = i < n ? pick(ml, sc, n, i) : 0;
@@ -941,19 +948,19 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         }
 
         int nd = depth - 1;
-        if (ply < 2 * S.root_depth) {
+        if (ply < 2 * S->root_depth) {
             if (opt_check_ext && gives_check)
                 nd++;
             else if (se_ext && m == ttm)
                 nd++;
         }
 
-        S.cds[S.nkeys] = c.countdown;
-        S.keys[S.nkeys++] = c.rkey;
-        S.pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+        S->cds[S->nkeys] = c.countdown;
+        S->keys[S->nkeys++] = c.rkey;
+        S->pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s;
         if (searched == 0) {
-            s = -search(&c, -beta, -alpha, nd, ply + 1, 0);
+            s = -search(S, &c, -beta, -alpha, nd, ply + 1, 0);
         } else {
             int R = 0;
             if (opt_lmr && depth >= 3 && searched >= 3 && quiet && !in_check && !gives_check) {
@@ -963,7 +970,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                 if (opt_improving && !improving)
                     R++;
                 if (opt_lmr_hist) {
-                    int adj = S.history[p->side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
+                    int adj = S->history[p->side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
                     R -= adj > 1 ? 1 : adj < -1 ? -1 : adj;
                 }
                 if (R > nd - 1)
@@ -971,45 +978,45 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
                 if (R < 0)
                     R = 0;
             }
-            s = -search(&c, -alpha - 1, -alpha, nd - R, ply + 1, 0);
+            s = -search(S, &c, -alpha - 1, -alpha, nd - R, ply + 1, 0);
             if (R && s > alpha)
-                s = -search(&c, -alpha - 1, -alpha, nd, ply + 1, 0);
+                s = -search(S, &c, -alpha - 1, -alpha, nd, ply + 1, 0);
             if (s > alpha && s < beta)
-                s = -search(&c, -beta, -alpha, nd, ply + 1, 0);
+                s = -search(S, &c, -beta, -alpha, nd, ply + 1, 0);
         }
-        S.nkeys--;
+        S->nkeys--;
         searched++;
-        if (S.stop)
+        if (S->stop)
             return 0;
         if (s > best) {
             best = s;
             best_move = m;
             if (s > alpha) {
                 alpha = s;
-                S.pv[ply][ply] = m;
-                memcpy(&S.pv[ply][ply + 1], &S.pv[ply + 1][ply + 1],
-                       (S.pvlen[ply + 1] - ply - 1) * sizeof(Move));
-                S.pvlen[ply] = S.pvlen[ply + 1] > ply + 1 ? S.pvlen[ply + 1] : ply + 1;
+                S->pv[ply][ply] = m;
+                memcpy(&S->pv[ply][ply + 1], &S->pv[ply + 1][ply + 1],
+                       (S->pvlen[ply + 1] - ply - 1) * sizeof(Move));
+                S->pvlen[ply] = S->pvlen[ply + 1] > ply + 1 ? S->pvlen[ply + 1] : ply + 1;
                 if (s >= beta) {
                     int bonus = stat_bonus(depth);
                     if (quiet) {
-                        if (S.killers[ply][0] != m) {
-                            S.killers[ply][1] = S.killers[ply][0];
-                            S.killers[ply][0] = m;
+                        if (S->killers[ply][0] != m) {
+                            S->killers[ply][1] = S->killers[ply][0];
+                            S->killers[ply][0] = m;
                         }
-                        history_update(p->side, m, depth, 1);
+                        history_update(S, p->side, m, depth, 1);
                         if (opt_hist_gravity)
                             for (int q = 0; q < nq - 1; q++)
-                                history_update(p->side, quiets[q], depth, 0);
+                                history_update(S, p->side, quiets[q], depth, 0);
                         if (opt_cont_hist) {
-                            cont_update(p, m, ply, bonus);
+                            cont_update(S, p, m, ply, bonus);
                             for (int q = 0; q < nq - 1; q++)
-                                cont_update(p, quiets[q], ply, -bonus);
+                                cont_update(S, p, quiets[q], ply, -bonus);
                         }
                     }
                     if (opt_capt_hist) {
                         for (int q = 0; q < nc; q++)
-                            capt_update(p, caps[q], caps[q] == m ? bonus : -bonus);
+                            capt_update(S, p, caps[q], caps[q] == m ? bonus : -bonus);
                     }
                     break;
                 }
@@ -1027,7 +1034,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         (!best_move || !is_capture(p, best_move)) &&
         !(bound == BOUND_LOWER && best <= static_eval) &&
         !(bound == BOUND_UPPER && best >= static_eval)) {
-        int16_t *ce = &corr_hist[corr_index(p)];
+        int16_t *ce = &S->corr_hist[corr_index(p)];
         int w = depth + 1 > 16 ? 16 : depth + 1;
         int v = ((int)*ce * (256 - w * 8) + (best - static_eval) * CORR_GRAIN * (w * 8)) / 256;
         *ce = (int16_t)(v > CORR_MAX ? CORR_MAX : v < -CORR_MAX ? -CORR_MAX : v);
@@ -1036,7 +1043,7 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     return best;
 }
 
-static void print_info(int depth, int score, double dt)
+static void print_info(const Search *S, int depth, int score, double dt)
 {
     printf("info depth %d score ", depth);
     if (score > MATE_BOUND)
@@ -1045,11 +1052,11 @@ static void print_info(int depth, int score, double dt)
         printf("mate %d", -(MATE + score) / 2);
     else
         printf("cp %d", score);
-    printf(" nodes %llu nps %llu time %d pv", (unsigned long long)S.nodes,
-           (unsigned long long)(dt > 0 ? S.nodes / dt : 0), (int)(dt * 1000));
+    printf(" nodes %llu nps %llu time %d pv", (unsigned long long)S->nodes,
+           (unsigned long long)(dt > 0 ? S->nodes / dt : 0), (int)(dt * 1000));
     char u[6];
-    for (int i = 0; i < S.pvlen[0]; i++) {
-        move_uci(S.pv[0][i], u);
+    for (int i = 0; i < S->pvlen[0]; i++) {
+        move_uci(S->pv[0][i], u);
         printf(" %s", u);
     }
     printf("\n");
@@ -1058,13 +1065,14 @@ static void print_info(int depth, int score, double dt)
 
 SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
 {
+    Search *S = &main_thread;
     const Pos *root = &hist[n];
     SearchResult r = {0, 0, 0, 0};
-    S.nodes = 0;
-    S.stop = 0;
-    S.node_limit = lim->nodes;
-    S.t0 = now_s();
-    S.use_time = 0;
+    S->nodes = 0;
+    S->stop = 0;
+    S->node_limit = lim->nodes;
+    S->t0 = now_s();
+    S->use_time = 0;
     int t = root->side == WHITE ? lim->wtime : lim->btime;
     int inc = root->side == WHITE ? lim->winc : lim->binc;
     if (t < 0) {   /* only the other side's clock was sent: use it */
@@ -1072,8 +1080,8 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         inc = root->side == WHITE ? lim->binc : lim->winc;
     }
     if (lim->movetime > 0) {
-        S.use_time = 1;
-        S.soft = S.hard = lim->movetime / 1000.0;
+        S->use_time = 1;
+        S->soft = S->hard = lim->movetime / 1000.0;
     } else if (t >= 0 || (!lim->depth && !lim->nodes)) {
         /* no limit at all: there is no stop command before the input
          * thread (M7), so an endless search could never be ended */
@@ -1090,19 +1098,19 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
             hard = 0.005;
         if (soft > hard)
             soft = hard;
-        S.use_time = 1;
-        S.soft = soft;
-        S.hard = hard;
+        S->use_time = 1;
+        S->soft = soft;
+        S->hard = hard;
     }
 
     /* repetition history: the game since the last irreversible move */
     int first = n - root->halfmove;
     if (first < 0)
         first = 0;
-    S.nkeys = 0;
+    S->nkeys = 0;
     for (int i = first; i <= n; i++) {
-        S.cds[S.nkeys] = hist[i].countdown;
-        S.keys[S.nkeys++] = hist[i].rkey;
+        S->cds[S->nkeys] = hist[i].countdown;
+        S->keys[S->nkeys++] = hist[i].rkey;
     }
 
     Move ml[MAX_MOVES];
@@ -1111,16 +1119,16 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         return r;
     r.best = ml[0];
     int max_depth = lim->depth > 0 && lim->depth < MAX_PLY - 1 ? lim->depth : MAX_PLY - 2;
-    S.pcto[0] = -1;
+    S->pcto[0] = -1;
     int prev = 0;
     for (int d = 1; d <= max_depth; d++) {
-        S.root_depth = d;
+        S->root_depth = d;
         int s;
         if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
             int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
             for (;;) {
-                s = search(root, lo, hi, d, 0, 0);
-                if (S.stop)
+                s = search(S, root, lo, hi, d, 0, 0);
+                if (S->stop)
                     break;
                 if (s <= lo)
                     lo = s - w > -INF ? s - w : -INF;
@@ -1133,25 +1141,25 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
                     lo = -INF, hi = INF;
             }
         } else {
-            s = search(root, -INF, INF, d, 0, 0);
+            s = search(S, root, -INF, INF, d, 0, 0);
         }
-        if (S.stop && d > 1)
+        if (S->stop && d > 1)
             break;
         prev = s;
-        if (S.pvlen[0] > 0)
-            r.best = S.pv[0][0];
+        if (S->pvlen[0] > 0)
+            r.best = S->pv[0][0];
         r.score = s;
         r.depth = d;
-        double dt = now_s() - S.t0;
-        if (print && !S.stop)   /* a depth 1 cut short has no real score */
-            print_info(d, s, dt);
-        if (S.stop)
+        double dt = now_s() - S->t0;
+        if (print && !S->stop)   /* a depth 1 cut short has no real score */
+            print_info(S, d, s, dt);
+        if (S->stop)
             break;
-        if (S.use_time && dt >= S.soft * 0.6)
+        if (S->use_time && dt >= S->soft * 0.6)
             break;
-        if (nm == 1 && S.use_time)
+        if (nm == 1 && S->use_time)
             break;
     }
-    r.nodes = S.nodes;
+    r.nodes = S->nodes;
     return r;
 }

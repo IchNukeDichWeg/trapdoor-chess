@@ -84,13 +84,34 @@ static inline int nn_stack(int countdown, int pieces)
 
 extern int nnue_loaded;        /* 1 = eval() uses the net */
 
+typedef struct {
+    _Alignas(64) int16_t v[NN_MAX_H];
+    _Alignas(64) uint8_t board[64];          /* the pieces v is the sum of */
+} NNCached;
+
+/* The sums of the last position the net had to work out at every ply. A score
+ * from the table nnue_kept leaves the slot as it was. */
+typedef struct {
+    _Alignas(64) int16_t v[2][NN_MAX_H];
+    _Alignas(64) uint8_t board[64];
+    int8_t view[2];                          /* bucket * 2 + mirrored */
+} NNSlot;
+
+/* First-layer sums to start from (nnue.c says how). One for every thread that
+ * evaluates; all zeros is a valid start, and a new net empties it. */
+typedef struct {
+    NNCached cache[2][NN_BUCKETS][2];        /* [perspective][bucket][mirrored] */
+    NNSlot slots[NN_MAX_PLY];
+    int net_id;
+} NNState;
+
 int nnue_load(const char *path, char *err, int errlen);   /* 1 = ok, else no net */
 void nnue_unload(void);
 /* Both kings must be on the board. ply (0 to NN_MAX_PLY - 1) only helps to find
  * a sum to start from, so any value gives the same score. */
-int nnue_eval(const Pos *p, int ply);
+int nnue_eval(const Pos *p, NNState *st, int ply);
 /* the same, with a table of the scores already computed; needs p->rkey */
-int nnue_eval_kept(const Pos *p, int ply);
+int nnue_eval_kept(const Pos *p, NNState *st, int ply);
 /* fetches the place of p in the table of scores, for an evaluation soon */
 #define NN_KEPT_SIZE (1 << 18)
 extern uint64_t nnue_kept[NN_KEPT_SIZE];

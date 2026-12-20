@@ -46,6 +46,7 @@ typedef struct {
 } Game;
 
 static Game game;
+static NNState nn;                 /* for evaluations outside a search */
 static uint64_t random_seed = 0;   /* UCI option RandomSeed */
 enum { PLAYER_SEARCH, PLAYER_RANDOM, PLAYER_GREEDY };
 static int player = PLAYER_SEARCH;  /* UCI option Player */
@@ -433,13 +434,13 @@ static int sym_check(const Pos *p, int ply, char *why, int whylen)
     pos_flip(&f, &ff);
     if (!pos_verify(&f) || ff.rkey != p->rkey || memcmp(ff.board, p->board, 64))
         return snprintf(why, whylen, "flip is not consistent"), 1;
-    int e1 = eval(p, ply), e2 = eval(&f, 0);
+    int e1 = eval(p, &nn, ply), e2 = eval(&f, &nn, 0);
     if (e1 != e2)
         return snprintf(why, whylen, "eval %d, flipped %d", e1, e2), 1;
     if (nnue_loaded && p->result == RES_NONE) {   /* vector code and kept sums */
-        int got = nnue_eval_kept(p, ply), want = nnue_eval_ref(p);
+        int got = nnue_eval_kept(p, &nn, ply), want = nnue_eval_ref(p);
         if (got == want)
-            got = nnue_eval(p, ply);
+            got = nnue_eval(p, &nn, ply);
         if (got != want)
             return snprintf(why, whylen, "net %d, from scratch %d", got, want), 1;
     }
@@ -663,7 +664,7 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "perftbench")) {
         cmd_perftbench();
     } else if (!strcmp(cmd, "eval")) {
-        printf("eval %d\n", eval(&game.pos[game.n], 0));
+        printf("eval %d\n", eval(&game.pos[game.n], &nn, 0));
     } else if (!strcmp(cmd, "datagen")) {
         cmd_datagen(args);
     } else if (!strcmp(cmd, "symtest")) {
