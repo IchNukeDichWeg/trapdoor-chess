@@ -272,6 +272,12 @@ changed by +0.6 % (95 %: -1.4 to +2.6), and at 10,000 nodes per move it scored
 -1.56 +/- 8.45 Elo against m6b (1,000 pairs, 725 / 541 / 734, ptnml 36 / 166 /
 607 / 153 / 38).
 
+At a fixed time, m6c (2759fea) against m6b with `v12k200_df2c80e038b1` on both
+sides: `go movetime 100`, 9 workers, 2,000 pairs (fixed, no early stop), W/D/L
+1,440 / 1,162 / 1,398, ptnml 3 / 230 / 1,497 / 262 / 8, **+3.65 +/- 3.94 Elo**.
+Positive, but inside the error. Other matches used part of the machine during
+the first 14 minutes of the 50.
+
 Tried and not used: the sums and the activation in one pass, with or without
 the first small layer (no gain that repeated), a score table of 2^20 entries
 (-2.5 %) and -O2 (-2.2 %).
