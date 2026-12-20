@@ -64,6 +64,9 @@ static int opt_qs_drop_all = 0, opt_aspiration = 1, opt_check_ext, opt_null = 1,
            opt_lmr_hist = 1, opt_see_prune = 1, opt_qs_see = 1, opt_delta = 1, opt_iir = 1,
            opt_improving, opt_capt_hist = 1, opt_cont_hist = 1, opt_corr_hist = 1,
            opt_probcut, opt_singular = 1;
+/* > 0: the clock counts nodes, this many per millisecond. Matches with a clock
+ * then give the same games on a busy machine (tools/match.py --nodes-time). */
+static int opt_nodes_time;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -97,6 +100,7 @@ static const struct {
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
+    {"NodesTime", &opt_nodes_time, 0, 1000000, "a measuring tool: nodes per ms on the clock"},
     {"TunedEval", &opt_tuned_eval, 0, 1, "CONFIRMED, the M5 gate; off = the hand weights"},
 };
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
@@ -441,6 +445,12 @@ static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int 
 
 /* The main thread alone watches the clock and the stop command. All threads watch the node limit:
  * with more than one, each adds its nodes to a common count, 256 at a time. */
+/* seconds since the search started, by the clock or by NodesTime */
+static double elapsed(const Search *S, uint64_t nodes)
+{
+    return opt_nodes_time ? nodes / (opt_nodes_time * 1000.0) : now_s() - S->t0;
+}
+
 static void check_stop(Search *S)
 {
     if (nthreads > 1) {
@@ -454,7 +464,7 @@ static void check_stop(Search *S)
         S->stop = 1;
     if ((S->nodes & 1023) == 0 &&
         ((S->asked && atomic_load_explicit(S->asked, memory_order_relaxed) >= S->go_id) ||
-         (S->use_time && now_s() - S->t0 >= S->hard)))
+         (S->use_time && elapsed(S, S->nodes + S->others) >= S->hard)))
         S->stop = 1;
 }
 
@@ -1196,7 +1206,7 @@ static void deepen(Search *S, int only_move, int print)
         }
         if (S->id)
             continue;
-        double dt = now_s() - S->t0;
+        double dt = elapsed(S, S->nodes + S->others);
         if (print && !S->stop)   /* a depth 1 cut short has no real score */
             print_info(S, S->nodes + S->others, dt);
         if (S->stop)
@@ -1326,8 +1336,15 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
             (from->found.score <= MATE_BOUND || h->found.score >= from->found.score))
             from = h;
     }
+    double dt = elapsed(S, nodes);
     if (print && from != S)
-        print_info(from, nodes, now_s() - S->t0);
+        print_info(from, nodes, dt);
+    if (print) {   /* the total, also of an iteration cut short */
+        flockfile(stdout);
+        printf("info nodes %llu time %d\n", (unsigned long long)nodes, (int)(dt * 1000));
+        fflush(stdout);
+        funlockfile(stdout);
+    }
     r = from->found;
     r.nodes = nodes;
     return r;

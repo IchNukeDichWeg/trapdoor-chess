@@ -141,6 +141,15 @@ def main():
           all(len(g["ms"]) == len(g["moves"]) for g in d["games"]),
           f"at most {max(used)} of 1,000 ms used beside the increments {bad}")
 
+    # a clock that counts nodes: the same games every time, each move charged
+    # its nodes, and the engine keeps that clock too
+    runs = [run_match(engine, engine, 6, ["--clock", "0.5+0.01", "--nodes-time", "200"],
+                      os.path.join(tmp, f"nt{i}.json")) for i in (1, 2)]
+    same = [g["moves"] for g in runs[0]["games"]] == [g["moves"] for g in runs[1]["games"]] and \
+        [g["ms"] for g in runs[0]["games"]] == [g["ms"] for g in runs[1]["games"]]
+    ends = {g["termination"] for g in runs[0]["games"]}
+    check("--nodes-time gives the same games twice", same and ends <= ENDINGS, str(ends))
+
     # insufficient material: only after the drop, only K v K and K+minor v K
     for fen, want in (("8/2k5/8/8/8/8/3K4/8 w - - 0 20", True),
                       ("8/2k5/8/3N4/8/8/3K4/8 w - - 0 20", True),

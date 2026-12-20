@@ -21,6 +21,10 @@ With --clock BASE+INC (seconds, for example 5+0.05) each side has a clock
 instead of the --go command. The runner measures the time from the go to the
 bestmove; a side whose clock runs out loses ("Time forfeit"), whatever the
 other side has left. On a busy machine the clock also counts the waiting.
+With --nodes-time N as well, the clock counts nodes instead: both engines get
+the option NodesTime N (N nodes per millisecond), and a move costs the nodes
+of the engine's last "info nodes" line divided by N. Then the games do not
+depend on the load of the machine.
 
 --json writes every game (opening, moves, result, termination, with a clock
 also the milliseconds of every move) so a test can replay them through the
@@ -111,10 +115,17 @@ class Player:
         self.wait_for("readyok")
 
     def bestmove(self, opening, moves, go):
+        """(move, nodes of the last info line before it, or None)"""
         self.send(f"position fen {opening}" + (" moves " + " ".join(moves) if moves else ""))
         self.send(go)
-        parts = self.wait_for("bestmove").split()
-        return parts[1] if len(parts) > 1 else ""
+        nodes = None
+        while True:
+            line = self.wait_for("")
+            w = line.split()
+            if w[:1] == ["info"] and "nodes" in w[:-1]:
+                nodes = int(w[w.index("nodes") + 1])
+            elif w[:1] == ["bestmove"]:
+                return (w[1] if len(w) > 1 else ""), nodes
 
     def close(self):
         try:
@@ -139,8 +150,9 @@ class Player:
             pass
 
 
-def play_game(players, opening, go, max_plies, clock=None):
-    """players[0] plays White. clock: (base, increment) in seconds, or None.
+def play_game(players, opening, go, max_plies, clock=None, nodes_time=0):
+    """players[0] plays White. clock: (base, increment) in seconds, or None;
+    nodes_time > 0: a move costs its nodes / nodes_time milliseconds.
     Returns (result, termination, moves, milliseconds of each move)."""
     game = td.Game(opening)
     moves, times = [], []
@@ -167,12 +179,16 @@ def play_game(players, opening, go, max_plies, clock=None):
             go = f"go wtime {w} btime {b} winc {inc} binc {inc}"
         t0 = time.perf_counter()
         try:
-            u = p.bestmove(opening, moves, go)
+            u, nodes = p.bestmove(opening, moves, go)
         except (RuntimeError, OSError) as e:
             p.restart()
             return loss, f"Engine failure ({e})", moves, times
         if clock:
             used = time.perf_counter() - t0
+            if nodes_time:
+                if nodes is None:
+                    return loss, "No node count", moves, times
+                used = nodes / nodes_time / 1000
             times.append(round(used * 1000))
             left[side] -= used
             if left[side] < 0:
@@ -190,7 +206,7 @@ def play_game(players, opening, go, max_plies, clock=None):
 
 
 def play_pair(args):
-    a_path, a_opts, b_path, b_opts, opening, go, max_plies, timeout, clock = args
+    a_path, a_opts, b_path, b_opts, opening, go, max_plies, timeout, clock, nodes_time = args
     # an engine that cannot start at all is a setup error: it stops the match
     a = b = None
     try:
@@ -199,7 +215,7 @@ def play_pair(args):
         games = []
         for a_white in (True, False):
             players = (a, b) if a_white else (b, a)
-            res, term, moves, times = play_game(players, opening, go, max_plies, clock)
+            res, term, moves, times = play_game(players, opening, go, max_plies, clock, nodes_time)
             score_a = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[res]
             if not a_white:
                 score_a = 1.0 - score_a
@@ -259,6 +275,8 @@ def main():
     ap.add_argument("--go", help="the go command of every move (go nodes 5000)")
     ap.add_argument("--clock", type=parse_clock, metavar="BASE+INC",
                     help="a clock in seconds, instead of --go")
+    ap.add_argument("--nodes-time", type=int, default=0, metavar="N",
+                    help="with --clock: the clock counts N nodes per millisecond")
     ap.add_argument("--a-opt", action="append", help="Name=Value for engine A")
     ap.add_argument("--b-opt", action="append", help="Name=Value for engine B")
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
@@ -270,6 +288,11 @@ def main():
     if a.clock and a.go:
         ap.error("--clock and --go exclude each other")
     a.go = a.go or "go nodes 5000"
+    if a.nodes_time:
+        if not a.clock or a.nodes_time < 1:
+            ap.error("--nodes-time needs --clock and a count of 1 or more")
+        for side in ("a_opt", "b_opt"):
+            setattr(a, side, (getattr(a, side) or []) + [f"NodesTime={a.nodes_time}"])
     if a.clock:   # a long think is no hang; the clock decides first
         a.timeout = max(a.timeout, a.clock[0] + 10)
 
@@ -278,7 +301,7 @@ def main():
         sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
     workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
     jobs = [(a.engine_a, parse_opts(a.a_opt), a.engine_b, parse_opts(a.b_opt),
-             openings[i], a.go, a.max_plies, a.timeout, a.clock) for i in range(a.pairs)]
+             openings[i], a.go, a.max_plies, a.timeout, a.clock, a.nodes_time) for i in range(a.pairs)]
 
     ptnml = [0] * 5
     wdl = [0, 0, 0]

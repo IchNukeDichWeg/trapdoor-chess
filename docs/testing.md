@@ -281,7 +281,9 @@ Speed changes are measured at a fixed time per move (`go movetime 100`),
 with half the cores as workers (`--workers` defaults to all cores but one).
 No clock runs in such a match, so the time management plays no part. For that
 there is `--clock BASE+INC` in seconds, for example `--clock 5+0.05`: the runner
-measures every move, and a side whose clock runs out loses.
+measures every move, and a side whose clock runs out loses. With
+`--nodes-time N` the clock counts nodes instead, N per millisecond (engine option
+`NodesTime`), so a match gives the same games on an idle and on a busy machine.
 On the M5 Pro, M4 against M3 ran at 1.6 games/s with 9 workers:
 
     python3 tools/match.py engines/m4/trapdoor engines/m3/trapdoor \

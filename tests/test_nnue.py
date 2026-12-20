@@ -205,7 +205,7 @@ def main():
         write(other, Net(32, 4).body(), 32)
         first, some = nets[0][1], fens[-3:]
         show = [x for f in some for x in (f"position fen {f}", "eval")] + ["go depth 7"]
-        strip = lambda out: [re.sub(r" nps \d+ time \d+", "", l) for l in out]
+        strip = lambda out: [re.sub(r"( nps \d+)? time \d+", "", l) for l in out]
         e = engines[0]
         fresh = [strip(ask(e, [f"setoption name EvalFile value {p}"] + show)) for p in (first, other)]
         both = strip(ask(e, [l for p in (first, other) for l in [f"setoption name EvalFile value {p}"]

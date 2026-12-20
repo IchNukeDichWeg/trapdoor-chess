@@ -416,7 +416,8 @@ and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
 until `stop`. While the main thread searches, a second thread reads the
 input: `stop` and `quit` act at once, `isready` is answered once the commands
 before it are done (a running `go` does not count), every other command waits
-for the end of the search.
+for the end of the search. The last line before `bestmove` is `info nodes N time T`, the total
+of the search, also of a depth that was cut short.
 
 `Player` is `search` by default. `random` plays a random legal move and
 `greedy` plays the move with the best material one ply ahead. Both choose
