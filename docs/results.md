@@ -213,3 +213,42 @@ on the newest data alone if time is short.
 Validation loss (x 1000, lower is better) does not rank nets across data sets.
 Each net is best on the kind of data it was trained on: on the v1 positions
 v2k200 has 11.106 and the net it beats by 72 Elo has 9.179.
+
+## Speed of the net, M6b gate (20.12.2026)
+
+Apple M5 Pro, one thread, `tools/speed.py` at depth 13 with
+`v12k200_df2c80e038b1` (5,284,641 nodes on 12 positions). Every step searches
+the same nodes as m6net. 8 rounds per step, 12 for the total.
+
+| Step | Nodes per CPU second | 95 % interval |
+|---|---|---|
+| last layers: weights in reading order, 32-bit sums | +22.07 % | +20.73 to +25.37 |
+| table of finished scores | +10.57 % | +10.26 to +11.36 |
+| first-layer sums from the parent position | +4.41 % | +1.47 to +5.76 |
+| **all, m6b against m6net** | **+45.42 %** | +42.60 to +46.30 |
+
+That is 3.09M to 4.51M nodes per CPU second, and 6,405 to 3,800 instructions
+per node. Without a net the speed did not change measurably (+0.74 %, -2.22 to
++8.03).
+
+Not used:
+
+| Idea | Nodes per CPU second | 95 % interval |
+|---|---|---|
+| skip groups of inputs that are all zero (32 % of them) | -11.16 % | -12.91 to -10.11 |
+| load the weight rows before the move is made | -3.52 % | -6.23 to +1.64 |
+| PGO build trained with the net | +3.27 % | +2.22 to +4.75 |
+
+The PGO build needs a net when the engine is built, so it waits until the net
+ships with the engine.
+
+The timed match: both sides with `v12k200_df2c80e038b1`, 9 workers, `go
+movetime 100`, 1,000 pairs (fixed, no early stop),
+`openings/trapdoor_2-6_seed2_20k.epd`, m6b (e6a6b5a) against m6net (479c4d8).
+
+| W / D / L | Elo | LLR [0, 4] at the end | Ptnml |
+|---|---|---|---|
+| 785 / 577 / 638 | +25.58 +/- 5.99 | +3.784, CONFIRMED | 2 / 70 / 721 / 193 / 14 |
+
+Ends: checkmate 1,420, threefold 416, insufficient material 75, kings
+exploded 44, 50-move 25, stalemate 17, king exploded 3.

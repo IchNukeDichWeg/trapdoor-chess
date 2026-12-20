@@ -45,13 +45,14 @@ stay. Three other problems looked bigger:
 | 5 | Both against the current net at equal nodes, 1,000 pairs each, then the better one against it with an SPRT | done 20.12.2026 | the SPRT accepts; else the current net stays |
 | 6 | The winner against m5b at 100 ms per move, 1,000 pairs | done 20.12.2026 | the SPRT accepts: M6 gate |
 | 7 | Data experiments on the same positions, one net each (below) | about 1-1.5 h each | |
-| 8 | M6b, speed of the net | code | pinned NPS gain and a timed SPRT win |
+| 8 | M6b, speed of the net | done 20.12.2026 | pinned NPS gain and a timed SPRT win |
 | 9 | Generator changes (below), then v3 data | overnight | |
 | 10 | Train on v3 and repeat 5 and 6. M6 ends when a round brings less than 20 Elo | | |
-| 11 | Ship the net with the engine and make it the default, then M7 | | |
+| 11 | Ship the net with the engine and make it the default, train the PGO build with it (+3.27 % in M6b), then M7 | | |
 
 M6b comes before the v3 data because a faster net makes more games in the same
-night. With a net the engine runs at about half the nodes per second.
+night. At the start of M6b the engine ran at about half the nodes per second
+with a net, after it at about 70 %.
 
 ## The v2 data (20.12.2026)
 
