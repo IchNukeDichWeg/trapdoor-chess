@@ -25,9 +25,10 @@ static inline int add_targets(Move *ml, int n, int from, Bitboard t)
     return n;
 }
 
-/* noisy = 1 leaves out quiet moves: what stays is every capture, e.p. and
- * every promotion. One copy of the rules, compiled twice. */
-static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int noisy)
+/* NOISY is every capture, e.p. and every promotion, QUIET is the rest. One
+ * copy of the rules, compiled three times. */
+enum { ALL, NOISY, QUIET };
+static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int kind)
 {
     if (p->result != RES_NONE)
         return 0;
@@ -35,7 +36,7 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
     const Bitboard *b = p->pcs[us];
     Bitboard own = p->occ[us], opp = p->occ[them], all = p->all;
     Bitboard bmask = pos_board_mask(p);
-    Bitboard wanted = noisy ? opp : ~own;
+    Bitboard wanted = kind == NOISY ? opp : kind == QUIET ? ~all : ~own;
     Bitboard kbb = b[KING];
     int ksq = kbb ? lsb(kbb) : -1;
     Bitboard checkmask = ~0ULL, pinned = 0;
@@ -101,8 +102,10 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
             if ((start >> s & 1) && (bmask >> two & 1) && !(all >> two & 1))
                 t |= 1ULL << two;
         }
-        if (noisy)
+        if (kind == NOISY)
             t &= opp | pmask;
+        else if (kind == QUIET)
+            t &= ~(opp | pmask);
         t &= checkmask;
         if (pinned >> s & 1)
             t &= LINE[ksq][s];
@@ -119,7 +122,7 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
         }
         /* e.p.: p->ep is set only when a legal capture exists, but there may
          * be two capturers and only one of them legal, so test each one */
-        if (p->ep >= 0 && (PAWN_ATT[us][s] >> p->ep & 1)) {
+        if (kind != QUIET && p->ep >= 0 && (PAWN_ATT[us][s] >> p->ep & 1)) {
             int capsq = p->ep - up;
             int ok = 1;
             if (ksq >= 0) {
@@ -134,7 +137,7 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
     }
 
     /* castling: before the drop only, king on its home square, not in check */
-    if (!noisy && p->castling && p->countdown && !p->checkers) {
+    if (kind != NOISY && p->castling && p->countdown && !p->checkers) {
         int home = us == WHITE ? 4 : 60;
         int ks = us == WHITE ? CASTLE_WK : CASTLE_BK;
         int qs = us == WHITE ? CASTLE_WQ : CASTLE_BQ;
@@ -156,12 +159,17 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
 
 int gen_legal(const Pos *p, Move *ml)
 {
-    return gen(p, ml, 0);
+    return gen(p, ml, ALL);
 }
 
 int gen_noisy(const Pos *p, Move *ml)
 {
-    return gen(p, ml, 1);
+    return gen(p, ml, NOISY);
+}
+
+int gen_quiet(const Pos *p, Move *ml)
+{
+    return gen(p, ml, QUIET);
 }
 
 int has_legal(const Pos *p)

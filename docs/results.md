@@ -252,3 +252,26 @@ movetime 100`, 1,000 pairs (fixed, no early stop),
 
 Ends: checkmate 1,420, threefold 416, insufficient material 75, kings
 exploded 44, 50-move 25, stalemate 17, king exploded 3.
+
+## Faster move lists (20.12.2026)
+
+Apple M5 Pro, one thread, 300 positions from played games at depth 10 with
+`v12k200_df2c80e038b1`. CPU cycles per node, the best of 6 interleaved runs per
+block of 30 positions, because other programs kept the cores busy and times were
+noisy. Two copies of the same code differed by 0.7 %.
+
+| Build | Cycles per node | Speed against m6b |
+|---|---|---|
+| m6b (e6a6b5a) | 1,140 | |
+| net: one loop for short updates, prefetch of the score table | 1,124 | +1.4 % |
+| and the move list in stages, fewer quiet moves scored | 1,048 | +8.8 % |
+
+The first step searches the same nodes as m6b. The second does not, because the
+quiet moves read newer history scores. Nodes to depth 11 on 900 positions
+changed by +0.6 % (95 %: -1.4 to +2.6), and at 10,000 nodes per move it scored
+-1.56 +/- 8.45 Elo against m6b (1,000 pairs, 725 / 541 / 734, ptnml 36 / 166 /
+607 / 153 / 38).
+
+Tried and not used: the sums and the activation in one pass, with or without
+the first small layer (no gain that repeated), a score table of 2^20 entries
+(-2.5 %) and -O2 (-2.2 %).

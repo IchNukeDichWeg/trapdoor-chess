@@ -103,6 +103,14 @@ How the search handles the drop:
   sees them (Black's mirrored), so a position and its colour flip search
   the same tree. With pruning on, generation order broke the symmetry gate.
 
+The moves come in stages since 20.12.2026: the TT move without a list, then
+captures and promotions, then the quiet moves. Counted at depth 13, 49 % of
+the nodes that reach the move loop cut before the first quiet move. A TT move
+is taken as legal because the key holds the whole position; the debug build
+asserts it. Where late-move or futility pruning is about to drop the quiet
+moves, only the ones that give check are scored. The order is the one of the
+full list, except that each stage reads the history tables when it starts.
+
 Time: `movetime`, or with a clock `time / movestogo (30) + 0.75 * inc` as
 the soft limit and 4x that (at most half the clock) as the hard limit. M7
 spends more time around moves 8-13.
@@ -336,7 +344,8 @@ point costs time, never the score.
 
 **Kept scores.** A table of 2^18 entries (2 MB) holds finished scores by
 position and countdown. With `v12k200_df2c80e038b1` it answers 18 % of the
-evaluations in the searches of `tools/speed.py`.
+evaluations in the searches of `tools/speed.py`. The search prefetches the
+entry as soon as a move is made.
 
 **Integers.** First-layer weights are 16 bits at 255 per 1.0, its output is
 clamped, squared and scaled to 0-127, the next weights are 8 bits at 64, and

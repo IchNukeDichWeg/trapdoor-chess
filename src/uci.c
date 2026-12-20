@@ -390,17 +390,22 @@ static void cmd_go(char *args)
     printf("bestmove %s\n", m ? u : "0000");
 }
 
-/* gen_noisy must give the captures and promotions of gen_legal, and
- * has_legal whether it gives anything. Returns 0 if consistent. */
+/* gen_noisy must give the captures and promotions of gen_legal, gen_quiet the
+ * rest, and has_legal whether there is anything. Returns 0 if consistent. */
 static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
 {
-    Move q[MAX_MOVES];
-    int nq = gen_noisy(p, q), want = 0;
+    Move q[MAX_MOVES], r[MAX_MOVES];
+    int nq = gen_noisy(p, q), nr = gen_quiet(p, r), want = 0;
     for (int i = 0; i < na; i++) {
         int from = MOVE_FROM(a[i]), to = MOVE_TO(a[i]), found = 0;
         if (p->board[to] == EMPTY && !MOVE_PROMO(a[i]) &&
-            !(to == p->ep && p->board[from] % 6 == PAWN))
+            !(to == p->ep && p->board[from] % 6 == PAWN)) {
+            for (int j = 0; j < nr && !found; j++)
+                found = r[j] == a[i];
+            if (!found)
+                return snprintf(why, whylen, "gen_quiet misses a move"), 1;
             continue;
+        }
         want++;
         for (int j = 0; j < nq && !found; j++)
             found = q[j] == a[i];
@@ -409,6 +414,11 @@ static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
     }
     if (nq != want)
         return snprintf(why, whylen, "gen_noisy gives %d moves, not %d", nq, want), 1;
+    if (nr != na - want)
+        return snprintf(why, whylen, "gen_quiet gives %d moves, not %d", nr, na - want), 1;
+    const char *bad = search_check(p, r, nr);
+    if (bad)
+        return snprintf(why, whylen, "%s", bad), 1;
     if (has_legal(p) != (na > 0))
         return snprintf(why, whylen, "has_legal is wrong with %d moves", na), 1;
     return 0;

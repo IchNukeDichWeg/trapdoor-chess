@@ -27,6 +27,10 @@ void search_print_options(void);   /* the toggles, as UCI option lines */
  * names match without regard to case, as UCI asks */
 int search_set_option(const char *name, const char *value);
 
+/* symtest: do the shortcuts for the quiet moves ml of p agree with the long
+ * way? NULL, or what is wrong. */
+const char *search_check(const Pos *p, const Move *ml, int n);
+
 /* hist[0..n] is the game so far, hist[n] the position to search.
  * print: send info lines. */
 SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print);

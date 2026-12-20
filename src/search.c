@@ -35,6 +35,7 @@
  * which only happens after the drop; otherwise it takes two earlier ones,
  * a real threefold.
  */
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -419,6 +420,10 @@ static inline int tiebreak(Move m, int side)
     return (f * 64 + t) * 8 + MOVE_PROMO(m);
 }
 
+/* every capture and queen promotion scores above this, every quiet move and
+ * the underpromotions that take nothing below it */
+#define QUIETS_FROM 8500000
+
 /* sc[i] = the ordering score * 2^15 + the tiebreak, so no two are equal
  * and pick() compares one number */
 static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move ttm, int ply)
@@ -458,6 +463,51 @@ static void score_moves(const Pos *p, const Move *ml, int64_t *sc, int n, Move t
     }
 }
 
+/* score_moves for a list of quiet moves without the TT move: the same scores, with
+ * nothing for the CPU to guess per move */
+static void score_quiets(const Pos *p, const Move *ml, int64_t *sc, int n, int ply)
+{
+    static const int16_t none[768];
+    const int *h = S.history[p->side][0];
+    const int16_t *c0 = opt_cont_hist && S.pcto[ply] >= 0 ? cont_hist[0][S.pcto[ply]] : none;
+    const int16_t *c1 = opt_cont_hist && ply && S.pcto[ply - 1] >= 0 ?
+                        cont_hist[1][S.pcto[ply - 1]] : none;
+    Move k0 = S.killers[ply][0], k1 = S.killers[ply][1];
+    Bitboard rim = p->countdown ? RIM : 0;
+    int urgent = (START_COUNTDOWN + 1 - p->countdown) * 1000;
+    for (int i = 0; i < n; i++) {
+        Move m = ml[i];
+        int from = MOVE_FROM(m), to = MOVE_TO(m), at = p->board[from] * 64 + to;
+        int v = h[from * 64 + to] + c0[at] + c1[at];
+        v += rim >> from & ~RIM >> to & 1 ? urgent : 0;
+        v = m == k1 ? 7900000 : v;
+        v = m == k0 ? 8000000 : v;
+        sc[i] = (int64_t)v * 32768 + tiebreak(m, p->side);
+    }
+}
+
+#ifndef NDEBUG
+static int is_legal(const Pos *p, Move m)
+{
+    Move ml[MAX_MOVES];
+    int n = gen_legal(p, ml), i = 0;
+    while (i < n && ml[i] != m)
+        i++;
+    return i < n;
+}
+#endif
+
+/* takes m out of the list if it is there; returns the new length */
+static inline int drop_move(Move *ml, int n, Move m)
+{
+    for (int i = 0; i < n; i++)
+        if (ml[i] == m) {
+            ml[i] = ml[n - 1];
+            return n - 1;
+        }
+    return n;
+}
+
 static inline Move pick(Move *ml, int64_t *sc, int n, int i)
 {
     int b = i;
@@ -474,56 +524,79 @@ static inline Move pick(Move *ml, int64_t *sc, int n, int i)
     return m;
 }
 
-/* Does the quiet move m give check? Same answer as making it and reading
- * checkers, for anything but castling and the move that drops the floor;
- * quiet_checks makes those. E.p. and promotions are not quiet. */
-static int quiet_gives_check(const Pos *p, Move m)
+/* Where the side to move gives check: sq[pt] for a piece that lands there,
+ * and the pieces that give one by leaving their line to the king. */
+typedef struct {
+    Bitboard sq[6], movers;
+    int ksq;
+} Checks;
+
+static Checks checks_of(const Pos *p)
 {
-    int from = MOVE_FROM(m), to = MOVE_TO(m), us = p->side;
+    int us = p->side, ksq = lsb(p->pcs[!us][KING]);
     const Bitboard *b = p->pcs[us];
-    int ksq = lsb(p->pcs[!us][KING]);
-    Bitboard occ = (p->all ^ (1ULL << from)) | (1ULL << to), t = 1ULL << to;
-    switch (p->board[from] % 6) {
-    case PAWN:
-        if (PAWN_ATT[us][to] >> ksq & 1)
-            return 1;
-        break;
-    case KNIGHT:
-        if (KNIGHT_ATT[to] >> ksq & 1)
-            return 1;
-        break;
-    case BISHOP:
-        if (bishop_att(ksq, occ) & t)
-            return 1;
-        break;
-    case ROOK:
-        if (rook_att(ksq, occ) & t)
-            return 1;
-        break;
-    case QUEEN:
-        if ((bishop_att(ksq, occ) | rook_att(ksq, occ)) & t)
-            return 1;
-        break;
-    default:
-        break;
+    Checks c = {.movers = 0, .ksq = ksq};
+    c.sq[PAWN] = PAWN_ATT[!us][ksq];
+    c.sq[KNIGHT] = KNIGHT_ATT[ksq];
+    c.sq[BISHOP] = bishop_att(ksq, p->all);
+    c.sq[ROOK] = rook_att(ksq, p->all);
+    c.sq[QUEEN] = c.sq[BISHOP] | c.sq[ROOK];
+    c.sq[KING] = 0;
+    Bitboard sliders = (bishop_att(ksq, 0) & (b[BISHOP] | b[QUEEN])) |
+                       (rook_att(ksq, 0) & (b[ROOK] | b[QUEEN]));
+    while (sliders) {
+        Bitboard between = BETWEEN[ksq][pop_lsb(&sliders)] & p->all;
+        if (between && !more_than_one(between))
+            c.movers |= between & p->occ[us];
     }
-    /* a slider behind the square the piece left */
-    if (!LINE[ksq][from])
-        return 0;
-    return ((bishop_att(ksq, occ) & (b[BISHOP] | b[QUEEN]) & ~(1ULL << from)) |
-            (rook_att(ksq, occ) & (b[ROOK] | b[QUEEN]) & ~(1ULL << from))) != 0;
+    return c;
 }
 
-/* whether any quiet move gives check, making the rare ones that need it */
-static int quiet_checks(const Pos *p, Move m)
+/* whether the quiet move m gives check. Castling and the move that drops the
+ * floor are rare and are made to find out. */
+static int quiet_checks(const Pos *p, const Checks *c, Move m)
 {
-    int d = MOVE_TO(m) - MOVE_FROM(m);
-    if (p->countdown == 1 || (p->board[MOVE_FROM(m)] % 6 == KING && (d == 2 || d == -2))) {
-        Pos c;
-        pos_make(p, m, &c);
-        return c.checkers != 0;
+    int from = MOVE_FROM(m), to = MOVE_TO(m), d = to - from, pt = p->board[from] % 6;
+    if (p->countdown == 1 || (pt == KING && (d == 2 || d == -2))) {
+        Pos child;
+        pos_make(p, m, &child);
+        return child.checkers != 0;
     }
-    return quiet_gives_check(p, m);
+    return (c->sq[pt] >> to & 1) || ((c->movers >> from & 1) && !(LINE[c->ksq][from] >> to & 1));
+}
+
+const char *search_check(const Pos *p, const Move *ml, int n)
+{
+    int64_t a[MAX_MOVES], b[MAX_MOVES];
+    if (!n)
+        return NULL;
+    Checks c = checks_of(p);
+    score_moves(p, ml, a, n, 0, 2);     /* at a ply with moves before it */
+    score_quiets(p, ml, b, n, 2);
+    for (int i = 0; i < n; i++) {
+        Pos child;
+        pos_make(p, ml[i], &child);
+        if (quiet_checks(p, &c, ml[i]) != (child.checkers != 0))
+            return "quiet_checks is wrong";
+        if (a[i] != b[i])
+            return "score_quiets is wrong";
+    }
+    return NULL;
+}
+
+/* takes the quiet moves without check out of the list; returns the new
+ * length. sc may be NULL. */
+static int only_checks(const Pos *p, const Checks *c, Move *ml, int64_t *sc, int n)
+{
+    int k = 0;
+    for (int i = 0; i < n; i++)
+        if (is_capture(p, ml[i]) || MOVE_PROMO(ml[i]) || quiet_checks(p, c, ml[i])) {
+            ml[k] = ml[i];
+            if (sc)
+                sc[k] = sc[i];
+            k++;
+        }
+    return k;
 }
 
 static int guarded(const Pos *p)
@@ -682,15 +755,17 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
     Move ml[MAX_MOVES];
     int64_t sc[MAX_MOVES];
     int n = 0;
+    /* A TT move is legal, because the key holds the whole position, so there
+     * is no mate or stalemate. The list waits until the pruning below has not
+     * cut, and then the TT move goes first without one. */
     if (in_check) {
-        n = gen_legal(p, ml);
-        if (!n)
+        if (!ttm && !(n = gen_legal(p, ml)))
             return -MATE + ply;
         if (p->halfmove >= 100)
             return 0;
-    } else if (!has_legal(p)) {
+    } else if (!ttm && !has_legal(p)) {
         return 0;
-    }   /* else the list waits until the pruning below has not cut */
+    }
 
     /* static eval: only computed when a feature reads it, so with every
      * toggle off the search is the M3 core */
@@ -738,12 +813,10 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
         if (opt_probcut && !guard && depth >= PROBCUT_DEPTH &&
             beta + PROBCUT_MARGIN < MATE_BOUND) {
             int rbeta = beta + PROBCUT_MARGIN;
-            n = gen_legal(p, ml);
-            score_moves(p, ml, sc, n, ttm, ply);
-            for (int i = 0; i < n; i++) {
-                Move m = pick(ml, sc, n, i);
-                if (!is_capture(p, m) && !MOVE_PROMO(m))
-                    continue;
+            int nn = gen_noisy(p, ml);
+            score_moves(p, ml, sc, nn, ttm, ply);
+            for (int i = 0; i < nn; i++) {
+                Move m = pick(ml, sc, nn, i);
                 if (!see_ge(p, m, rbeta - peval))
                     continue;
                 Pos c;
@@ -782,38 +855,74 @@ static int search(const Pos *p, int alpha, int beta, int depth, int ply, Move ex
             return sbeta;
     }
 
-    if (!n)
-        n = gen_legal(p, ml);
-    score_moves(p, ml, sc, n, ttm, ply);
+    /* The moves come in stages, so a node that cuts early never makes the
+     * rest: the TT move, then captures and promotions, and the quiet moves
+     * once nothing in the list goes before them. The order is the one of the
+     * full list, only that each stage reads the history tables when it starts,
+     * after the moves before it were searched. */
+    enum { GEN_TT, GEN_NOISY, GEN_QUIET, GEN_DONE } stage = GEN_DONE;
+    if (n)
+        score_moves(p, ml, sc, n, ttm, ply);
+    else if (ttm)
+        stage = GEN_TT;
+    else
+        stage = GEN_NOISY;
     int best = -INF, old_alpha = alpha, searched = 0, nquiet = 0;
     Move best_move = 0;
     Move quiets[MAX_MOVES], caps[MAX_MOVES];
     int nq = 0, nc = 0, quiets_cut = 0;
-    for (int i = 0; i < n; i++) {
-        Move m = pick(ml, sc, n, i);
+    Checks checks;
+    int prunes = ply && !pv_node && !in_check && !guard;
+    int futile = opt_futility && depth == 1 ?
+                 peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) : INF;
+    /* Once this holds it holds for the rest of the node (nquiet and alpha only
+     * grow), so every later quiet move without check goes at once. The ones
+     * that check stay, and only SEE prunes them. */
+#define CUT_QUIETS (prunes && best > -MATE_BOUND && \
+                    ((opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth]) || futile <= alpha))
+    for (int i = 0;; i++) {
+        Move m;
+        if (stage == GEN_TT) {
+            assert(is_legal(p, ttm));
+            m = ml[0] = ttm;
+            n = 1;
+            stage = GEN_NOISY;
+        } else {
+            if (stage == GEN_NOISY) {
+                int k = drop_move(ml + i, gen_noisy(p, ml + i), ttm);
+                score_moves(p, ml + i, sc + i, k, 0, ply);
+                n = i + k;
+                stage = GEN_QUIET;
+            }
+            m = i < n ? pick(ml, sc, n, i) : 0;
+            if (stage == GEN_QUIET && (!m || sc[i] < (int64_t)QUIETS_FROM * 32768)) {
+                int k = drop_move(ml + n, gen_quiet(p, ml + n), ttm);
+                /* what the pruning below would take out is not scored */
+                if (CUT_QUIETS) {
+                    quiets_cut = 1;
+                    checks = checks_of(p);
+                    k = only_checks(p, &checks, ml + n, NULL, k);
+                }
+                score_quiets(p, ml + n, sc + n, k, ply);
+                n += k;
+                stage = GEN_DONE;
+                m = i < n ? pick(ml, sc, n, i) : 0;
+            }
+            if (!m)
+                break;
+        }
         if (m == excluded)
             continue;
         int quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         Pos c;
 
         /* move-loop pruning, once a move has kept us out of a mate */
-        if (ply && !pv_node && !in_check && !guard && best > -MATE_BOUND) {
-            /* Once this holds it holds for the rest of the node (nquiet and
-             * alpha only grow), so every later quiet move without check goes
-             * at once. The ones that check stay, and are not pruned here. */
-            if (quiet && !quiets_cut &&
-                ((opt_lmp && depth <= 3 && nquiet >= LMP_LIMIT[depth]) ||
-                 (opt_futility && depth == 1 &&
-                  peval + FUT_MARGIN + (improving ? RFP_MARGIN / 2 : 0) <= alpha))) {
+        if (prunes && best > -MATE_BOUND) {
+            if (quiet && !quiets_cut && CUT_QUIETS) {
                 quiets_cut = 1;
-                int k = i + 1;
-                for (int j = i + 1; j < n; j++)
-                    if (is_capture(p, ml[j]) || MOVE_PROMO(ml[j]) || quiet_checks(p, ml[j])) {
-                        ml[k] = ml[j];
-                        sc[k++] = sc[j];
-                    }
-                n = k;
-                if (!quiet_checks(p, m))
+                checks = checks_of(p);
+                n = i + 1 + only_checks(p, &checks, ml + i + 1, sc + i + 1, n - i - 1);
+                if (!quiet_checks(p, &checks, m))
                     continue;
             }
             if (opt_see_prune && depth <= 6 &&

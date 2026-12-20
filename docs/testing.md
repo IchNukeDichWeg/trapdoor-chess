@@ -177,6 +177,16 @@ last-layer bias is left out of the range check; the piece sums are checked for
 30 pieces; negative weights are left out of the range check; a bias that wraps
 around is accepted; the largest biases wrap around; no cap on the score.
 
+The bugs for the staged move list (20.12.2026) ran against symmetry, bench and
+the asserts, all caught. By symmetry and bench: a piece on the king's line
+always counts as a check; quiet moves score without the reply history;
+gen_quiet leaves out castling; gen_quiet gives promotions too. By the bench
+suite alone: the quiet moves come before the captures; the TT move is searched
+twice. `symtest` now compares gen_quiet with gen_legal, and the fast check test
+and the fast scores of quiet moves with the long way. The two bugs for the new
+row sums (a piece that left stays in the sum, the fourth piece taken away is
+forgotten) were caught by the net suites.
+
 No suite notices when a kept sum or score is never used again, because the
 scores stay right and only the speed is lost. `tools/speed.py` is the check
 for that.
