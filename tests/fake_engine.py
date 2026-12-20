@@ -2,7 +2,8 @@
 """tests/fake_engine.py -- a broken UCI engine for the match-runner test.
 
 Option Mode: "illegal" answers every go with a1a1, "empty" with a bare
-"bestmove", "crash" exits on go, "silent" never answers go.
+"bestmove", "crash" exits on go, "silent" never answers go, "slow" answers
+after half a second.
 """
 
 import sys
@@ -24,6 +25,8 @@ for line in sys.stdin:
             sys.exit(1)
         if mode == "silent":
             time.sleep(3600)
+        if mode == "slow":
+            time.sleep(0.5)
         if mode == "empty":
             print("bestmove", flush=True)
             continue

@@ -17,8 +17,14 @@ because a king can still fall. A game longer than --max-plies is a draw.
 Scoring: W/D/L from A's side, the pentanomial count of the pairs (LL, LD,
 DD+WL, WD, WW), Elo with a 95 % margin from the pair scores, and with
 --sprt the GSPRT of tools/sprt.py, which stops the match at a bound.
---json writes every game (opening, moves, result, termination) so a test
-can replay them through the oracle.
+With --clock BASE+INC (seconds, for example 5+0.05) each side has a clock
+instead of the --go command. The runner measures the time from the go to the
+bestmove; a side whose clock runs out loses ("Time forfeit"), whatever the
+other side has left. On a busy machine the clock also counts the waiting.
+
+--json writes every game (opening, moves, result, termination, with a clock
+also the milliseconds of every move) so a test can replay them through the
+oracle.
 """
 
 import argparse
@@ -133,10 +139,12 @@ class Player:
             pass
 
 
-def play_game(players, opening, go, max_plies):
-    """players[0] plays White. Returns (result, termination, moves)."""
+def play_game(players, opening, go, max_plies, clock=None):
+    """players[0] plays White. clock: (base, increment) in seconds, or None.
+    Returns (result, termination, moves, milliseconds of each move)."""
     game = td.Game(opening)
-    moves = []
+    moves, times = [], []
+    left = [clock[0], clock[0]] if clock else None   # indexed by colour, like players
     for p in players:
         try:
             p.new_game()
@@ -145,19 +153,31 @@ def play_game(players, opening, go, max_plies):
     while True:
         st = game.status()
         if st:
-            return st[0], st[1], moves
+            return st[0], st[1], moves, times
         if insufficient(game.pos):
-            return "1/2-1/2", "Insufficient material", moves
+            return "1/2-1/2", "Insufficient material", moves, times
         if len(moves) >= max_plies:
-            return "1/2-1/2", f"Adjudicated: {max_plies} plies", moves
+            return "1/2-1/2", f"Adjudicated: {max_plies} plies", moves, times
         side = game.pos.turn
         p = players[side]
         loss = "0-1" if side == td.WHITE else "1-0"
+        if clock:
+            w, b = (max(1, int(left[c] * 1000)) for c in (td.WHITE, td.BLACK))
+            inc = int(clock[1] * 1000)
+            go = f"go wtime {w} btime {b} winc {inc} binc {inc}"
+        t0 = time.perf_counter()
         try:
             u = p.bestmove(opening, moves, go)
         except (RuntimeError, OSError) as e:
             p.restart()
-            return loss, f"Engine failure ({e})", moves
+            return loss, f"Engine failure ({e})", moves, times
+        if clock:
+            used = time.perf_counter() - t0
+            times.append(round(used * 1000))
+            left[side] -= used
+            if left[side] < 0:
+                return loss, "Time forfeit", moves, times
+            left[side] += clock[1]
         # the oracle's push_uci reads only the first 5 characters, so the
         # length is checked here: "e7e8qZZ" is an illegal move, not e7e8q
         try:
@@ -165,12 +185,12 @@ def play_game(players, opening, go, max_plies):
                 raise ValueError(u)
             game.push_uci(u)
         except (ValueError, IndexError):
-            return loss, f"Illegal move {u or '(none)'}", moves
+            return loss, f"Illegal move {u or '(none)'}", moves, times
         moves.append(u)
 
 
 def play_pair(args):
-    a_path, a_opts, b_path, b_opts, opening, go, max_plies, timeout = args
+    a_path, a_opts, b_path, b_opts, opening, go, max_plies, timeout, clock = args
     # an engine that cannot start at all is a setup error: it stops the match
     a = b = None
     try:
@@ -179,12 +199,12 @@ def play_pair(args):
         games = []
         for a_white in (True, False):
             players = (a, b) if a_white else (b, a)
-            res, term, moves = play_game(players, opening, go, max_plies)
+            res, term, moves, times = play_game(players, opening, go, max_plies, clock)
             score_a = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[res]
             if not a_white:
                 score_a = 1.0 - score_a
             games.append({"opening": opening, "a_white": a_white, "moves": moves,
-                          "result": res, "termination": term, "score_a": score_a})
+                          "result": res, "termination": term, "score_a": score_a, **({"ms": times} if clock else {})})
         return games
     finally:
         for p in (a, b):
@@ -222,13 +242,23 @@ def parse_opts(items):
     return out
 
 
+def parse_clock(text):
+    base, _, inc = text.partition("+")
+    base, inc = float(base), float(inc or 0)
+    if not (0 < base < 1e5 and 0 <= inc < 1e5):
+        raise argparse.ArgumentTypeError(f"{text}: BASE+INC in seconds, for example 5+0.05")
+    return base, inc
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine_a")
     ap.add_argument("engine_b")
     ap.add_argument("--openings", required=True)
     ap.add_argument("--pairs", type=int, default=100)
-    ap.add_argument("--go", default="go nodes 5000")
+    ap.add_argument("--go", help="the go command of every move (go nodes 5000)")
+    ap.add_argument("--clock", type=parse_clock, metavar="BASE+INC",
+                    help="a clock in seconds, instead of --go")
     ap.add_argument("--a-opt", action="append", help="Name=Value for engine A")
     ap.add_argument("--b-opt", action="append", help="Name=Value for engine B")
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
@@ -237,13 +267,18 @@ def main():
     ap.add_argument("--sprt", type=float, nargs=2, metavar=("ELO0", "ELO1"))
     ap.add_argument("--json")
     a = ap.parse_args()
+    if a.clock and a.go:
+        ap.error("--clock and --go exclude each other")
+    a.go = a.go or "go nodes 5000"
+    if a.clock:   # a long think is no hang; the clock decides first
+        a.timeout = max(a.timeout, a.clock[0] + 10)
 
     openings = [l.strip() for l in open(a.openings) if l.strip()]
     if a.pairs > len(openings):
         sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
     workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
     jobs = [(a.engine_a, parse_opts(a.a_opt), a.engine_b, parse_opts(a.b_opt),
-             openings[i], a.go, a.max_plies, a.timeout) for i in range(a.pairs)]
+             openings[i], a.go, a.max_plies, a.timeout, a.clock) for i in range(a.pairs)]
 
     ptnml = [0] * 5
     wdl = [0, 0, 0]

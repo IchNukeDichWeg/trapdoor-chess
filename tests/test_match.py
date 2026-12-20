@@ -36,7 +36,9 @@ ENDINGS = {"King exploded", "Kings exploded", "Checkmate", "Stalemate",
 
 def run_match(a, b, pairs, extra, out):
     cmd = [PY, MATCH, a, b, "--openings", OPENINGS, "--pairs", str(pairs),
-           "--go", "go", "--json", out] + extra
+           "--json", out] + extra
+    if "--clock" not in extra and "--go" not in extra:
+        cmd += ["--go", "go"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if r.returncode:
         raise RuntimeError(r.stdout + r.stderr)
@@ -124,6 +126,20 @@ def main():
             g["result"] == ("1-0" if g["a_white"] else "0-1") for g in d["games"])
         check(f"broken engine ({mode}) loses every game", ok,
               ", ".join(sorted({g["termination"] for g in d["games"]})))
+
+    # with a clock: a slow engine loses on time, with either colour, and the
+    # times of a normal game stay within the clock
+    d = run_match(engine, FAKE, 2, ["--a-opt", "Player=random", "--b-opt", "Mode=slow",
+                                    "--clock", "0.3+0.01"], os.path.join(tmp, "slow.json"))
+    check("a side without time loses", d["wdl"] == [4, 0, 0] and
+          all(g["termination"] == "Time forfeit" and len(g["ms"]) == len(g["moves"]) + 1
+              for g in d["games"]), str([(g["termination"], g["ms"]) for g in d["games"]][:2]))
+    d = run_match(engine, engine, 8, ["--clock", "1+0.1"], os.path.join(tmp, "clock.json"))
+    used = [sum(g["ms"][s::2]) - 100 * len(g["ms"][s::2]) for g in d["games"] for s in (0, 1)]
+    bad = [g["termination"] for g in d["games"] if g["termination"] not in ENDINGS]
+    check("the engine keeps its clock", not bad and max(used) < 1000 and
+          all(len(g["ms"]) == len(g["moves"]) for g in d["games"]),
+          f"at most {max(used)} of 1,000 ms used beside the increments {bad}")
 
     # insufficient material: only after the drop, only K v K and K+minor v K
     for fen, want in (("8/2k5/8/8/8/8/3K4/8 w - - 0 20", True),
