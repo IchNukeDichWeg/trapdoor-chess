@@ -81,6 +81,9 @@ static int opt_tt_eval, opt_null_r, opt_lmr_stat, opt_lmp_depth,
 static int opt_qs_tt = 1, opt_sing_double = 1, opt_hist_prune = 1;
 /* +6.66 +/- 3.46 on the node clock, SPRT [0,4] stopped at the bound (2,946 pairs) */
 static int opt_fut_depth = 1;
+/* the quiet history split by which squares the other side attacks; Pygin's
+ * THREAT_HIST gave +22.48 +/- 3.9 there. Not measured here yet. */
+static int opt_threat_hist;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -125,6 +128,7 @@ static const struct {
     {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs, off; acts only with Singular"},
     {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
+    {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -242,7 +246,8 @@ typedef struct {
     uint8_t cds[MAX_KEYS];   /* countdown of each keys[] entry */
     int nkeys;
     Move killers[MAX_PLY][2];
-    int history[2][64][64];
+    /* [side][hist_at()]: four planes, the first is the only one without ThreatHist */
+    int history[2][4 * 64 * 64];
     Move pv[MAX_PLY][MAX_PLY];
     int pvlen[MAX_PLY];
     int seval[MAX_PLY + 2];    /* static eval per ply, EVAL_NONE in check */
@@ -550,6 +555,32 @@ static int is_repetition(const Search *S, const Pos *p)
     return 0;
 }
 
+/* every square the side not to move attacks */
+static Bitboard threats(const Pos *p)
+{
+    int them = !p->side;
+    const Bitboard *b = p->pcs[them];
+    Bitboard w = b[PAWN], file_h = FILE_A_BB << 7, s;
+    Bitboard a = them == WHITE ? ((w << 7) & ~file_h) | ((w << 9) & ~FILE_A_BB)
+                               : ((w >> 9) & ~file_h) | ((w >> 7) & ~FILE_A_BB);
+    for (s = b[KNIGHT]; s;)
+        a |= KNIGHT_ATT[pop_lsb(&s)];
+    for (s = b[BISHOP] | b[QUEEN]; s;)
+        a |= bishop_att(pop_lsb(&s), p->all);
+    for (s = b[ROOK] | b[QUEEN]; s;)
+        a |= rook_att(pop_lsb(&s), p->all);
+    for (s = b[KING]; s;)
+        a |= KING_ATT[pop_lsb(&s)];
+    return a;
+}
+
+/* index in history[side]: leaving an attacked square and going to one are
+ * different moves. thr is threats(), or 0 for plane 0. */
+static inline int hist_at(Bitboard thr, int from, int to)
+{
+    return (int)((thr >> from & 1) << 13 | (thr >> to & 1) << 12) | from * 64 | to;
+}
+
 /* Ties in the ordering score break on the move's squares seen from the
  * mover's side (Black's mirrored), not on generation order. With any
  * pruning the result depends on move order, so a position and its colour
@@ -572,7 +603,7 @@ static inline int tiebreak(Move m, int side)
 /* sc[i] = the ordering score * 2^15 + the tiebreak, so no two are equal
  * and pick() compares one number */
 static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
-                        Move ttm, int ply)
+                        Move ttm, int ply, Bitboard thr)
 {
     for (int i = 0; i < n; i++) {
         Move m = ml[i];
@@ -592,7 +623,7 @@ static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *
         } else if (m == S->killers[ply][1]) {
             v = 7900000;
         } else {
-            v = S->history[p->side][from][to];
+            v = S->history[p->side][hist_at(thr, from, to)];
             if (opt_cont_hist) {
                 if (S->pcto[ply] >= 0)
                     v += S->cont_hist[0][S->pcto[ply]][pc * 64 + to];
@@ -612,10 +643,10 @@ static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *
 /* score_moves for a list of quiet moves without the TT move: the same scores, with
  * nothing for the CPU to guess per move */
 static void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
-                         int ply)
+                         int ply, Bitboard thr)
 {
     static const int16_t none[768];
-    const int *h = S->history[p->side][0];
+    const int *h = S->history[p->side];
     const int16_t *c0 = opt_cont_hist && S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]] : none;
     const int16_t *c1 = opt_cont_hist && ply && S->pcto[ply - 1] >= 0 ?
                         S->cont_hist[1][S->pcto[ply - 1]] : none;
@@ -625,7 +656,7 @@ static void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t 
     for (int i = 0; i < n; i++) {
         Move m = ml[i];
         int from = MOVE_FROM(m), to = MOVE_TO(m), at = p->board[from] * 64 + to;
-        int v = h[from * 64 + to] + c0[at] + c1[at];
+        int v = h[hist_at(thr, from, to)] + c0[at] + c1[at];
         v += rim >> from & ~RIM >> to & 1 ? urgent : 0;
         v = m == k1 ? 7900000 : v;
         v = m == k0 ? 8000000 : v;
@@ -719,8 +750,12 @@ const char *search_check(const Pos *p, const Move *ml, int n)
     if (!n)
         return NULL;
     Checks c = checks_of(p);
-    score_moves(S, p, ml, a, n, 0, 2);     /* at a ply with moves before it */
-    score_quiets(S, p, ml, b, n, 2);
+    Bitboard thr = threats(p);
+    for (int sq = 0; sq < 64; sq++)
+        if ((thr >> sq & 1) != (pos_attackers(p, sq, !p->side, p->all) != 0))
+            return "threats is wrong";
+    score_moves(S, p, ml, a, n, 0, 2, thr);   /* at a ply with moves before it */
+    score_quiets(S, p, ml, b, n, 2, thr);
     for (int i = 0; i < n; i++) {
         Pos child;
         pos_make(p, ml[i], &child);
@@ -794,7 +829,8 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
             alpha = best;
     }
     int prune = !all && !guarded(p);
-    score_moves(S, p, ml, sc, n, qttm, ply);
+    /* only a list with quiet moves reads the quiet history */
+    score_moves(S, p, ml, sc, n, qttm, ply, opt_threat_hist && all ? threats(p) : 0);
     for (int i = 0; i < n; i++) {
         Move m = pick(ml, sc, n, i);
         if (prune && !MOVE_PROMO(m)) {
@@ -830,16 +866,16 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
 
 /* the M3 butterfly history, or with HistGravity a bounded table with a
  * malus for the quiets that did not cut */
-static void history_update(Search *S, int side, Move m, int depth, int good)
+static void history_update(Search *S, int side, Bitboard thr, Move m, int depth, int good)
 {
-    int *h = &S->history[side][MOVE_FROM(m)][MOVE_TO(m)];
+    int *h = &S->history[side][hist_at(thr, MOVE_FROM(m), MOVE_TO(m))];
     if (!opt_hist_gravity) {
         if (!good)
             return;
         *h += depth * depth;
         if (*h > 1000000)
-            for (int a = 0; a < 2 * 64 * 64; a++)
-                (&S->history[0][0][0])[a] /= 2;
+            for (int a = 0; a < 2 * 4 * 64 * 64; a++)
+                (&S->history[0][0])[a] /= 2;
         return;
     }
     int bonus = depth * depth * 16 > 1600 ? 1600 : depth * depth * 16;
@@ -916,7 +952,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
              (tt_bound == BOUND_LOWER && tt_score >= beta) ||
              (tt_bound == BOUND_UPPER && tt_score <= alpha))) {
             if (opt_tt_hist && ttm && tt_score >= beta && !is_capture(p, ttm) && !MOVE_PROMO(ttm)) {
-                history_update(S, p->side, ttm, depth, 1);
+                history_update(S, p->side, opt_threat_hist ? threats(p) : 0, ttm, depth, 1);
                 if (opt_cont_hist)
                     cont_update(S, p, ttm, ply, stat_bonus(depth));
             }
@@ -999,7 +1035,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             beta + PROBCUT_MARGIN < MATE_BOUND) {
             int rbeta = beta + PROBCUT_MARGIN;
             int nn = gen_noisy(p, ml);
-            score_moves(S, p, ml, sc, nn, ttm, ply);
+            score_moves(S, p, ml, sc, nn, ttm, ply, 0);
             for (int i = 0; i < nn; i++) {
                 Move m = pick(ml, sc, nn, i);
                 if (!see_ge(p, m, rbeta - peval))
@@ -1043,6 +1079,12 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             se_ext = -1;   /* the TT move is not alone, but it will likely cut: search it less */
     }
 
+    /* the map of ThreatHist, made only where the quiet history is read or
+     * written: out of check, a node that a capture cuts does without */
+    Bitboard thr = 0;
+    int have_thr = !opt_threat_hist;
+#define THR (have_thr ? thr : (have_thr = 1, thr = threats(p)))
+
     /* The moves come in stages, so a node that cuts early never makes the
      * rest: the TT move, then captures and promotions, and the quiet moves
      * once nothing in the list goes before them. The order is the one of the
@@ -1050,7 +1092,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
      * after the moves before it were searched. */
     enum { GEN_TT, GEN_NOISY, GEN_QUIET, GEN_DONE } stage = GEN_DONE;
     if (n)
-        score_moves(S, p, ml, sc, n, ttm, ply);
+        score_moves(S, p, ml, sc, n, ttm, ply, THR);
     else if (ttm)
         stage = GEN_TT;
     else
@@ -1078,7 +1120,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         } else {
             if (stage == GEN_NOISY) {
                 int k = drop_move(ml + i, gen_noisy(p, ml + i), ttm);
-                score_moves(S, p, ml + i, sc + i, k, 0, ply);
+                score_moves(S, p, ml + i, sc + i, k, 0, ply, 0);
                 n = i + k;
                 stage = GEN_QUIET;
             }
@@ -1091,7 +1133,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     checks = checks_of(p);
                     k = only_checks(p, &checks, ml + n, NULL, k);
                 }
-                score_quiets(S, p, ml + n, sc + n, k, ply);
+                score_quiets(S, p, ml + n, sc + n, k, ply, THR);
                 n += k;
                 stage = GEN_DONE;
                 m = i < n ? pick(ml, sc, n, i) : 0;
@@ -1162,13 +1204,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     R++;
                 if (opt_lmr_stat) {   /* history and both continuation tables */
                     int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
-                    int st = S->history[p->side][MOVE_FROM(m)][MOVE_TO(m)] +
+                    int st = S->history[p->side][hist_at(THR, MOVE_FROM(m), MOVE_TO(m))] +
                              (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
                              (ply && S->pcto[ply - 1] >= 0 ? S->cont_hist[1][S->pcto[ply - 1]][at] : 0);
                     int adj = st / 8192;
                     R -= adj > 2 ? 2 : adj < -2 ? -2 : adj;
                 } else if (opt_lmr_hist) {
-                    int adj = S->history[p->side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
+                    int adj = S->history[p->side][hist_at(THR, MOVE_FROM(m), MOVE_TO(m))] / 4096;
                     R -= adj > 1 ? 1 : adj < -1 ? -1 : adj;
                 }
                 if (R > nd - 1)
@@ -1204,10 +1246,10 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                             S->killers[ply][1] = S->killers[ply][0];
                             S->killers[ply][0] = m;
                         }
-                        history_update(S, p->side, m, depth, 1);
+                        history_update(S, p->side, THR, m, depth, 1);
                         if (opt_hist_gravity)
                             for (int q = 0; q < nq - 1; q++)
-                                history_update(S, p->side, quiets[q], depth, 0);
+                                history_update(S, p->side, THR, quiets[q], depth, 0);
                         if (opt_cont_hist) {
                             cont_update(S, p, m, ply, bonus);
                             for (int q = 0; q < nq - 1; q++)
