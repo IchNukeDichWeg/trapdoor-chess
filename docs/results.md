@@ -354,3 +354,36 @@ net on both sides, against the same binary with the old time rule):
 No game was lost on time. The gain is about half of the node-clock result; the
 node clock gives 2+0.02 at a third of the real speed, so the two are not the
 same time control.
+
+## Search round two (M8, 21.12.2026)
+
+Instrument: the node clock of the time tests (`--clock 2+0.02 --nodes-time
+1000`), net `v12k200` on both sides, `trapdoor_2-6_seed2_20k.epd`, SPRT [0,4]
+normalized, at most 3,000 pairs per test, same binary on both sides (bench
+122,079 with every M8 option off). `tools/campaign.py --campaign m8`, state in
+`campaigns/m8_search.json`. A confirmed test joins the base of the tests after
+it. The node clock does not see speed, so a change that costs NPS looks free
+here.
+
+| Test | Base | Verdict | Pairs | Elo | LLR | Ptnml |
+|---|---|---|---|---|---|---|
+| QsTT | defaults | NULL | 3,000 | +4.46 +/- 3.46 | +1.847 | 21 / 344 / 2,192 / 423 / 20 |
+| TTEval | defaults | NULL | 3,000 | -2.55 +/- 3.49 | -1.670 | 22 / 412 / 2,172 / 376 / 18 |
+| NullR | defaults | NULL | 3,000 | -2.32 +/- 3.50 | -1.549 | 24 / 400 / 2,192 / 360 / 24 |
+| LMRStat | defaults | NULL | 3,000 | +2.49 +/- 3.44 | +0.866 | 24 / 341 / 2,229 / 380 / 26 |
+| LMPDepth | defaults | NULL | 3,000 | -0.93 +/- 3.45 | -0.867 | 23 / 380 / 2,207 / 370 / 20 |
+| FutDepth | defaults | **CONFIRMED** | 2,946 | +6.66 +/- 3.46 | +2.945 | 15 / 319 / 2,180 / 402 / 30 |
+| SingNeg | FutDepth | NULL | 3,000 | +2.32 +/- 3.38 | +0.800 | 18 / 348 / 2,232 / 380 / 22 |
+| SingDouble | FutDepth | NULL | 3,000 | +4.75 +/- 3.44 | +2.023 | 10 / 366 / 2,178 / 424 / 22 |
+| Razor | FutDepth | REJECTED | 2,293 | -6.90 +/- 3.92 | -2.963 | 21 / 320 / 1,694 / 245 / 13 |
+| HistPrune | FutDepth | NULL | 3,000 | +3.47 +/- 3.40 | +1.389 | 15 / 354 / 2,207 / 404 / 20 |
+| TTHist | FutDepth | NULL | 3,000 | +1.22 +/- 3.50 | +0.210 | 21 / 378 / 2,184 / 393 / 24 |
+| Improving | FutDepth | NULL | 3,000 | -3.88 +/- 3.41 | -2.387 | 25 / 396 / 2,214 / 351 / 14 |
+| ProbCut | FutDepth | NULL | 3,000 | -0.41 +/- 3.40 | -0.606 | 29 / 347 / 2,245 / 360 / 19 |
+| CheckExt | FutDepth | NULL | 3,000 | -0.06 +/- 3.51 | -0.427 | 27 / 380 / 2,177 / 399 / 17 |
+
+FutDepth is the new default (bench 116,490; with `FutDepth` off it is still
+122,079). It stopped at the upper bound, so +6.66 is a verdict and not an
+effect size. Razor is rejected. The M4 rejects (Improving,
+CheckExt, ProbCut) stay off. Three NULLs lean positive (QsTT, SingDouble,
+HistPrune); none of them reached a bound alone, and they were not run together.

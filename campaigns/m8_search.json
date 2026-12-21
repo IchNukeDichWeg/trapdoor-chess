@@ -1,0 +1,284 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/v12k200_df2c80e038b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed2_20k.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 3000
+ },
+ "bench": 122079,
+ "results": [
+  {
+   "test": "QsTT",
+   "options": {
+    "QsTT": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    21,
+    344,
+    2192,
+    423,
+    20
+   ],
+   "llr": 1.847,
+   "date": "21.12.2026 00:46",
+   "seconds": 924
+  },
+  {
+   "test": "TTEval",
+   "options": {
+    "TTEval": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    22,
+    412,
+    2172,
+    376,
+    18
+   ],
+   "llr": -1.67,
+   "date": "21.12.2026 01:01",
+   "seconds": 792
+  },
+  {
+   "test": "NullR",
+   "options": {
+    "NullR": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    24,
+    400,
+    2192,
+    360,
+    24
+   ],
+   "llr": -1.549,
+   "date": "21.12.2026 01:14",
+   "seconds": 745
+  },
+  {
+   "test": "LMRStat",
+   "options": {
+    "LMRStat": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    24,
+    341,
+    2229,
+    380,
+    26
+   ],
+   "llr": 0.866,
+   "date": "21.12.2026 01:27",
+   "seconds": 844
+  },
+  {
+   "test": "LMPDepth",
+   "options": {
+    "LMPDepth": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    23,
+    380,
+    2207,
+    370,
+    20
+   ],
+   "llr": -0.867,
+   "date": "21.12.2026 01:41",
+   "seconds": 750
+  },
+  {
+   "test": "FutDepth",
+   "options": {
+    "FutDepth": "true"
+   },
+   "base": {},
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    15,
+    319,
+    2180,
+    402,
+    30
+   ],
+   "llr": 2.945,
+   "date": "21.12.2026 01:53",
+   "seconds": 633
+  },
+  {
+   "test": "SingNeg",
+   "options": {
+    "SingNeg": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    18,
+    348,
+    2232,
+    380,
+    22
+   ],
+   "llr": 0.8,
+   "date": "21.12.2026 02:04",
+   "seconds": 640
+  },
+  {
+   "test": "SingDouble",
+   "options": {
+    "SingDouble": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    10,
+    366,
+    2178,
+    424,
+    22
+   ],
+   "llr": 2.023,
+   "date": "21.12.2026 02:15",
+   "seconds": 635
+  },
+  {
+   "test": "Razor",
+   "options": {
+    "Razor": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "REJECTED",
+   "ptnml": [
+    21,
+    320,
+    1694,
+    245,
+    13
+   ],
+   "llr": -2.963,
+   "date": "21.12.2026 02:25",
+   "seconds": 479
+  },
+  {
+   "test": "HistPrune",
+   "options": {
+    "HistPrune": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    15,
+    354,
+    2207,
+    404,
+    20
+   ],
+   "llr": 1.389,
+   "date": "21.12.2026 02:33",
+   "seconds": 631
+  },
+  {
+   "test": "TTHist",
+   "options": {
+    "TTHist": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    21,
+    378,
+    2184,
+    393,
+    24
+   ],
+   "llr": 0.21,
+   "date": "21.12.2026 02:44",
+   "seconds": 630
+  },
+  {
+   "test": "Improving",
+   "options": {
+    "Improving": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    25,
+    396,
+    2214,
+    351,
+    14
+   ],
+   "llr": -2.387,
+   "date": "21.12.2026 02:54",
+   "seconds": 619
+  },
+  {
+   "test": "ProbCut",
+   "options": {
+    "ProbCut": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    29,
+    347,
+    2245,
+    360,
+    19
+   ],
+   "llr": -0.606,
+   "date": "21.12.2026 03:04",
+   "seconds": 632
+  },
+  {
+   "test": "CheckExt",
+   "options": {
+    "CheckExt": "true"
+   },
+   "base": {
+    "FutDepth": "true"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    27,
+    380,
+    2177,
+    399,
+    17
+   ],
+   "llr": -0.427,
+   "date": "21.12.2026 03:15",
+   "seconds": 659
+  }
+ ]
+}
