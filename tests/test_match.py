@@ -10,15 +10,22 @@
    50-move rule, insufficient material.
 2. Broken engines lose: an illegal move, a bare "bestmove", a crash and no
    reply each lose the game for that engine, with either colour.
-3. The adjudication and the Elo formula on hand-made cases, so the replay in
+3. --state: a match stopped by Ctrl-C prints its result, leaves no engine
+   behind, and after a resume (with a torn last line too) has the games of an
+   unbroken match; another match, a broken file or a second run is refused.
+4. The adjudication and the Elo formula on hand-made cases, so the replay in
    1. does not only check match.py against itself.
 """
 
 import json
 import os
+import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "oracle"))
@@ -149,6 +156,76 @@ def main():
         [g["ms"] for g in runs[0]["games"]] == [g["ms"] for g in runs[1]["games"]]
     ends = {g["termination"] for g in runs[0]["games"]}
     check("--nodes-time gives the same games twice", same and ends <= ENDINGS, str(ends))
+
+    # --state: Ctrl-C (to the whole process group, as a terminal sends it),
+    # then resume. The engine is a copy, so that its processes can be counted.
+    mine = os.path.join(tmp, "state_engine")
+    shutil.copy(engine, mine)
+    st = os.path.join(tmp, "state.jsonl")
+    extra = ["--clock", "0.5+0.01", "--nodes-time", "200", "--sprt", "0", "4", "--workers", "4"]
+    cmd = [PY, MATCH, mine, mine, "--openings", OPENINGS, "--pairs", "2000", "--state", st] + extra
+
+    def saved():
+        return open(st, "rb").read().count(b"\n") - 1 if os.path.exists(st) else -1
+
+    def engines():
+        return subprocess.run(["pgrep", "-f", re.escape(mine) + "$"], capture_output=True, text=True).stdout.split()
+
+    # 2,000 pairs: it cannot end before the Ctrl-C, on any machine. A shell script
+    # starts its background jobs with Ctrl-C ignored, hence the reset.
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True,
+                         preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    end = time.time() + 60
+    while saved() < 5 and p.poll() is None and time.time() < end:
+        time.sleep(0.01)
+    second = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    # the engines alone first: one that dies of Ctrl-C would lose its game, and
+    # that pair could still be saved. Five more pairs are past the four in play.
+    hit, before = engines(), saved()
+    for e in hit:
+        try:
+            os.kill(int(e), signal.SIGINT)
+        except ProcessLookupError:   # its pair ended meanwhile
+            pass
+    while saved() < before + 5 and p.poll() is None and time.time() < end:
+        time.sleep(0.01)
+    if p.poll() is None:
+        os.killpg(p.pid, signal.SIGINT)
+    out = p.communicate(timeout=60)[0]
+    n = saved()
+    check("a state file in use is refused", second.returncode == 1 and "in use" in second.stderr,
+          second.stderr[-120:])
+    check("Ctrl-C prints the result", hit and p.returncode == 130 and n >= 5 and "Traceback" not in out
+          and f"Games:  {2 * n}  " in out and "SPRT:" in out, f"{n} pairs, exit {p.returncode}")
+    end = time.time() + 10
+    while engines() and time.time() < end:
+        time.sleep(0.1)
+    check("Ctrl-C leaves no engine", not engines(), str(engines()))
+    with open(st, "a") as f:   # what a kill in the middle of a write leaves
+        f.write('{"pair": %d, "games": [{"ope' % n)
+    whole = run_match(mine, mine, n + 20, extra, os.path.join(tmp, "whole.json"))
+    d = run_match(mine, mine, n + 20, extra + ["--state", st], os.path.join(tmp, "resumed.json"))
+    check("a resumed match equals an unbroken one", d == whole and saved() == n + 20 == sum(d["ptnml"]),
+          f"{n} pairs, then {saved()}")
+
+    before = open(st, "rb").read()
+    refused = []
+    for more, word in ((["--a-opt", "FutDepth=false"], "different: a"),
+                       (["--max-plies", "500"], "different: max_plies")):
+        r = subprocess.run(cmd + more, capture_output=True, text=True, timeout=60)
+        refused.append(r.returncode == 1 and word in r.stderr)
+    with open(mine, "ab") as f:   # a rebuilt engine
+        f.write(b"x")
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    refused.append(r.returncode == 1 and "different: a, b" in r.stderr)
+    check("another match is refused", all(refused) and open(st, "rb").read() == before, str(refused))
+    with open(st, "wb") as f:   # pair 1 is missing
+        f.writelines(l for i, l in enumerate(before.splitlines(True)) if i != 2)
+    holed = open(st, "rb").read()
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    check("a broken state file is refused", r.returncode == 1 and "not pair 1" in r.stderr
+          and open(st, "rb").read() == holed, r.stderr[-120:])
 
     # insufficient material: only after the drop, only K v K and K+minor v K
     for fen, want in (("8/2k5/8/8/8/8/3K4/8 w - - 0 20", True),

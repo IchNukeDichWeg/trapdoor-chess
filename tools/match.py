@@ -29,14 +29,29 @@ depend on the load of the machine.
 --json writes every game (opening, moves, result, termination, with a clock
 also the milliseconds of every move) so a test can replay them through the
 oracle.
+
+--state FILE saves every pair as it is counted, in opening order. The same
+command with the same FILE goes on after the last saved pair, so a match
+survives Ctrl-C, a crash or a restart. Played again are only the pairs in play
+and the finished ones that still waited for an earlier pair. The
+file also holds the engines, options, openings and time control (files by
+their hash), and a run with other ones is refused, because its games do not
+belong in the same count. --pairs may grow. A second run on a file in use is
+refused. With a real clock the workers must stay the same too: they are part of the
+instrument.
+
+Ctrl-C stops the match and prints the result so far (exit code 130).
 """
 
 import argparse
 import collections
+import fcntl
+import hashlib
 import json
 import math
 import multiprocessing as mp
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -266,6 +281,68 @@ def parse_clock(text):
     return base, inc
 
 
+def file_id(path):
+    """Base name and hash: a rebuilt engine or another net is another player,
+    and a full path would put the home directory into the file."""
+    with open(path, "rb") as f:
+        return f"{os.path.basename(path)} sha256 {hashlib.sha256(f.read()).hexdigest()}"
+
+
+def state_header(a, workers):
+    """What must be equal for two runs to be one match, as JSON gives it back."""
+    def side(engine, opts):
+        return {"engine": file_id(engine),
+                "options": [[k, file_id(v) if os.path.isfile(v) else v] for k, v in parse_opts(opts)]}
+    head = {"a": side(a.engine_a, a.a_opt), "b": side(a.engine_b, a.b_opt),
+            "openings": file_id(a.openings), "go": None if a.clock else a.go, "clock": a.clock,
+            "nodes_time": a.nodes_time, "max_plies": a.max_plies, "timeout": a.timeout,
+            "sprt": a.sprt,
+            "real_clock_workers": [workers, os.cpu_count()] if a.clock and not a.nodes_time else None}
+    return json.loads(json.dumps(head))
+
+
+def open_state(path, head, openings):
+    """The saved pairs of path and the file, open to append the next ones."""
+    pairs = []
+    f = open(path, "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(f"{path} is in use by another run")
+    with open(path, "rb") as r:
+        data = r.read()
+    if data:
+        # a kill during a write leaves a last line without its newline: drop it
+        whole = data[:data.rfind(b"\n") + 1]
+        try:
+            lines = [json.loads(l) for l in whole.splitlines()]
+            if not lines:
+                raise ValueError("no complete line")
+            for i, l in enumerate(lines[1:]):
+                if l["pair"] != i or len(l["games"]) != 2 or i >= len(openings) or \
+                        any(g["opening"] != openings[i] for g in l["games"]):
+                    raise ValueError(f"line {i + 2} is not pair {i}")
+                pairs.append(l["games"])
+            old = lines[0]["match"]
+        except (ValueError, KeyError, TypeError) as e:
+            sys.exit(f"{path} is not a state file of this tool ({e}); nothing was changed")
+        if old != head:
+            diff = [k for k in head if old.get(k) != head[k]]
+            sys.exit(f"{path} belongs to another match, different: {', '.join(diff)}. "
+                     "Use another --state file.")
+        if len(whole) < len(data):
+            os.truncate(path, len(whole))
+    else:
+        save_line(f, {"match": head})
+    return pairs, f
+
+
+def save_line(f, obj):
+    f.write(json.dumps(obj) + "\n")
+    f.flush()
+    os.fsync(f.fileno())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine_a")
@@ -284,6 +361,7 @@ def main():
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--sprt", type=float, nargs=2, metavar=("ELO0", "ELO1"))
     ap.add_argument("--json")
+    ap.add_argument("--state", metavar="FILE", help="save every pair; the same command resumes")
     a = ap.parse_args()
     if a.clock and a.go:
         ap.error("--clock and --go exclude each other")
@@ -303,41 +381,70 @@ def main():
     jobs = [(a.engine_a, parse_opts(a.a_opt), a.engine_b, parse_opts(a.b_opt),
              openings[i], a.go, a.max_plies, a.timeout, a.clock, a.nodes_time) for i in range(a.pairs)]
 
+    saved, state = open_state(a.state, state_header(a, workers), openings) if a.state else ([], None)
     ptnml = [0] * 5
     wdl = [0, 0, 0]
     terms = collections.Counter()
     games = []
     decision = None
+    interrupted = False
+
+    def count(pair):
+        nonlocal decision
+        games.extend(pair)
+        ptnml[int(round(sum(g["score_a"] for g in pair) * 2))] += 1
+        for g in pair:
+            wdl[0 if g["score_a"] == 1 else 1 if g["score_a"] == 0.5 else 2] += 1
+            terms[g["termination"]] += 1
+        if a.sprt:
+            r = sprt.evaluate(ptnml, a.sprt[0], a.sprt[1])
+            decision = r if r["decision"] != "continue" else None
+            return f", LLR {r['llr']:+.2f}"
+        return ""
+
+    for pair in saved:
+        count(pair)
+    if saved:
+        print(f"resumed after {len(saved)} saved pairs", flush=True)
+    if len(saved) > a.pairs:
+        sys.exit(f"{a.state} already has {len(saved)} pairs, more than --pairs {a.pairs}")
     t0 = time.time()
-    with mp.Pool(workers) as pool:
-        # imap, not imap_unordered: the SPRT must see pairs in opening order.
-        # In completion order short games (fallen kings) arrive first and a
-        # stop would judge a sample biased toward them.
-        for pair in pool.imap(play_pair, jobs):
-            games += pair
-            s = sum(g["score_a"] for g in pair)
-            ptnml[int(round(s * 2))] += 1
-            for g in pair:
-                wdl[0 if g["score_a"] == 1 else 1 if g["score_a"] == 0.5 else 2] += 1
-                terms[g["termination"]] += 1
-            done = sum(ptnml)
-            el = time.time() - t0
-            elo, err = elo_from_pairs(ptnml)
-            msg = (f"{done}/{a.pairs} pairs ({100 * done / a.pairs:.0f}%), "
-                   f"{2 * done / el:.1f} games/s, {el:.0f} s, ETA "
-                   f"{el / done * (a.pairs - done):.0f} s, Elo {elo:+.1f} +/- {err:.1f}")
-            if a.sprt:
-                r = sprt.evaluate(ptnml, a.sprt[0], a.sprt[1])
-                msg += f", LLR {r['llr']:+.2f}"
-                if r["decision"] != "continue":
-                    decision = r
-            if sys.stdout.isatty():
-                print("\r  " + msg, end="", flush=True)
-            elif done % max(1, a.pairs // 20) == 0 or done == a.pairs:
-                print("  " + msg, flush=True)
-            if decision:
-                pool.terminate()
-                break
+    if not decision and len(saved) < a.pairs:
+        # Ctrl-C goes to the whole process group. The workers ignore it and so
+        # do the engines they start; the main process ends the workers, and an
+        # engine quits when its input closes. Ignored here while the workers
+        # start, because they inherit that; the initializer is for a worker
+        # that the pool replaces later.
+        old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        with mp.Pool(workers, signal.signal, (signal.SIGINT, signal.SIG_IGN)) as pool:
+            try:
+                signal.signal(signal.SIGINT, old)
+                # imap, not imap_unordered: the SPRT must see pairs in opening order.
+                # In completion order short games (fallen kings) arrive first and a
+                # stop would judge a sample biased toward them.
+                for i, pair in enumerate(pool.imap(play_pair, jobs[len(saved):]), len(saved)):
+                    # Ctrl-C waits, so that the file and the counts agree
+                    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+                    if state:
+                        save_line(state, {"pair": i, "games": pair})
+                    llr = count(pair)
+                    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
+                    done = i + 1
+                    new = done - len(saved)   # the rate is this run's only
+                    el = time.time() - t0
+                    elo, err = elo_from_pairs(ptnml)
+                    msg = (f"{done}/{a.pairs} pairs ({100 * done / a.pairs:.0f}%), "
+                           f"{2 * new / el:.1f} games/s, {el:.0f} s, ETA "
+                           f"{el / new * (a.pairs - done):.0f} s, Elo {elo:+.1f} +/- {err:.1f}{llr}")
+                    if sys.stdout.isatty():
+                        print("\r  " + msg, end="", flush=True)
+                    elif done % max(1, a.pairs // 20) == 0 or done == a.pairs:
+                        print("  " + msg, flush=True)
+                    if decision:
+                        break
+            except KeyboardInterrupt:
+                interrupted = True
+            pool.terminate()
     if sys.stdout.isatty():
         print()
     n = sum(ptnml)
@@ -355,6 +462,10 @@ def main():
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"ptnml": ptnml, "wdl": wdl, "games": games}, f)
+    if interrupted:
+        print("Stopped by Ctrl-C. " + ("The same command goes on from here." if a.state
+              else "Without --state the next run starts at pair 1."))
+        sys.exit(130)
 
 
 if __name__ == "__main__":

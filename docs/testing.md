@@ -18,7 +18,7 @@ point the same suite at a broken build.
 | `tests/test_divide.py` | 4.1 | perft divide equal to the oracle's on 266 positions: 200 from random games at fullmove 10-13, 50 that survived the drop, 16 hand-written (the oracle suite's move-11/12 positions and the chess.com rule positions given as FENs); 169 at depth 5, the rest at depth 4. A repeated root move or a total that is not the sum also fails | 0.8 s (+4 s each for debug and sanitize at depth - 2) |
 | `tests/fuzz.py` | 4.2, 4.3 | 10,000 seeded random games through the oracle and all three builds side by side: legal move set, game status, countdown and FEN at every ply; both keys as one-to-one maps to the oracle's keys. Half the games start from the fixture FENs and resend `position fen ... moves ...` every ply | 45 s |
 | debug build asserts | 4.3 | `pos_verify` after every `pos_make`: occupancy, mailbox, repetition key from scratch, checkers, canonical e.p., no rim pieces and no castling after the drop, the result matches the kings | inside the other suites |
-| `tests/test_match.py` | M2 | a 1,000-pair match between two random movers: all 2,000 games replayed in the oracle give the recorded result and termination, W/D/L and the pentanomial follow from the per-game scores, every ending type occurs (one king falls, both fall, mate, stalemate, threefold, 50-move, insufficient material); an engine that plays an illegal move, sends a bare `bestmove`, crashes or does not answer loses with either colour; insufficient material on 8 hand positions and the Elo formula on fixed values | 15 s |
+| `tests/test_match.py` | M2 | a 1,000-pair match between two random movers: all 2,000 games replayed in the oracle give the recorded result and termination, W/D/L and the pentanomial follow from the per-game scores, every ending type occurs (one king falls, both fall, mate, stalemate, threefold, 50-move, insufficient material); an engine that plays an illegal move, sends a bare `bestmove`, crashes or does not answer loses with either colour; insufficient material on 8 hand positions and the Elo formula on fixed values; a match stopped by Ctrl-C and resumed with `--state` has the games of an unbroken one, and a state file of another match, a broken one or one in use is refused | 1 min |
 | `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt`; 600 small positions at depth 6 give the hash in `tests/search_signature.txt` | 6 s |
 | `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
 | `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
@@ -298,6 +298,11 @@ On the M5 Pro, M4 against M3 ran at 1.6 games/s with 9 workers:
         --go "go movetime 100" --workers $(($(sysctl -n hw.ncpu)/2))
 
 On Linux, `nproc` replaces `sysctl -n hw.ncpu`.
+
+For a long match, add `--state FILE`. Every pair is saved there, and the same
+command continues after the last saved pair. Ctrl-C prints the result so far.
+A file that belongs to other engines, options, openings or another time control
+is refused; with a real clock the number of workers must match too.
 
 `tools/speed.py ENGINE_A ENGINE_B` compares the speed of two engines on the
 same fixed-depth searches. It alternates them on one core and counts nodes
