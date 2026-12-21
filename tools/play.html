@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trap Door Chess</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1e2128; --panel2: #262a33; --text: #e8e6e3; --muted: #9aa0aa;
+    --light: #e9dcc2; --dark: #b08b62; --accent: #e0a64a; --danger: #d9534f;
+    --sel: rgba(246, 210, 95, .55); --last: rgba(205, 210, 106, .45);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 30% 0%, #23262e, var(--bg) 60%);
+         color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         display: flex; justify-content: center; align-items: flex-start; padding: 28px 16px; }
+  .app { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .3px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+
+  .boardwrap { display: flex; gap: 10px; }
+  .evalbar { width: 14px; border-radius: 7px; background: #3a3d44; overflow: hidden; position: relative;
+             box-shadow: inset 0 0 0 1px #0006; }
+  .evalbar .w { position: absolute; left: 0; right: 0; bottom: 0; background: #f2f0ea; transition: height .35s ease; }
+  .board { --size: min(88vw, 600px); width: var(--size); height: var(--size); display: grid;
+           grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); border-radius: 6px; overflow: hidden;
+           box-shadow: 0 18px 50px #0008, 0 0 0 3px #0a0b0d; user-select: none; touch-action: none; }
+  .sq { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
+  .sq .coord { position: absolute; font-size: 11px; font-weight: 600; opacity: .75; pointer-events: none; }
+  .sq .coord.f { right: 4px; bottom: 2px; } .sq .coord.r { left: 4px; top: 2px; }
+  .sq.l .coord { color: var(--dark); } .sq.d .coord { color: var(--light); }
+  .sq.rim::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+                    background: repeating-linear-gradient(45deg, rgba(190,30,30,var(--rim)) 0 5px, transparent 5px 11px),
+                                linear-gradient(rgba(190,30,30,calc(var(--rim) * .5)), rgba(190,30,30,calc(var(--rim) * .5))); }
+  .sq.void { background: radial-gradient(circle at 50% 40%, #1a1c21, #08090b); }
+  .sq.void::after { content: ""; position: absolute; inset: 18%; border-radius: 50%;
+                    box-shadow: inset 0 6px 14px #000, 0 0 0 1px #ffffff08; }
+  .sq.void .coord { color: #555; }
+  .sq.last { box-shadow: inset 0 0 0 999px var(--last); }
+  .sq.sel { box-shadow: inset 0 0 0 999px var(--sel); }
+  .sq.check { background-image: radial-gradient(circle, rgba(255,40,40,.9) 0%, rgba(255,40,40,.4) 40%, transparent 72%); }
+  .sq .dot { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(20,20,20,.28); pointer-events: none; }
+  .sq .ring { position: absolute; inset: 4%; border-radius: 50%; border: calc(var(--size) / 100) solid rgba(20,20,20,.28); pointer-events: none; }
+  .pc { font-size: calc(var(--size) / 8 * .78); line-height: 1; cursor: grab; z-index: 2;
+        font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", serif; transition: transform .08s; }
+  .pc.W { color: #fbfaf7; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 2px #000, 0 2px 3px #0007; }
+  .pc.B { color: #1d1d1f; text-shadow: 0 0 1px #fff4, 0 2px 3px #0006; }
+  .pc.drag { position: fixed; pointer-events: none; z-index: 50; transform: translate(-50%, -50%) scale(1.12); cursor: grabbing; }
+  .ghost { opacity: .35; }
+
+  .side { width: min(88vw, 330px); display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 26px #0005; }
+  .status { font-size: 17px; font-weight: 600; }
+  .status.over { color: var(--accent); }
+  .why { color: var(--muted); font-size: 13px; margin-top: 2px; min-height: 18px; }
+  .door { display: flex; align-items: center; gap: 12px; }
+  .door .n { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 48px; text-align: center;
+             color: var(--accent); }
+  .door.soon .n { color: var(--danger); animation: pulse 1s infinite; }
+  .door.gone .n { color: var(--muted); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .meter { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin-top: 8px; }
+  .meter div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--danger)); transition: width .3s; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: var(--panel2); color: var(--text); border: 1px solid #ffffff12; border-radius: 8px;
+                   padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  button:hover, select:hover { border-color: #ffffff30; }
+  button.primary { background: var(--accent); color: #1b1408; border: none; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .eng { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .eng b { color: var(--text); font-size: 18px; }
+  .pv { margin-top: 4px; word-break: break-word; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .moves { max-height: 260px; overflow-y: auto; display: grid; grid-template-columns: 34px 1fr 1fr; gap: 2px 6px;
+           font-variant-numeric: tabular-nums; font-size: 14px; }
+  .moves .no { color: var(--muted); }
+  .moves .mv { padding: 1px 6px; border-radius: 4px; }
+  .moves .mv.cur { background: var(--panel2); color: var(--accent); }
+  .moves .drop { grid-column: 1 / -1; text-align: center; color: var(--danger); font-size: 12px; letter-spacing: 1px;
+                 border-top: 1px dashed #d9534f66; margin: 3px 0; padding-top: 2px; }
+  .thinking { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+              margin-left: 8px; animation: pulse .8s infinite; vertical-align: middle; }
+  .promo { position: fixed; inset: 0; background: #0009; display: none; align-items: center; justify-content: center; z-index: 60; }
+  .promo.on { display: flex; }
+  .promo .box { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; gap: 8px; }
+  .promo .box div { width: 70px; height: 70px; background: var(--light); border-radius: 8px; display: flex;
+                    align-items: center; justify-content: center; font-size: 54px; cursor: pointer; }
+  .promo .box div:hover { background: var(--accent); }
+  .rules { font-size: 12.5px; color: var(--muted); }
+  .rules b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div>
+    <h1>Trap <span>Door</span> Chess</h1>
+    <div class="sub">You against TrapDoorEngine. After Black's 12th move the outer ring falls away.</div>
+    <div class="boardwrap">
+      <div class="evalbar" title="engine evaluation, White's view"><div class="w" id="evalw" style="height:50%"></div></div>
+      <div class="board" id="board"></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <div class="status" id="status">Loading</div>
+      <div class="why" id="why"></div>
+    </div>
+    <div class="card">
+      <div class="door" id="door"><div class="n" id="cd">24</div>
+        <div><div style="font-weight:600" id="doortxt">plies until the floor drops</div>
+          <div class="why" id="doorsub">Every piece on the red rim falls. A king that falls loses.</div></div></div>
+      <div class="meter"><div id="meter" style="width:0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <button class="primary" id="newW">New game as White</button>
+        <button id="newB">as Black</button>
+      </div>
+      <div class="row">
+        <label>Engine time
+          <select id="level">
+            <option value="1">0.1 s</option><option value="2">0.5 s</option>
+            <option value="3">2 s</option><option value="4">5 s</option>
+          </select></label>
+        <button id="undo">Take back</button>
+        <button id="flip">Flip</button>
+      </div>
+    </div>
+    <div class="card eng" id="eng">
+      <div><b id="score">0.00</b> <span id="depth"></span></div>
+      <div class="pv" id="pv">The engine shows its line here after it moves.</div>
+    </div>
+    <div class="card" id="movecard" hidden><div class="moves" id="moves"></div></div>
+    <div class="card rules"><b>Rules.</b> Normal chess until Black's 12th move. Then the rim (files a and h,
+      ranks 1 and 8) drops with every piece on it, and play goes on on b2-g7. Both kings falling is a draw.
+      After the drop pawns promote on rank 7 (White) or rank 2 (Black); castling is gone.</div>
+  </div>
+</div>
+<div class="promo" id="promo"><div class="box" id="promobox"></div></div>
+
+<script>
+const GLYPH = { k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F" };
+const FILES = "abcdefgh";
+const $ = id => document.getElementById(id);
+let S = null, flipped = false, sel = null, busy = false, drag = null;
+
+const sqName = s => FILES[s % 8] + (Math.floor(s / 8) + 1);
+const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+function targets(from) {
+  return S.legal.filter(u => u.slice(0, 2) === from).map(u => u.slice(2, 4));
+}
+
+function render() {
+  const b = $("board");
+  b.innerHTML = "";
+  const rimAlpha = S.dropped ? 0 : (0.10 + 0.30 * (1 - (S.countdown - 1) / 23)).toFixed(2);
+  const last = S.last ? [S.last.slice(0, 2), S.last.slice(2, 4)] : [];
+  const tg = sel ? targets(sel) : [];
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+    const rank = flipped ? row : 7 - row, file = flipped ? 7 - col : col;
+    const s = rank * 8 + file, name = sqName(s);
+    const d = document.createElement("div");
+    const voided = S.dropped && isRim(s);
+    d.className = "sq " + ((rank + file) % 2 ? "l" : "d") + (voided ? " void" : "") +
+      (!S.dropped && isRim(s) ? " rim" : "") + (last.includes(name) ? " last" : "") +
+      (sel === name ? " sel" : "") + (S.check === name ? " check" : "");
+    d.style.setProperty("--rim", rimAlpha);
+    d.dataset.sq = name;
+    if (col === 0) d.insertAdjacentHTML("beforeend", `<span class="coord r">${rank + 1}</span>`);
+    if (row === 7) d.insertAdjacentHTML("beforeend", `<span class="coord f">${FILES[file]}</span>`);
+    const p = S.board[s];
+    if (p) {
+      const e = document.createElement("span");
+      e.className = "pc " + (p === p.toUpperCase() ? "W" : "B") + (drag && drag.from === name ? " ghost" : "");
+      e.textContent = GLYPH[p.toLowerCase()];
+      d.appendChild(e);
+    }
+    if (tg.includes(name)) d.insertAdjacentHTML("beforeend", p ? '<span class="ring"></span>' : '<span class="dot"></span>');
+    b.appendChild(d);
+  }
+  // status
+  const mine = S.turn === S.you;
+  if (S.result) {
+    const win = (S.result === "1-0" && S.you === "w") || (S.result === "0-1" && S.you === "b");
+    $("status").textContent = S.result === "1/2-1/2" ? "Draw" : win ? "You win" : "The engine wins";
+    $("status").className = "status over";
+    $("why").textContent = S.result + " \u00b7 " + S.termination;
+  } else if (error && !mine && !busy) {
+    $("status").textContent = "Engine error";
+    $("status").className = "status over";
+    $("why").textContent = error + ". Take back or start a new game.";
+  } else {
+    $("status").innerHTML = (mine ? "Your move" : "Engine is thinking") + (mine ? "" : '<span class="thinking"></span>');
+    $("status").className = "status";
+    $("why").textContent = (S.turn === "w" ? "White" : "Black") + " to move" + (S.check ? ", in check" : "");
+  }
+  // trap door
+  const door = $("door");
+  if (S.dropped) {
+    door.className = "door gone"; $("cd").textContent = "\u2713";
+    $("doortxt").textContent = "The floor has dropped"; $("doorsub").textContent = "Play goes on on b2-g7.";
+    $("meter").style.width = "100%";
+  } else {
+    door.className = "door" + (S.countdown <= 4 ? " soon" : "");
+    $("cd").textContent = S.countdown;
+    $("doortxt").textContent = S.countdown === 1 ? "ply until the floor drops" : "plies until the floor drops";
+    $("doorsub").textContent = "Every piece on the red rim falls. A king that falls loses.";
+    $("meter").style.width = (100 * (24 - S.countdown) / 24) + "%";
+  }
+  // engine info
+  const i = S.info;
+  if (i && i.kind) {
+    let txt, frac;
+    if (i.kind === "mate") {
+      const m = i.white;
+      txt = (m > 0 ? "#" : "#-") + Math.abs(m); frac = m > 0 ? 1 : 0;
+    } else {
+      txt = (i.white > 0 ? "+" : "") + (i.white / 100).toFixed(2);
+      frac = 1 / (1 + Math.exp(-i.white / 250));
+    }
+    $("score").textContent = txt;
+    $("depth").textContent = `depth ${i.depth} \u00b7 ${i.nodes >= 1e6 ? (i.nodes / 1e6).toFixed(1) + 'M' : i.nodes >= 1e3 ? (i.nodes / 1e3).toFixed(0) + 'k' : i.nodes} nodes`;
+    $("pv").textContent = i.pv.join(" ");
+    $("evalw").style.height = (frac * 100).toFixed(1) + "%";
+  } else if (!S.moves.length) {
+    $("score").textContent = "0.00"; $("depth").textContent = ""; $("evalw").style.height = "50%";
+    $("pv").textContent = "The engine shows its line here after it moves.";
+  }
+  // moves
+  const mv = $("moves");
+  let h = "";
+  for (let k = 0; k < S.san.length; k += 2) {
+    const no = k / 2 + 1;
+    const cur = j => j === S.san.length - 1 ? " cur" : "";
+    h += `<div class="no">${no}.</div><div class="mv${cur(k)}">${S.san[k]}</div><div class="mv${cur(k + 1)}">${S.san[k + 1] || ""}</div>`;
+    if (no === 12 && S.san.length > 23) h += '<div class="drop">\u2193 THE FLOOR DROPS \u2193</div>';
+  }
+  mv.innerHTML = h;
+  $("movecard").hidden = !S.san.length;
+  mv.scrollTop = mv.scrollHeight;
+  $("level").value = S.level;
+  $("undo").disabled = busy || !S.moves.length;
+}
+
+async function play(uci) {
+  sel = null; error = null;
+  busy = true;
+  try {
+    S = await api("/api/move", { uci });
+    render();
+    if (!S.result) { S = await api("/api/engine", {}); }
+  } catch (e) { await failed(e); }
+  busy = false;
+  render();
+}
+
+let error = null;
+async function failed(e) {
+  error = String(e.message || e);
+  try { S = await api("/api/state"); } catch (e2) { error = "the server does not answer"; }
+}
+
+function choosePromo(from, to) {
+  const opts = S.legal.filter(u => u.slice(0, 4) === from + to);
+  if (opts.length <= 1) return play(opts[0] || from + to);
+  const box = $("promobox");
+  box.innerHTML = "";
+  for (const u of opts) {
+    const d = document.createElement("div");
+    d.textContent = GLYPH[u[4]];
+    d.className = "pc " + (S.you === "w" ? "W" : "B");
+    d.onclick = () => { $("promo").classList.remove("on"); play(u); };
+    box.appendChild(d);
+  }
+  $("promo").classList.add("on");
+}
+
+function tryMove(from, to) {
+  if (targets(from).includes(to)) { choosePromo(from, to); return true; }
+  return false;
+}
+
+function canTouch(name) {
+  if (!S || S.result || busy || S.turn !== S.you) return false;
+  return S.legal.some(u => u.slice(0, 2) === name);
+}
+
+$("board").addEventListener("pointerdown", e => {
+  const sq = e.target.closest(".sq");
+  if (!sq) return;
+  const name = sq.dataset.sq;
+  if (sel && sel !== name && tryMove(sel, name)) return;
+  if (canTouch(name)) {
+    sel = name;
+    const pc = sq.querySelector(".pc");
+    drag = { from: name, el: pc.cloneNode(true), moved: false, x: e.clientX, y: e.clientY };
+    drag.el.classList.add("drag");
+    drag.el.style.fontSize = getComputedStyle(pc).fontSize;
+    render();
+  } else { sel = null; render(); }
+});
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  if (!drag.moved) { drag.moved = true; document.body.appendChild(drag.el); render(); }
+  drag.el.style.left = e.clientX + "px"; drag.el.style.top = e.clientY + "px";
+});
+window.addEventListener("pointercancel", () => {
+  if (drag) { drag.el.remove(); drag = null; sel = null; render(); }
+});
+$("promo").addEventListener("click", e => {   // a click beside the pieces cancels
+  if (e.target === $("promo")) { $("promo").classList.remove("on"); sel = null; render(); }
+});
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("promo").classList.contains("on")) { $("promo").classList.remove("on"); sel = null; render(); }
+});
+window.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.moved) {
+    d.el.remove();
+    const t = document.elementFromPoint(e.clientX, e.clientY);
+    const sq = t && t.closest && t.closest(".sq");
+    if (sq && sq.dataset.sq !== d.from && tryMove(d.from, sq.dataset.sq)) return;
+  }
+  render();
+});
+
+async function newGame(color) {
+  busy = true; sel = null; error = null;
+  flipped = color === "b";
+  try {
+    S = await api("/api/new", { color, level: $("level").value });
+    render();
+    if (S.turn !== S.you) S = await api("/api/engine", {});
+  } catch (e) { await failed(e); }
+  busy = false; render();
+}
+$("newW").onclick = () => newGame("w");
+$("newB").onclick = () => newGame("b");
+$("flip").onclick = () => { flipped = !flipped; render(); };
+$("undo").onclick = async () => {
+  if (busy) return;
+  sel = null; error = null;
+  try { S = await api("/api/undo", {}); } catch (e) { await failed(e); }
+  render();
+};
+$("level").onchange = async () => { S = await api("/api/level", { level: $("level").value }); render(); };
+
+(async () => {
+  S = await api("/api/state");
+  flipped = S.you === "b";
+  render();
+  if (!S.result && S.turn !== S.you) { busy = true; render(); S = await api("/api/engine", {}); busy = false; render(); }
+})();
+</script>
+</body>
+</html>

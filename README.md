@@ -106,6 +106,18 @@ which gives the same search every time.
 
 `docs/design.md` describes the board and the protocol.
 
+To play against it in a browser:
+
+```bash
+python3 tools/play.py
+```
+
+then open http://127.0.0.1:8765. The page shows the board, the countdown to
+the drop, the engine's score and line, and the moves. You pick a side and how
+long the engine thinks (0.1 to 5 s per move, one thread). The oracle referees
+the game, as in the match runner. It loads `nets/v12k200_df2c80e038b1.nnue`
+(nets are not in git), else the newest net in `nets/`; `--net` takes another.
+
 ## Training a net
 
 Needs PyTorch on top of the requirements. Self-play data comes from
