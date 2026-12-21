@@ -413,5 +413,14 @@ round dropped as warm-up) shows that `QsTT` costs speed:
 | all three | 100,755 | 3,908,109 | -11.6 % |
 
 The SingDouble and HistPrune rows are within the noise. An 11 % loss in speed
-can cost as much as the +9.20 gain, so the bundle stays off until a match with
-a real clock decides.
+can cost as much as the +9.20 gain, so a match with a real clock decided it
+(idle Mac, `--clock 5+0.05`, 9 workers, net on both sides, the same openings,
+A with the three options and B without, SPRT [0,4], at most 3,000 pairs):
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| QsTT + SingDouble + HistPrune, real clock 5+0.05 | defaults with FutDepth | **CONFIRMED** | 2,440 | +6.27 +/- 3.00 | +20.34 | +2.953 | 1 / 184 / 1,983 / 270 / 2 |
+
+W / D / L 1,765 / 1,438 / 1,677. The gain survives the speed loss, so the
+three are on by default (bench 118,129). It stopped at the bound, so +6.27 is
+a verdict and not an effect size.

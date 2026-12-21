@@ -44,7 +44,29 @@
    "HistPrune": 4488810,
    "all three": 3908109
   },
-  "note": "QsTT costs about 11 % NPS; the node clock cannot see it, so the bundle stays off until a real-clock match"
+  "note": "QsTT costs about 11 % NPS; the real-clock match still passed"
  },
- "status": "CONFIRMED on the node clock, not on by default yet"
+ "status": "CONFIRMED on the node clock and on a real clock; on by default",
+ "timed": {
+  "command": "tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed2_20k.epd --clock 5+0.05 --pairs 3000 --workers $(($(sysctl -n hw.ncpu)/2)) --a-opt EvalFile=<net> --b-opt EvalFile=<net> --a-opt QsTT=true --a-opt SingDouble=true --a-opt HistPrune=true --sprt 0 4",
+  "machine": "idle Mac, Apple Silicon, 9 workers",
+  "verdict": "CONFIRMED",
+  "pairs": 2440,
+  "ptnml": [
+   1,
+   184,
+   1983,
+   270,
+   2
+  ],
+  "wdl": [
+   1765,
+   1438,
+   1677
+  ],
+  "elo": "+6.27 +/- 3.00",
+  "nelo": 20.34,
+  "llr": 2.953,
+  "date": "21.12.2026 21:15"
+ }
 }
