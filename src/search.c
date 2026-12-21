@@ -71,9 +71,14 @@ static int opt_nodes_time;
 static int opt_partial = 1, opt_time_nodes = 1, opt_time_stable = 1, opt_time_score = 1;
 static int opt_time_drop = 30, opt_time_moves = 22, opt_time_hard = 4, opt_time_next = 60;
 /* M8 search round (21.12.2026): Stockfish-style ideas the M4 list did not
- * have, screened by tools/campaign.py --campaign m8; only FutDepth passed */
-static int opt_qs_tt, opt_tt_eval, opt_null_r, opt_lmr_stat, opt_lmp_depth,
-           opt_hist_prune, opt_sing_double, opt_sing_neg, opt_razor, opt_tt_hist;
+ * have, screened by tools/campaign.py --campaign m8; FutDepth passed alone,
+ * QsTT, SingDouble and HistPrune as a bundle */
+static int opt_tt_eval, opt_null_r, opt_lmr_stat, opt_lmp_depth,
+           opt_sing_neg, opt_razor, opt_tt_hist;
+/* NULL alone (+4.46, +4.75, +3.47 at 3,000 pairs each); together +9.20 +/- 4.17
+ * on top of FutDepth, SPRT [0,4] stopped at the bound (2,135 pairs). QsTT costs
+ * 11 % NPS, so a real clock checked it: +6.27 +/- 3.00 at 5+0.05 (2,440 pairs) */
+static int opt_qs_tt = 1, opt_sing_double = 1, opt_hist_prune = 1;
 /* +6.66 +/- 3.46 on the node clock, SPRT [0,4] stopped at the bound (2,946 pairs) */
 static int opt_fut_depth = 1;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
@@ -109,14 +114,14 @@ static const struct {
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap and -0.41 in M8, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
-    {"QsTT", &opt_qs_tt, 0, 1, "NULL +4.46 at 3,000 pairs, off"},
+    {"QsTT", &opt_qs_tt, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +4.46 alone"},
     {"TTEval", &opt_tt_eval, 0, 1, "NULL -2.55 at 3,000 pairs, off"},
     {"NullR", &opt_null_r, 0, 1, "NULL -2.32 at 3,000 pairs, off"},
     {"LMRStat", &opt_lmr_stat, 0, 1, "NULL +2.49 at 3,000 pairs, off; replaces LMRHist when on"},
     {"FutDepth", &opt_fut_depth, 0, 1, "CONFIRMED (M8), acts only with Futility"},
     {"LMPDepth", &opt_lmp_depth, 0, 1, "NULL -0.93 at 3,000 pairs, off; acts only with LMP"},
-    {"HistPrune", &opt_hist_prune, 0, 1, "NULL +3.47 at 3,000 pairs, off"},
-    {"SingDouble", &opt_sing_double, 0, 1, "NULL +4.75 at 3,000 pairs, off; acts only with Singular"},
+    {"HistPrune", &opt_hist_prune, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +3.47 alone"},
+    {"SingDouble", &opt_sing_double, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +4.75 alone; acts only with Singular"},
     {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs, off; acts only with Singular"},
     {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},

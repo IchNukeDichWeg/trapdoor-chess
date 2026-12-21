@@ -189,22 +189,23 @@ docs/testing.md and docs/results.md).
 ## Search round two (M8, 21.12.2026)
 
 Eleven more options, measured by the M8 campaign
-(`tools/campaign.py --campaign m8`, numbers in docs/results.md). Only
-`FutDepth` passed and is on by default; `Razor` was rejected; the other
-nine were NULL and stay off. The values are first guesses, not tuned.
+(`tools/campaign.py --campaign m8`, numbers in docs/results.md). `FutDepth`
+passed alone. `QsTT`, `SingDouble` and `HistPrune` were NULL alone but passed
+together, on the node clock and on a real clock, so all four are on by default.
+`Razor` was rejected; the other six were NULL and stay off. The values are first guesses, not tuned.
 
 | Option | What it does | Value |
 |---|---|---|
-| `QsTT` | quiescence reads the TT (cuts in null windows, orders by its move) and stores its result at depth 0, but only in a slot that holds no deeper entry | |
+| `QsTT` | quiescence reads the TT (cuts in null windows, orders by its move) and stores its result at depth 0, but only in a slot that holds no deeper entry (on) | |
 | `TTEval` | a TT bound on the far side of the eval replaces it for the pruning decisions | |
 | `NullR` | null-move reduction 3 + depth / 3 + (eval - beta) / 200, the last part at most 3 | |
 | `LMRStat` | LMR adjusts by history plus both continuation tables, / 8192, at most 2 plies either way; replaces `LMRHist` | |
 | `LMPDepth` | LMP up to depth 8, limit 4 + depth^2 above depth 3 | |
 | `FutDepth` | futility up to depth 6, margin 150 + 100 per ply above 1 (on) | 100 cp per ply |
 | `SingNeg` | a TT move that is not singular but beats beta is searched one ply less | |
-| `SingDouble` | a TT move far below the singular beta gets two plies, at non-PV nodes in the first half of the line | 20 cp |
+| `SingDouble` | a TT move far below the singular beta gets two plies, at non-PV nodes in the first half of the line (on) | 20 cp |
 | `Razor` | depth 1-2, eval + 250 x depth below alpha: quiescence decides, and a fail low returns | 250 cp |
-| `HistPrune` | at depth 1-3, a quiet move without check whose continuation history is below -1500 x depth goes | |
+| `HistPrune` | at depth 1-3, a quiet move without check whose continuation history is below -1500 x depth goes (on) | |
 | `TTHist` | a TT cutoff by a quiet move gives that move a history bonus | |
 
 The pruning ones stay out of the countdown guard (`PruneGuardCD`), as in M4.
