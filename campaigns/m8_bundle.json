@@ -1,0 +1,50 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/v12k200_df2c80e038b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed2_20k.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 3000
+ },
+ "bench_b": 116490,
+ "command": "tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed2_20k.epd --pairs 3000 --clock 2+0.02 --nodes-time 1000 --workers 0 --a-opt EvalFile=<net> --b-opt EvalFile=<net> --a-opt QsTT=true --a-opt SingDouble=true --a-opt HistPrune=true --sprt 0 4",
+ "options_a": {
+  "QsTT": "true",
+  "SingDouble": "true",
+  "HistPrune": "true"
+ },
+ "base": "defaults with FutDepth on",
+ "verdict": "CONFIRMED",
+ "pairs": 2135,
+ "ptnml": [
+  13,
+  221,
+  1568,
+  306,
+  27
+ ],
+ "wdl": [
+  1610,
+  1163,
+  1497
+ ],
+ "elo": "+9.20 +/- 4.17",
+ "llr": 2.961,
+ "date": "21.12.2026 09:39",
+ "nps_check": {
+  "how": "bench with the net, 4 interleaved rounds, first round dropped, idle Mac (Apple Silicon), 21.12.2026",
+  "nps_mean": {
+   "none": 4423258,
+   "QsTT": 3921831,
+   "SingDouble": 4457192,
+   "HistPrune": 4488810,
+   "all three": 3908109
+  },
+  "note": "QsTT costs about 11 % NPS; the node clock cannot see it, so the bundle stays off until a real-clock match"
+ },
+ "status": "CONFIRMED on the node clock, not on by default yet"
+}

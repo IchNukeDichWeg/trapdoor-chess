@@ -386,4 +386,32 @@ FutDepth is the new default (bench 116,490; with `FutDepth` off it is still
 122,079). It stopped at the upper bound, so +6.66 is a verdict and not an
 effect size. Razor is rejected. The M4 rejects (Improving,
 CheckExt, ProbCut) stay off. Three NULLs lean positive (QsTT, SingDouble,
-HistPrune); none of them reached a bound alone, and they were not run together.
+HistPrune); none of them reached a bound alone. The run of the three together
+follows.
+
+The three NULLs that leaned positive were then run together on top of the new
+defaults (FutDepth on), same instrument, engine A with `QsTT`, `SingDouble` and
+`HistPrune`, engine B without (record in `campaigns/m8_bundle.json`):
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| QsTT + SingDouble + HistPrune | defaults with FutDepth | **CONFIRMED** | 2,135 | +9.20 +/- 4.17 | +23.02 | +2.961 | 13 / 221 / 1,568 / 306 / 27 |
+
+Which of the three carries the gain is not measured, and the stopped-early
+value is a verdict, not an effect size.
+
+The node clock counts nodes, so it cannot see speed. A bench with the net on an
+idle Mac (Apple Silicon, four rounds with the options interleaved, the first
+round dropped as warm-up) shows that `QsTT` costs speed:
+
+| Options on | Bench nodes | NPS (mean of 3) | vs none |
+|---|---|---|---|
+| none | 76,327 | 4,423,258 | |
+| QsTT | 81,866 | 3,921,831 | -11.3 % |
+| SingDouble | 80,305 | 4,457,192 | +0.8 % |
+| HistPrune | 76,327 | 4,488,810 | +1.5 % |
+| all three | 100,755 | 3,908,109 | -11.6 % |
+
+The SingDouble and HistPrune rows are within the noise. An 11 % loss in speed
+can cost as much as the +9.20 gain, so the bundle stays off until a match with
+a real clock decides.
