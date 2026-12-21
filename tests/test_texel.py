@@ -48,7 +48,9 @@ def main():
         scored = os.path.join(tmp, "b.tdd")
         subprocess.run([engine, f"datagen {scored} 300 3 300 openings"], capture_output=True,
                        timeout=300)
-        out = [run("--selftest", f).stdout.replace(f, "") for f in (data, scored)]
+        # without the times: they differ on a busy machine
+        out = [re.sub(r"[\d.]+ s\b", "", run("--selftest", f).stdout.replace(f, ""))
+               for f in (data, scored)]
         check("scored openings are skipped like other openings", out[0] == out[1] and
               open(data, "rb").read() != open(scored, "rb").read(), out[1][-300:])
 
