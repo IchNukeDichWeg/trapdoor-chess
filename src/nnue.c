@@ -54,8 +54,8 @@ static ALIGN const int16_t zeros[NN_MAX_H];
 
 /* Scores of positions seen before: the upper 48 bits of the key and the
  * score. With v12k200_df2c80e038b1 it answers 18 % of the evaluations in the
- * searches of tools/speed.py (depth 13), mostly in the quiescence search,
- * which does not use the hash table. */
+ * searches of tools/speed.py (depth 13), mostly in the quiescence search.
+ * That was before QsTT; not measured again since. */
 _Atomic uint64_t nnue_kept[NN_KEPT_SIZE];
 static int net_id;                           /* counts the nets loaded */
 

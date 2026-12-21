@@ -424,3 +424,25 @@ A with the three options and B without, SPRT [0,4], at most 3,000 pairs):
 W / D / L 1,765 / 1,438 / 1,677. The gain survives the speed loss, so the
 three are on by default (bench 118,129). It stopped at the bound, so +6.27 is
 a verdict and not an effect size.
+
+## The static eval in the hash table (21.12.2026): closed without a match
+
+A hash entry has 16 unused bits, enough for the static eval of the position, so
+a hit could skip the net. It was built and taken out again. The search was the
+same node for node (bench 118,129, and 100,755 with the net), and a debug build
+compared every stored eval with a fresh one. Cost of the whole process against
+461e3d8, net `v12k200_df2c80e038b1`, 4 bench positions, 64 MB hash. The Mac was
+busy (load about 70), so the instructions count and the cycles are only a hint:
+
+| Nodes per search | Eval in the hash: instructions | Cycles | Score table 16 times larger: instructions | Cycles |
+|---|---|---|---|---|
+| 300,000 | -0.29 % | -0.81 % | +1.94 % (clearing it) | -0.83 % |
+| 1,000,000 | -0.26 % | +2.21 % | -1.07 % | -0.64 % |
+| 4,000,000 | -0.02 % | -1.04 % | -3.33 % | -1.33 % |
+| 12,000,000 | +0.18 % | +1.18 % | not run | |
+
+The score table of M6b (2^18 entries) already answers most evaluations that come
+back. A quiescence node that stops at its static eval never reaches the hash
+table, so the hash does not know those evals either. The larger score table
+shows about how much any such cache can still save: 1 to 3 % of the
+instructions, for 32 MB instead of 2.
