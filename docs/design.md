@@ -188,8 +188,10 @@ docs/testing.md and docs/results.md).
 
 ## Search round two (M8, 21.12.2026)
 
-Eleven more options, all off until the M8 campaign measures them
-(`tools/campaign.py --campaign m8`). The values are first guesses.
+Eleven more options, measured by the M8 campaign
+(`tools/campaign.py --campaign m8`, numbers in docs/results.md). Only
+`FutDepth` passed and is on by default; `Razor` was rejected; the other
+nine were NULL and stay off. The values are first guesses, not tuned.
 
 | Option | What it does | Value |
 |---|---|---|
@@ -198,7 +200,7 @@ Eleven more options, all off until the M8 campaign measures them
 | `NullR` | null-move reduction 3 + depth / 3 + (eval - beta) / 200, the last part at most 3 | |
 | `LMRStat` | LMR adjusts by history plus both continuation tables, / 8192, at most 2 plies either way; replaces `LMRHist` | |
 | `LMPDepth` | LMP up to depth 8, limit 4 + depth^2 above depth 3 | |
-| `FutDepth` | futility up to depth 6, margin 150 + 100 per ply above 1 | |
+| `FutDepth` | futility up to depth 6, margin 150 + 100 per ply above 1 (on) | 100 cp per ply |
 | `SingNeg` | a TT move that is not singular but beats beta is searched one ply less | |
 | `SingDouble` | a TT move far below the singular beta gets two plies, at non-PV nodes in the first half of the line | 20 cp |
 | `Razor` | depth 1-2, eval + 250 x depth below alpha: quiescence decides, and a fail low returns | 250 cp |

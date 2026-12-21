@@ -71,9 +71,11 @@ static int opt_nodes_time;
 static int opt_partial = 1, opt_time_nodes = 1, opt_time_stable = 1, opt_time_score = 1;
 static int opt_time_drop = 30, opt_time_moves = 22, opt_time_hard = 4, opt_time_next = 60;
 /* M8 search round (21.12.2026): Stockfish-style ideas the M4 list did not
- * have, each off until its screen (tools/campaign.py --campaign m8) */
-static int opt_qs_tt, opt_tt_eval, opt_null_r, opt_lmr_stat, opt_fut_depth, opt_lmp_depth,
+ * have, screened by tools/campaign.py --campaign m8; only FutDepth passed */
+static int opt_qs_tt, opt_tt_eval, opt_null_r, opt_lmr_stat, opt_lmp_depth,
            opt_hist_prune, opt_sing_double, opt_sing_neg, opt_razor, opt_tt_hist;
+/* +6.66 +/- 3.46 on the node clock, SPRT [0,4] stopped at the bound (2,946 pairs) */
+static int opt_fut_depth = 1;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -87,7 +89,7 @@ static const struct {
 } OPTS[] = {
     {"QsDropAll", &opt_qs_drop_all, 0, 1, "off CONFIRMED (the M3 behaviour was on)"},
     {"Aspiration", &opt_aspiration, 0, 1, "CONFIRMED"},
-    {"CheckExt", &opt_check_ext, 0, 1, "REJECTED"},
+    {"CheckExt", &opt_check_ext, 0, 1, "REJECTED, NULL -0.06 again in M8"},
     {"NullMove", &opt_null, 0, 1, "CONFIRMED"},
     {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; 3 REJECTED"},
     {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
@@ -100,24 +102,24 @@ static const struct {
     {"QsSEE", &opt_qs_see, 0, 1, "CONFIRMED"},
     {"Delta", &opt_delta, 0, 1, "CONFIRMED"},
     {"IIR", &opt_iir, 0, 1, "CONFIRMED"},
-    {"Improving", &opt_improving, 0, 1, "REJECTED, acts through RFP, futility and LMR"},
+    {"Improving", &opt_improving, 0, 1, "REJECTED, NULL -3.88 again in M8; acts through RFP, futility and LMR"},
     {"CaptHist", &opt_capt_hist, 0, 1, "CONFIRMED"},
     {"ContHist", &opt_cont_hist, 0, 1, "CONFIRMED"},
     {"CorrHist", &opt_corr_hist, 0, 1, "CONFIRMED, acts through the pruning eval"},
-    {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap, off"},
+    {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap and -0.41 in M8, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
     {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
-    {"QsTT", &opt_qs_tt, 0, 1, "unmeasured"},
-    {"TTEval", &opt_tt_eval, 0, 1, "unmeasured"},
-    {"NullR", &opt_null_r, 0, 1, "unmeasured"},
-    {"LMRStat", &opt_lmr_stat, 0, 1, "unmeasured, replaces LMRHist when on"},
-    {"FutDepth", &opt_fut_depth, 0, 1, "unmeasured, acts only with Futility"},
-    {"LMPDepth", &opt_lmp_depth, 0, 1, "unmeasured, acts only with LMP"},
-    {"HistPrune", &opt_hist_prune, 0, 1, "unmeasured"},
-    {"SingDouble", &opt_sing_double, 0, 1, "unmeasured, acts only with Singular"},
-    {"SingNeg", &opt_sing_neg, 0, 1, "unmeasured, acts only with Singular"},
-    {"Razor", &opt_razor, 0, 1, "unmeasured"},
-    {"TTHist", &opt_tt_hist, 0, 1, "unmeasured"},
+    {"QsTT", &opt_qs_tt, 0, 1, "NULL +4.46 at 3,000 pairs, off"},
+    {"TTEval", &opt_tt_eval, 0, 1, "NULL -2.55 at 3,000 pairs, off"},
+    {"NullR", &opt_null_r, 0, 1, "NULL -2.32 at 3,000 pairs, off"},
+    {"LMRStat", &opt_lmr_stat, 0, 1, "NULL +2.49 at 3,000 pairs, off; replaces LMRHist when on"},
+    {"FutDepth", &opt_fut_depth, 0, 1, "CONFIRMED (M8), acts only with Futility"},
+    {"LMPDepth", &opt_lmp_depth, 0, 1, "NULL -0.93 at 3,000 pairs, off; acts only with LMP"},
+    {"HistPrune", &opt_hist_prune, 0, 1, "NULL +3.47 at 3,000 pairs, off"},
+    {"SingDouble", &opt_sing_double, 0, 1, "NULL +4.75 at 3,000 pairs, off; acts only with Singular"},
+    {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs, off; acts only with Singular"},
+    {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
+    {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},

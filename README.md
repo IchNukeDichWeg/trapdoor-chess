@@ -24,8 +24,9 @@ integration.
 | M6 | NNUE, iterated | in progress: the second net beats M5b by +234.12 +/- 13.38 Elo at 100 ms per move, so the gate is passed. More rounds follow until one brings less than 20 Elo (`docs/plan_m6.md`) |
 | M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | done 20.12.2026: +45.42 % nodes per CPU second with the same search, +25.58 +/- 5.99 Elo at 100 ms per move. The PGO build waits until the net ships with the engine |
 | M7 | Opening book, time management, Lazy SMP scaling | in progress: Lazy SMP works (option `Threads`), 4 threads beat 1 by +71.95 +/- 22.48 Elo at 50 ms per move. Time management: `stop` and `go infinite`, more time where the move is unclear, +25.02 +/- 7.07 Elo on a node clock and +13.38 +/- 5.51 with a real clock (5+0.05). The book is open |
+| M8 | Search round two: eleven new search options and the M4 rejects again, each screened on a node clock | done 21.12.2026: futility up to depth 6 (`FutDepth`) passed, +6.66 +/- 3.46 Elo (SPRT stopped at the bound); razoring rejected; the other twelve NULL and off |
 
-M5b and M6b are not in the original prompt. M5b comes before M6 because
+M5b, M6b and M8 are not in the original prompt. M5b comes before M6 because
 the net needs a lot of self-play, and faster search means more games per
 hour. M6b speeds up the net itself, which is the most expensive part once
 it is in. Node-identical speedups must keep the bench signature.
