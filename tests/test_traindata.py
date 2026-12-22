@@ -35,6 +35,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import train  # noqa: E402
 
 GAMES, NODES = 80, 1500
+# The games must hold a doomed king and no copies by chance. Another search plays
+# other games, so a change of defaults can need a new seed (9 until 22.12.2026).
+SEED = 7
 REC = struct.Struct("<Q16sIhHHBBbBBB")
 REACH, FAR, K = 0.8, 0.3, 350.0
 
@@ -77,7 +80,7 @@ def main():
         data = os.path.join(tmp, "data")
         os.mkdir(data)
         shard = os.path.join(data, "shard_00000.tdd")
-        subprocess.run([engine, f"datagen {shard} {GAMES} 9 {NODES} openings"], check=True,
+        subprocess.run([engine, f"datagen {shard} {GAMES} {SEED} {NODES} openings"], check=True,
                        stdout=subprocess.DEVNULL, timeout=300)
         raw = open(shard, "rb").read()
         for n, change in ((1, lambda r: r[:4] + (r[4] ^ 1,) + r[5:] if not r[10] or r[11] else r),

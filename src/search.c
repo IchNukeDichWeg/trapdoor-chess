@@ -81,20 +81,21 @@ static int opt_qs_tt = 1, opt_sing_double = 1, opt_hist_prune = 1;
 /* +6.66 +/- 3.46 on the node clock, SPRT [0,4] stopped at the bound (2,946 pairs) */
 static int opt_fut_depth = 1;
 /* the quiet history split by which squares the other side attacks; Pygin's
- * THREAT_HIST gave +22.48 +/- 3.9 there. Not measured here yet. */
-static int opt_threat_hist;
-static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
-static int opt_qs_corr;     /* the stand-pat score of quiescence uses the correction history too */
+ * THREAT_HIST gave +22.48 +/- 3.9 there. Here it passed on the node clock (M9). */
+static int opt_threat_hist = 1;
+static int opt_dead_draw = 1;   /* material nobody can win with scores 0 after the drop */
+static int opt_qs_corr = 1;     /* the stand-pat score of quiescence uses the correction history too */
 static int opt_clock_eval;  /* after the drop the eval fades as the 50-move clock runs */
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
 /* captures that lose material (SEE < 0) come after the quiet moves */
-static int opt_bad_capt;
+static int opt_bad_capt = 1;
 /* late captures are reduced too, one ply less than quiet moves */
 static int opt_lmr_capt;
 /* four hash slots per key, and entries of earlier searches go first */
 static int opt_tt_bucket;
-/* RFP, futility and delta margin in percent; the values were accepted with the hand eval */
-static int opt_margin_pct = 100;
+/* RFP, futility and delta margin in percent; the values were accepted
+ * with the hand eval; with the net 80 % beats 100, 125 is rejected and 65 is a NULL against 80 (M9) */
+static int opt_margin_pct = 80;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -139,15 +140,15 @@ static const struct {
     {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs, off; acts only with Singular"},
     {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
-    {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
-    {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
-    {"QsCorr", &opt_qs_corr, 0, 1, "not measured, off; acts only with CorrHist"},
-    {"ClockEval", &opt_clock_eval, 0, 1, "not measured, off"},
+    {"ThreatHist", &opt_threat_hist, 0, 1, "CONFIRMED (M9)"},
+    {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
+    {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
+    {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
-    {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
-    {"LMRCapt", &opt_lmr_capt, 0, 1, "not measured; acts only with LMR"},
+    {"BadCaptLast", &opt_bad_capt, 0, 1, "CONFIRMED (M9)"},
+    {"LMRCapt", &opt_lmr_capt, 0, 1, "NULL -0.52 (M9), off; acts only with LMR"},
     {"TTBucket", &opt_tt_bucket, 0, 1, "not measured"},
-    {"MarginPct", &opt_margin_pct, 25, 300, "100 = no change, not measured"},
+    {"MarginPct", &opt_margin_pct, 25, 300, "80 CONFIRMED over 100, 125 REJECTED, 65 NULL +2.71 against 80 (M9)"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},

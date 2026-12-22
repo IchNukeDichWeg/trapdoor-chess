@@ -166,18 +166,20 @@ playing and the test would read as NULL.
 | `PruneGuardCD` | no RFP, futility, LMP, SEE pruning, ProbCut, delta or QsSEE while the countdown is 1 to this | 1 (started at 2) |
 | `QsDropAll` | quiescence searches every move at countdown 1 (the M3 behaviour) | off since the campaign |
 
-Round M9 adds these, all off until their match (`tools/campaign.py`, TESTS_M9):
+Round M9 adds these (`tools/campaign.py`, TESTS_M9, numbers in docs/results.md).
+The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL, `CorrKing` and
+`TTBucket` have not played:
 
 | Option | What it does |
 |---|---|
-| `ThreatHist` | quiet history split by whether the enemy attacks the from and the to square |
-| `DeadDraw` | king and minor piece against king scores 0 after the drop, and two knights get a leaf score of 0 |
-| `BadCaptLast` | captures that lose material by SEE come after the quiet moves |
+| `ThreatHist` | quiet history split by whether the enemy attacks the from and the to square (on) |
+| `DeadDraw` | king and minor piece against king scores 0 after the drop, and two knights get a leaf score of 0 (on) |
+| `BadCaptLast` | captures that lose material by SEE come after the quiet moves (on) |
 | `LMRCapt` | late captures are reduced too |
-| `QsCorr` | the stand-pat score of quiescence uses the correction history |
+| `QsCorr` | the stand-pat score of quiescence uses the correction history (on) |
 | `CorrKing` | a score that means a lost king does not teach the correction history |
 | `ClockEval` | the eval shrinks as the 50-move clock runs |
-| `MarginPct` | all pruning margins of RFP and futility in percent (100) |
+| `MarginPct` | scales the margins of RFP, futility and delta, in percent; the values in the other tables are those at 100 (80) |
 | `TTBucket` | four hash table slots per key, entries of older searches go first |
 
 How they meet the drop:
@@ -228,8 +230,8 @@ together, on the node clock and on a real clock, so all four are on by default.
 The pruning ones stay out of the countdown guard (`PruneGuardCD`), as in M4.
 Each passes the 212 drop tactics alone; all eleven together solve 211.
 
-`ThreatHist` came after that round. It passed its SPRT on a node clock (M9,
-docs/results.md) and stays off until a match with a real clock. It splits the quiet history into four planes: is the square a move leaves attacked
+`ThreatHist` came after that round and is on since M9 (docs/results.md). It
+splits the quiet history into four planes: is the square a move leaves attacked
 by the other side, and is the square it goes to. The attack map is made once
 per node, and only where the quiet history is read or written.
 

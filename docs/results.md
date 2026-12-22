@@ -532,5 +532,22 @@ it corrects a wrong score and becomes the default after a NULL too.
 bound. The budget was fixed before, so it stays a NULL and 80 stays the value.
 
 An Elo figure from an SPRT that stopped at a bound is biased, so only the verdict
-counts. A node clock does not see speed: an option that costs time per node still
-needs a match on a real clock before it becomes the default.
+counts. A node clock does not see speed, so the four confirmed options played one
+more match with a real clock before they became the default. `DeadDraw` joined them.
+It corrects a wrong score and was to become the default unless rejected, so this match
+tests exactly the new defaults. Apple M5 Pro, `--clock 5+0.05`, 9 workers, net on both
+sides, the same openings, SPRT [0, 4], at most 3,000 pairs. The Mac was idle except for a
+web scraper of another project that used 1 to 2 of the 18 cores:
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| ThreatHist + BadCaptLast + QsCorr + MarginPct=80 + DeadDraw, real clock 5+0.05 | defaults of 6874d40 | **CONFIRMED** | 2,258 | +9.31 +/- 4.33 | +21.81 | +2.965 | 4 / 326 / 1489 / 423 / 16 |
+
+W / D / L 1,173 / 2,291 / 1,052. All five are on by default now. The bench goes from
+118,129 to 120,726 nodes, and with the net from 100,755 to 78,928. The engine with the
+new defaults searches the same nodes as the one that played the match with the options set.
+`DeadDraw` was not measured alone. Every match of M9 had the net on both sides, so the new
+defaults are not measured with the hand-written eval.
+
+`PruneGuardCD=2`, `TTBucket`, `CorrKing`, `LMRStat`, `SingNeg` and `TTHist` have not been
+decided in this round. They need a new round, because the base engine has changed.
