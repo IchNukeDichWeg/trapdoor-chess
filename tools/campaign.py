@@ -38,6 +38,11 @@ part and the result does not depend on the load of the machine. A node clock
 does not see a change in speed: a feature that costs NPS looks free here.
 At most 3,000 pairs per test. State: campaigns/m8_search.json.
 
+The M9 round (--campaign m9, 22.12.2026) changed the instrument once: openings
+without a decided side (openings/trapdoor_2-6_seed3_bal200.epd), at most 10,000 pairs
+per test and the exact SPRT formula. Its Elo is not comparable with older rows. State:
+campaigns/m9_search.json.
+
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
 missing node count is not recorded and stops the campaign, because a crash in one
@@ -77,7 +82,7 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
-CAMPAIGNS = {"m4": None, "m8": None}   # filled below
+CAMPAIGNS = {"m4": None, "m8": None, "m9": None}   # filled below
 
 INSTRUMENT_M8 = {
     "clock": "2+0.02",
@@ -86,6 +91,12 @@ INSTRUMENT_M8 = {
     "openings": "openings/trapdoor_2-6_seed2_20k.epd",
     "sprt": [0.0, 4.0],
     "max_pairs": 3000,
+}
+
+INSTRUMENT_M9 = {
+    **INSTRUMENT_M8,
+    "openings": "openings/trapdoor_2-6_seed3_bal200.epd",
+    "max_pairs": 10000,
 }
 
 # name, options it sets, and what it needs in the base: every entry, where a
@@ -137,8 +148,28 @@ TESTS_M8 = [
     ("CheckExt", {"CheckExt": "true"}, []),
 ]
 
+# M9: the ideas of the audit (docs/hunt.md) and ThreatHist, then the M8 NULLs that
+# leaned upwards at 3,000 pairs. DeadDraw corrects a wrong score, so it stays
+# on after a NULL too.
+TESTS_M9 = [
+    ("DeadDraw", {"DeadDraw": "true"}, []),
+    ("ThreatHist", {"ThreatHist": "true"}, []),
+    ("BadCaptLast", {"BadCaptLast": "true"}, []),
+    ("LMRCapt", {"LMRCapt": "true"}, ["LMR"]),
+    ("QsCorr", {"QsCorr": "true"}, ["CorrHist"]),
+    ("MarginPct=125", {"MarginPct": "125"}, []),
+    ("ClockEval", {"ClockEval": "true"}, []),
+    ("PruneGuardCD=2", {"PruneGuardCD": "2"}, []),
+    ("TTBucket", {"TTBucket": "true"}, []),
+    ("CorrKing", {"CorrKing": "true"}, ["CorrHist"]),
+    ("LMRStat", {"LMRStat": "true"}, ["LMR"]),
+    ("SingNeg", {"SingNeg": "true"}, ["Singular"]),
+    ("TTHist", {"TTHist": "true"}, []),
+]
+
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
+CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
 
 
 def needs_text(needs):
