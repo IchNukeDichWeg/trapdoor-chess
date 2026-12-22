@@ -85,6 +85,7 @@ static int opt_fut_depth = 1;
  * THREAT_HIST gave +22.48 +/- 3.9 there. Not measured here yet. */
 static int opt_threat_hist;
 static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
+static int opt_qs_corr;     /* the stand-pat score of quiescence uses the correction history too */
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
@@ -132,6 +133,7 @@ static const struct {
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
+    {"QsCorr", &opt_qs_corr, 0, 1, "not measured, off; acts only with CorrHist"},
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
@@ -379,6 +381,13 @@ static int corr_index(const Pos *p)
                  mix64(opp + 0x632BE59BD9B4E019ULL) ^
                  mix64((uint64_t)p->countdown + 1);
     return (int)(k & (CORR_SIZE - 1));
+}
+
+/* the eval moved by what the correction history has learnt */
+static inline int corrected(const Search *S, const Pos *p, int e)
+{
+    int cv = S->corr_hist[corr_index(p)] / CORR_GRAIN;
+    return e + (cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv);
 }
 
 static int is_capture(const Pos *p, Move m)
@@ -856,6 +865,9 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
             return p->checkers ? -MATE + ply : 0;
     } else {
         best = stand = dead_knights(p) ? 0 : eval(p, &S->nn, ply);
+        if (opt_qs_corr && opt_corr_hist && stand > -KING_LOST_SCORE + 1000 &&
+            stand < KING_LOST_SCORE - 1000 && !dead_knights(p))
+            best = stand = corrected(S, p, stand);
         if (best >= beta)
             return has_legal(p) ? best : 0;
         n = gen_noisy(p, ml);
@@ -1018,10 +1030,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
                       opt_improving || opt_corr_hist || opt_razor || opt_tt_eval)) {
         static_eval = peval = eval(p, &S->nn, ply);
-        if (opt_corr_hist) {
-            int cv = S->corr_hist[corr_index(p)] / CORR_GRAIN;
-            peval += cv > CORR_CAP ? CORR_CAP : cv < -CORR_CAP ? -CORR_CAP : cv;
-        }
+        if (opt_corr_hist)
+            peval = corrected(S, p, peval);
     }
     /* a TT bound on the right side of the eval is the better guess */
     if (opt_tt_eval && peval != EVAL_NONE && tt_depth >= 0 &&
