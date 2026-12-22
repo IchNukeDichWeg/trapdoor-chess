@@ -37,18 +37,24 @@ extern const uint64_t ROOK_MAGIC[64], BISHOP_MAGIC[64];
 extern const int ROOK_BITS[64], BISHOP_BITS[64];
 extern Bitboard ROOK_TABLE[64][4096], BISHOP_TABLE[64][512];
 
+/* what one lookup reads, side by side; filled by bb_init from the arrays above */
+typedef struct {
+    Bitboard mask;
+    uint64_t magic, shift;
+    const Bitboard *att;
+} Magic;
+extern Magic ROOK_M[64], BISHOP_M[64];
+
 static inline Bitboard rook_att(int sq, Bitboard occ)
 {
-    occ &= ROOK_MASK[sq];
-    occ *= ROOK_MAGIC[sq];
-    return ROOK_TABLE[sq][occ >> (64 - ROOK_BITS[sq])];
+    const Magic *m = &ROOK_M[sq];
+    return m->att[(occ & m->mask) * m->magic >> m->shift];
 }
 
 static inline Bitboard bishop_att(int sq, Bitboard occ)
 {
-    occ &= BISHOP_MASK[sq];
-    occ *= BISHOP_MAGIC[sq];
-    return BISHOP_TABLE[sq][occ >> (64 - BISHOP_BITS[sq])];
+    const Magic *m = &BISHOP_M[sq];
+    return m->att[(occ & m->mask) * m->magic >> m->shift];
 }
 
 void bb_init(void);
