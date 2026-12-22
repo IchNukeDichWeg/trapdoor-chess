@@ -1517,6 +1517,10 @@ The entries G-13 to G-24 come from 53 planted bugs, each one line, that were run
 
 The screen of `ThreatHist` (added after the start commit) comes before all of this, on the present openings and the present cap.
 
+**Done by 22.12.2026:** B-01, B-02, B-08, B-09, B-18, B-06 step 1, G-02, G-20 and
+S-13 (tools); S-01 to S-05, S-07 to S-09, S-11 and S-12 (speed, measured in
+docs/results.md). The entries above still describe the state before.
+
 1. **Tools first (about half a day of code, no matches):** G-20, then B-01, B-02, B-08, B-09 and B-18 in one go, B-06 step 1, G-01, G-02, B-07, G-16, G-17. Every later number and data set goes through these tools, and B-01 can spoil a run that takes hours without a sign. G-05 is one word.
 2. **Checks for the search:** G-13, G-15, G-18, G-07, G-14, G-21, G-19. They catch what the bench hides, so they come before any search or net change. Then G-06 once.
 3. **Speed:** S-13 first, because the present tool cannot show the gains after the drop. Then S-01 and the group S-02 to S-09 with S-11, one commit per change and one speed run at the end of each group: +9 to 10 % together. Leave out S-06 and S-10, which showed no gain alone; the measured sum still contains both. S-12 after that, and until then no PGO build with a net. S-14 only with 8 threads in mind.

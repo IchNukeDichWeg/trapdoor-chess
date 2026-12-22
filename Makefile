@@ -6,7 +6,7 @@
 #   make sanitize   address + undefined sanitizers         -> build/trapdoor-sanitize
 #   make race       thread sanitizer                       -> build/trapdoor-race
 #   make plain      release without the net's vector code  -> build/trapdoor-plain
-#   make pgo        profile-guided build (trains on bench) -> build/trapdoor-pgo (clang only)
+#   make pgo        profile-guided build (bench and a net) -> build/trapdoor-pgo (clang only)
 #   make texel      the eval tuner (tools/texel.c)         -> build/texel
 #   make nnuedata   training positions for tools/train.py   -> build/libnnuedata.so
 #   make test       every correctness suite; run before each commit (~90 s)
@@ -92,14 +92,18 @@ $(BUILD)/libnnuedata.so: tools/nnuedata.c $(SRCS) $(HDRS) | $(BUILD)
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fPIC -shared -o $@ tools/nnuedata.c \
 		$(filter-out src/main.c,$(SRCS)) $(LDLIBS)
 
-# Clang PGO: instrumented build, one bench run as training, merged profile,
-# final build. Its own output name, so a benchmark of build/trapdoor is never
-# silently the PGO binary. The bench signature must equal the release one.
+# Clang PGO: instrumented build, a training run with and without a net
+# (tools/pgo_script.py says why it needs one), merged profile, final build. A
+# net that does not load stops the build. Its own output name, so a benchmark of
+# build/trapdoor is never silently the PGO binary. The bench signature must equal
+# the release one.
 pgo: no-src | $(BUILD)
 	rm -f $(BUILD)/*.profraw $(BUILD)/trapdoor.profdata
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-generate \
 		-o $(BUILD)/trapdoor-instr $(SRCS) $(LDLIBS)
-	LLVM_PROFILE_FILE=$(BUILD)/pgo-%p.profraw $(BUILD)/trapdoor-instr bench
+	$(PYTHON) tools/pgo_script.py $(BUILD) > $(BUILD)/pgo.uci
+	LLVM_PROFILE_FILE=$(BUILD)/pgo-%p.profraw $(BUILD)/trapdoor-instr < $(BUILD)/pgo.uci > $(BUILD)/pgo.out
+	@! grep -E "info string (error|unknown command)" $(BUILD)/pgo.out
 	$(PROFDATA) merge -output=$(BUILD)/trapdoor.profdata $(BUILD)/*.profraw
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-use=$(BUILD)/trapdoor.profdata \
 		-o $(BUILD)/trapdoor-pgo $(SRCS) $(LDLIBS)

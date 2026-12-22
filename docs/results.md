@@ -462,3 +462,15 @@ net). The Mac was busy (load about 20), so the intervals are wide.
 
 The audit measured +9.29 % and +9.83 % for its version of these patches, so
 +17.25 % is probably too high. No match was played.
+
+`make pgo` now trains with a net of random weights too (S-12). The same
+command, the PGO build against the release build of a712f83:
+
+| Positions | Speed | 95 % interval | Instructions per node |
+|---|---|---|---|
+| bench, depth 13 (8 rounds) | +0.16 % | -2.22 to +1.59 | 3,317 to 3,333 |
+| from games, 50,000 nodes (12 rounds) | -2.41 % | -4.24 to +0.03 | 3,724 to 3,733 |
+
+Before, the PGO build was 30 to 35 % slower with a net. That is gone, but PGO
+gives no speed here, so the release build stays the one that plays. The bench
+positions are part of the training; those from games are not.

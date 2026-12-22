@@ -83,7 +83,7 @@ Build targets:
 | `make debug` | `build/trapdoor-debug`, asserts on |
 | `make sanitize` | `build/trapdoor-sanitize`, address and undefined-behaviour sanitizers |
 | `make race` | `build/trapdoor-race`, thread sanitizer |
-| `make pgo` | `build/trapdoor-pgo`, profile-guided, trained on `bench` |
+| `make pgo` | `build/trapdoor-pgo`, profile-guided, trained on `bench` and on searches with a net of random weights |
 
 ## Using it
 
