@@ -1517,9 +1517,12 @@ The entries G-13 to G-24 come from 53 planted bugs, each one line, that were run
 
 The screen of `ThreatHist` (added after the start commit) comes before all of this, on the present openings and the present cap.
 
-**Done by 22.12.2026:** B-01, B-02, B-08, B-09, B-18, B-06 step 1, G-02, G-20 and
-S-13 (tools); S-01 to S-05, S-07 to S-09, S-11 and S-12 (speed, measured in
-docs/results.md). The entries above still describe the state before.
+**Done by 22.12.2026:** B-01, B-02, B-06 to B-09, B-14, B-15, B-18, B-21, B-25,
+G-01, G-02, G-20 and S-13 (tools); B-10 to B-12, B-16, B-17, B-19 and B-22 to B-24
+(bugs); G-05, G-07 to G-11, G-13 to G-19, G-21 and G-22 (checks and text); I-02 and
+I-03 (the match instrument); S-01 to S-05, S-07 to S-09, S-11 and S-12 (speed, measured in
+docs/results.md). B-03, I-04 to I-07, I-10 and I-12 are built as options and wait for their
+match in round M9; I-01 and I-14 are options of `train.py`. The entries above still describe the state before.
 
 1. **Tools first (about half a day of code, no matches):** G-20, then B-01, B-02, B-08, B-09 and B-18 in one go, B-06 step 1, G-01, G-02, B-07, G-16, G-17. Every later number and data set goes through these tools, and B-01 can spoil a run that takes hours without a sign. G-05 is one word.
 2. **Checks for the search:** G-13, G-15, G-18, G-07, G-14, G-21, G-19. They catch what the bench hides, so they come before any search or net change. Then G-06 once.
