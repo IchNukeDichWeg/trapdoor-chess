@@ -80,9 +80,9 @@ BUGS = [
     ("FEN material limit removed (move-list overflow)", "position.c",
      "        if (extra > 8)\n", "        if (0)\n"),
     ("FEN e.p. square not checked", "position.c",
-     "        if ((ep >> 3) != (p->side == WHITE ? 5 : 2) ||\n"
+     "        else if ((ep >> 3) != (p->side == WHITE ? 5 : 2) ||\n"
      "            p->board[ep] != EMPTY || p->board[ep + up] != EMPTY ||\n"
-     "            p->board[ep - up] != them * 6 + PAWN)\n", "        if (0)\n"),
+     "            p->board[ep - up] != them * 6 + PAWN)\n", "        else if (0)\n"),
     ("FEN pawn on rank 1/8 accepted", "position.c",
      "        if (b[PAWN] & (RANK_BB(0) | RANK_BB(7)))\n", "        if (0)\n"),
     ("perft depth not capped", "uci.c",
