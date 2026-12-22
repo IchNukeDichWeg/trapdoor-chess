@@ -89,6 +89,8 @@ static int opt_qs_corr;     /* the stand-pat score of quiescence uses the correc
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
 /* captures that lose material (SEE < 0) come after the quiet moves */
 static int opt_bad_capt;
+/* late captures are reduced too, one ply less than quiet moves */
+static int opt_lmr_capt;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -138,6 +140,7 @@ static const struct {
     {"QsCorr", &opt_qs_corr, 0, 1, "not measured, off; acts only with CorrHist"},
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
+    {"LMRCapt", &opt_lmr_capt, 0, 1, "not measured; acts only with LMR"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -1275,6 +1278,15 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     R = nd - 1;
                 if (R < 0)
                     R = 0;
+            }
+            if (opt_lmr_capt && opt_lmr && !guard && depth >= 3 && searched >= 3 && !quiet &&
+                !MOVE_PROMO(m) && !in_check && !gives_check) {
+                int to = MOVE_TO(m), victim = p->board[to] == EMPTY ? PAWN : p->board[to] % 6;
+                int adj = S->capt_hist[p->board[MOVE_FROM(m)]][to][victim] / 4096;
+                R = LMR[depth < 64 ? depth : 63][searched < 64 ? searched : 63] - 1 - pv_node;
+                R -= adj > 1 ? 1 : adj < -1 ? -1 : adj;
+                R = R > nd - 1 ? nd - 1 : R;
+                R = R < 0 ? 0 : R;
             }
             s = -search(S, &c, -alpha - 1, -alpha, nd - R, ply + 1, 0);
             if (R && s > alpha)
