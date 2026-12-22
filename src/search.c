@@ -87,6 +87,8 @@ static int opt_threat_hist;
 static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
 static int opt_qs_corr;     /* the stand-pat score of quiescence uses the correction history too */
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
+/* captures that lose material (SEE < 0) come after the quiet moves */
+static int opt_bad_capt;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -135,6 +137,7 @@ static const struct {
     {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
     {"QsCorr", &opt_qs_corr, 0, 1, "not measured, off; acts only with CorrHist"},
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
+    {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -1171,6 +1174,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                 stage = GEN_QUIET;
             }
             m = i < n ? pick(ml, sc, n, i) : 0;
+            /* a capture that loses material waits until after the quiet moves.
+             * SEE is asked only when the capture's turn has come. */
+            while (opt_bad_capt && !guard && !in_check && stage == GEN_QUIET && m &&
+                   sc[i] >= (int64_t)QUIETS_FROM * 32768 && !MOVE_PROMO(m) && !see_ge(p, m, 0)) {
+                sc[i] -= (int64_t)20000000 * 32768;
+                m = pick(ml, sc, n, i);
+            }
             if (stage == GEN_QUIET && (!m || sc[i] < (int64_t)QUIETS_FROM * 32768)) {
                 int k = drop_move(ml + n, gen_quiet(p, ml + n), ttm);
                 /* what the pruning below would take out is not scored */
