@@ -512,9 +512,10 @@ openings `trapdoor_2-6_seed3_bal200.epd` (no opening with a decided side), SPRT
 [0, 4] normalized, at most 10,000 pairs per test. Each test plays on top of the
 options confirmed before it. The engine is the release build of 6874d40, whose
 source last changed in 075b1bc. `ThreatHist` played first and `DeadDraw` moved from
-the start to the end of the list (1,230 pairs were played and are kept), because
+the start to the end of the list (its first 1,230 pairs do not count, because the base has changed), because
 it corrects a wrong score and becomes the default after a NULL too.
 `MarginPct=80` joined the list when 125 was rejected, as I-08 of docs/hunt.md plans.
+65 joined when 80 was confirmed; it is the third and last value of that plan.
 
 | Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
 |---|---|---|---|---|---|---|---|
@@ -523,6 +524,7 @@ it corrects a wrong score and becomes the default after a NULL too.
 | LMRCapt | ThreatHist=true BadCaptLast=true | NULL | 10,000 | -0.52 +/- 2.37 | -1.06 | -2.027 | 122 / 1961 / 5853 / 1953 / 111 |
 | QsCorr | ThreatHist=true BadCaptLast=true | CONFIRMED | 6,083 | +4.66 +/- 3.08 | +9.33 | +2.953 | 72 / 1134 / 3520 / 1273 / 84 |
 | MarginPct=125 | ThreatHist=true BadCaptLast=true QsCorr=true | REJECTED | 2,838 | -6.92 +/- 4.55 | -13.75 | -2.959 | 50 / 593 / 1649 / 512 / 34 |
+| MarginPct=80 | ThreatHist=true BadCaptLast=true QsCorr=true | CONFIRMED | 3,379 | +7.71 +/- 4.20 | +15.22 | +2.953 | 41 / 618 / 1925 / 740 / 55 |
 
 An Elo figure from an SPRT that stopped at a bound is biased, so only the verdict
 counts. A node clock does not see speed: an option that costs time per node still
