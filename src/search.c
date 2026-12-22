@@ -787,12 +787,21 @@ static int guarded(const Pos *p)
     return p->countdown >= 1 && p->countdown <= opt_guard_cd;
 }
 
+/* The clock stands at 100. Read before the TT, whose key has no clock. Mate
+ * beats the 50-move rule. */
+static int fifty_score(const Pos *p, int ply)
+{
+    return p->checkers && !has_legal(p) ? -MATE + ply : 0;
+}
+
 static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
 {
     S->nodes++;
     check_stop(S);
     if (p->result != RES_NONE)
         return terminal_score(p, ply);
+    if (p->halfmove >= 100)
+        return fifty_score(p, ply);
     if (ply >= MAX_PLY - 1)
         return eval(p, &S->nn, ply);
     Move ml[MAX_MOVES];
@@ -927,12 +936,10 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         if (alpha >= beta)
             return alpha;
     }
+    if (p->halfmove >= 100)
+        return fifty_score(p, ply);
     if (depth <= 0)
         return qsearch(S, p, alpha, beta, ply);
-    /* before the TT: its key has no halfmove clock. Mate beats the 50-move
-     * rule, so a position in check waits for the move count below. */
-    if (p->halfmove >= 100 && !p->checkers)
-        return 0;
     S->nodes++;
     check_stop(S);
     if (S->stop)
@@ -973,8 +980,6 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     if (in_check) {
         if (!ttm && !(n = gen_legal(p, ml)))
             return -MATE + ply;
-        if (p->halfmove >= 100)
-            return 0;
     } else if (!ttm && !has_legal(p)) {
         return 0;
     }

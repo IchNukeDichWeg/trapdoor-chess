@@ -35,9 +35,28 @@ def feed(path, text):
         return ""
 
 
+def score(path, fen, depth):
+    """the score of the last depth, such as "cp 0" or "mate 1\""""
+    lines = [l.split() for l in feed(path, f"position fen {fen}\ngo depth {depth}\n").splitlines()
+             if l.startswith("info depth")]
+    return " ".join(lines[-1][4:6]) if lines else "none"
+
+
+def rules(path, name):
+    """scores at the edge of the rules"""
+    s = score(path, "8/8/3k4/8/8/2QK4/8/8 w - - 98 80", 2)
+    check(s == "cp 0", f"{name}: the 50-move draw counts at the last ply ({s})")
+    s = score(path, "8/8/3k4/8/8/2QK4/8/8 w - - 90 80", 2)
+    check(s != "cp 0", f"{name}: clock 90 is no draw yet ({s})")
+    for depth in (1, 2, 4):
+        s = score(path, "8/1k6/3K4/8/8/8/2Q5/8 w - - 99 80", depth)
+        check(s == "mate 1", f"{name}: mate beats the 50-move rule, depth {depth} ({s})")
+
+
 def main():
     for path in sys.argv[1:]:
         name = os.path.basename(path)
+        rules(path, name)
         e = Engine(path)
 
         def timed(go, fen=START):
