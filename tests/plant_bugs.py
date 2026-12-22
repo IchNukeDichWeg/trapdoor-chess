@@ -72,6 +72,8 @@ BUGS = [
      "return p->checkers && !has_legal(p) ? -MATE + ply : 0;", "return 0;"),
     ("search: a king that falls with our move is mate 0", "search.c",
      "-(MATE + score + 1) / 2", "-(MATE + score) / 2"),
+    ("options: TunedEval keeps the old hash table", "search.c",
+     "if (OPTS[i].var == &opt_tuned_eval && v != opt_tuned_eval)", "if (0)"),
     ("50-move rule one ply late", "position.c", "p->halfmove >= 100", "p->halfmove >= 101"),
     ("FEN with the side not to move in check accepted", "position.c",
      "if (ok && pos_attackers(p, lsb(ok), p->side, p->all))", "if (0)"),

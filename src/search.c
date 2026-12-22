@@ -177,6 +177,8 @@ int search_set_option(const char *name, const char *value)
             }
             v = (int)l;
         }
+        if (OPTS[i].var == &opt_tuned_eval && v != opt_tuned_eval)
+            search_clear();   /* what it stored came from the other eval */
         *OPTS[i].var = v;
         return 1;
     }

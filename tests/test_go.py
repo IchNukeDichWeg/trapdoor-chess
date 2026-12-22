@@ -53,6 +53,13 @@ def rules(path, name):
         check(s == "mate 1", f"{name}: mate beats the 50-move rule, depth {depth} ({s})")
     s = score(path, "7k/8/8/8/2p5/8/1K6/6Q1 b - - 0 12", 3)
     check(s == "mate -1", f"{name}: the own king falls with the next move ({s})")
+    # another eval starts with an empty hash table
+    ends = []
+    for new in ("", "ucinewgame\n"):
+        out = feed(path, f"go depth 6\nsetoption name TunedEval value false\n{new}go depth 7\n")
+        ends.append([l.split()[2 if "nodes" in l else 1] for l in out.splitlines()
+                     if l.startswith(("info nodes", "bestmove"))][-2:])
+    check(len(ends[0]) == 2 and ends[0] == ends[1], f"{name}: TunedEval clears the hash table {ends}")
 
 
 def main():
