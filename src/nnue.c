@@ -231,6 +231,22 @@ static inline View view_of(const Pos *p, int c)
     return (View){nn_king_bucket(ksq ^ o, p->countdown == 0), o};
 }
 
+/* A piece's row for one perspective: the same index as nn_feature, with the
+ * divisions by 6 done once. An empty square gets some row, which no caller uses. */
+typedef struct { const int16_t *base; const uint8_t *own; int orient; } Rows;
+
+static inline Rows rows_of(int c, View w)
+{
+    static const uint8_t OWN[2][EMPTY + 1] = {
+        {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0}, {6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 0}};
+    return (Rows){ft + (size_t)w.bucket * 768 * H, OWN[c], w.orient};
+}
+
+static inline const int16_t *row(const Rows *r, int pc, int sq)
+{
+    return r->base + (size_t)(r->own[pc] * 64 + (sq ^ r->orient)) * H;
+}
+
 /* v += the rows add[], -= the rows sub[]. One pass over v for up to four
  * rows; the compiler turns the loops into vector code. */
 static void change(int16_t *restrict v, const int16_t **add, int na, const int16_t **sub, int ns)
@@ -292,12 +308,13 @@ static void update(int16_t *out, const int16_t *in, const uint8_t *from, const u
                    Bitboard d, int c, View w)
 {
     const int16_t *add[66], *sub[68];
+    const Rows r = rows_of(c, w);
     int na = 0, ns = 0;
     while (d) {
         int sq = pop_lsb(&d), old = from[sq], now = to[sq];
-        sub[ns] = ft + (size_t)nn_feature(c, w.bucket, w.orient, old % EMPTY, sq) * H;
+        sub[ns] = row(&r, old, sq);
         ns += old != EMPTY;
-        add[na] = ft + (size_t)nn_feature(c, w.bucket, w.orient, now % EMPTY, sq) * H;
+        add[na] = row(&r, now, sq);
         na += now != EMPTY;
     }
     if (na <= 2 && ns <= 4) {
@@ -324,10 +341,9 @@ static void update(int16_t *out, const int16_t *in, const uint8_t *from, const u
 static inline void update_move(int16_t *restrict out, const int16_t *in, const uint8_t *from,
                                const uint8_t *to, int src, int dst, int c, View w)
 {
-    const int16_t *a = ft + (size_t)nn_feature(c, w.bucket, w.orient, to[dst], dst) * H;
-    const int16_t *s = ft + (size_t)nn_feature(c, w.bucket, w.orient, from[src], src) * H;
-    const int16_t *x = ft + (size_t)nn_feature(c, w.bucket, w.orient, from[dst] % EMPTY, dst) * H;
-    x = from[dst] == EMPTY ? zeros : x;
+    const Rows r = rows_of(c, w);
+    const int16_t *a = row(&r, to[dst], dst), *s = row(&r, from[src], src);
+    const int16_t *x = from[dst] == EMPTY ? zeros : row(&r, from[dst], dst);
     for (int i = 0; i < H; i++)
         out[i] = (int16_t)(in[i] + a[i] - s[i] - x[i]);
 }
