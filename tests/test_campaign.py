@@ -101,6 +101,12 @@ def main():
           all(s["EvalFile"] == "<empty>" for pair in sides for s in pair))
     check("reasons of the skipped tests", reasons == {
         "Default": "already the default", "NeedsLost": "needs SingNeg"}, reasons)
+    sides, _, _, why = run("both.json", ins={**fixed, "both": {"Lose": {"Hash": "1"}}}, tests=TESTS[:3])
+    out = run("both.json", "--report")[2]
+    check("an option for both sides of one test", why == "" and [
+        tuple(s.get("Hash") for s in pair) for pair in sides] == [(None, None), ("1", "1"), (None, None)]
+        and [r.get("both") for r in results("both.json")] == [None, {"Hash": "1"}, None]
+        and out.count("(both sides Hash=1)") == 1, f"{sides} {why}")
     check("a finished campaign plays nothing", run("s.json")[0] == [])
     check("the instrument of a state does not change",
           "NEW state" in run("s.json", "--max-pairs", "5")[3])

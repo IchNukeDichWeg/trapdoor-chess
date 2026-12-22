@@ -43,9 +43,10 @@ without a decided side (openings/trapdoor_2-6_seed3_bal200.epd), at most 10,000 
 per test and the exact SPRT formula. Its Elo is not comparable with older rows. State:
 campaigns/m9_search.json.
 
-The M10 round (--campaign m10) uses the instrument of M9 for five of the six tests that
-round did not reach. M9 stopped early, because its confirmed options became the defaults and
-that is another engine. State: campaigns/m10_search.json.
+The M10 round (--campaign m10) uses the instrument of M9 for the tests that round did not
+reach (M9 stopped early, because its confirmed options became the defaults and that is
+another engine) and for RepRoot. "both" in an instrument names options that one test sets
+on both sides. State: campaigns/m10_search.json.
 
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
@@ -102,6 +103,10 @@ INSTRUMENT_M9 = {
     "openings": "openings/trapdoor_2-6_seed3_bal200.epd",
     "max_pairs": 10000,
 }
+
+# At 64 MB the table hardly fills in these games, so TTBucket would show nothing. With
+# 1 MB it does, on both sides (I-07 in docs/hunt.md).
+INSTRUMENT_M10 = {**INSTRUMENT_M9, "both": {"TTBucket": {"Hash": "1"}}}
 
 # name, options it sets, and what it needs in the base: every entry, where a
 # tuple is satisfied by any one of its options
@@ -175,21 +180,22 @@ TESTS_M9 = [
 ]
 
 # M10: tests M9 did not reach, on top of the defaults it confirmed. Those that
-# leaned upwards in M8 come first (LMRStat +2.49, SingNeg +2.32). TTBucket is not
-# here: at 64 MB the table hardly fills in these games, so it plays one match of
-# its own with Hash=1 on both sides (I-07 in docs/hunt.md).
+# leaned upwards in M8 come first (LMRStat +2.49, SingNeg +2.32). RepRoot is
+# B-05 of docs/hunt.md.
 TESTS_M10 = [
     ("LMRStat", {"LMRStat": "true"}, ["LMR"]),
     ("SingNeg", {"SingNeg": "true"}, ["Singular"]),
     ("CorrKing", {"CorrKing": "true"}, ["CorrHist"]),
     ("TTHist", {"TTHist": "true"}, []),
     ("PruneGuardCD=2", {"PruneGuardCD": "2"}, []),
+    ("RepRoot", {"RepRoot": "true"}, []),
+    ("TTBucket", {"TTBucket": "true"}, []),
 ]
 
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
-CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M9, TESTS_M10)
+CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M10, TESTS_M10)
 
 
 def needs_text(needs):
@@ -318,6 +324,8 @@ def report(st):
     print("|---|---|---|---|---|---|---|---|")
     for r in st["results"]:
         base = " ".join(f"{k}={v}" for k, v in r["base"].items()) or "defaults"
+        if "both" in r:
+            base += " (both sides " + " ".join(f"{k}={v}" for k, v in r["both"].items()) + ")"
         if r["verdict"] == "SKIPPED":
             print(f"| {r['test']} | {base} | SKIPPED: {r['reason']} | | | | | |")
             continue
@@ -444,7 +452,8 @@ def main():
             cmd += ["--clock", ins["clock"], "--nodes-time", str(ins["nodes_time"])]
         else:
             cmd += ["--go", ins["go"]]
-        net = {"EvalFile": files.get("net", "<empty>")}   # no net: the hand-written eval
+        both = ins.get("both", {}).get(name, {})
+        net = {"EvalFile": files.get("net", "<empty>"), **both}   # no net: the hand-written eval
         for o, v in {**net, **base, **opts}.items():
             cmd += ["--a-opt", f"{o}={v}"]
         for o, v in {**net, **base}.items():
@@ -468,7 +477,7 @@ def main():
         verdict = {"H1": "CONFIRMED", "H0": "REJECTED", "continue": "NULL"}[r["decision"]]
         st["results"].append({"test": name, "options": opts, "base": base, "verdict": verdict,
                               "ptnml": ptnml, "llr": round(r["llr"], 3), "date": stamp,
-                              "ends": dict(ends.most_common()),
+                              "ends": dict(ends.most_common()), **({"both": both} if both else {}),
                               "seconds": round(time.time() - t0)})
         save(a.state, st)
         e, err = elo_err(ptnml)
