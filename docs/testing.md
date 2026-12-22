@@ -247,10 +247,21 @@ together, keeps 212/212 at 20,000 nodes; only RFP with the drop guard off
 `tools/campaign.py` runs one SPRT per feature, in a fixed order, each on top
 of the features confirmed before it, with the same binary on both sides.
 The instrument is fixed per campaign and stored in `campaigns/m4_search.json`
-with the binary's bench signature; a resume with another binary or another
-instrument stops. `--plan` shows what runs next, `--report` prints the
-results as table rows. Ctrl-C stops it without recording the test in
-progress.
+with the binary's bench signature and the SHA-256 of the binary, the openings
+and the net. A resume with another one of these stops; `--accept-engine` allows
+another binary with the same bench, for the same source built by another
+compiler. A state file from before 22.12.2026 has no hashes and gets those of
+the files that are there now, so for it only the bench is compared. `--plan` shows what runs next, `--report` prints the results as table
+rows. After Ctrl-C the same command goes on from the last saved pair.
+
+A test whose options are already the engine's defaults is skipped, because both
+sides would be the same engine. If a game ends with an engine failure, an
+illegal move or a missing node count, the campaign stops and records nothing
+for that test. `tests/test_campaign.py` checks all of this.
+
+`match.py`, `campaign.py` and `datagen.py` play copies of the engine and the net
+made at the start, and a campaign also copies its openings. Every pair and every data shard starts the engine again, so
+before 22.12.2026 a `make` during a run mixed two engines in one result.
 
 `--campaign m8` is the second round (M8 options and the M4 rejects again).
 It starts from the engine's defaults, puts the net on both sides and plays

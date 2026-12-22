@@ -5,7 +5,8 @@
 The start position plus 2-6 random plies (seeded, legal per the oracle),
 duplicates removed. Each line is a FEN with the fullmove number, which
 carries the countdown to the drop. One file per campaign: runs on different
-opening files are different instruments.
+opening files are different instruments, so an existing file is kept unless
+--force is given.
 """
 
 import argparse
@@ -25,7 +26,10 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--min-plies", type=int, default=2)
     ap.add_argument("--max-plies", type=int, default=6)
+    ap.add_argument("--force", action="store_true", help="overwrite OUT.epd")
     a = ap.parse_args()
+    if os.path.exists(a.out) and not a.force:
+        sys.exit(f"{a.out} exists; matches may depend on it (--force overwrites it)")
     rng = random.Random(a.seed)
     seen, out = set(), []
     tries = 0
@@ -55,7 +59,7 @@ def main():
                 print(("\r" + msg) if tty else msg, end="" if tty else "\n", file=sys.stderr, flush=True)
     if tty:
         print(file=sys.stderr)
-    with open(a.out, "w") as f:
+    with open(a.out, "w" if a.force else "x") as f:
         f.write("\n".join(out) + "\n")
     print(f"wrote {len(out)} openings to {a.out}")
 

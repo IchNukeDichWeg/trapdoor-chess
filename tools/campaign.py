@@ -20,9 +20,16 @@ engine.
 Instrument (fixed per campaign, stored in the state file and checked on
 resume): go nodes 50000, openings/trapdoor_2-6_seed2_20k.epd, SPRT [0, 4]
 normalized, at most 20,000 pairs, workers = cores - 1 (fixed nodes, so the
-worker count does not change the result). The binary is build/trapdoor; its
-bench signature (default options) goes into the state, and a resume with a
-different binary stops, because results from two binaries cannot be pooled.
+worker count does not change the result). The binary is build/trapdoor. Its bench
+signature (default options, and with the net if the campaign has one) and the
+hashes of the binary, the openings and the net go into the state, and a resume
+with another one stops, because results from two binaries cannot be pooled. The
+bench alone does not see every change, for example in time management.
+A state from before the hashes gets those of the files that are there now.
+--accept-engine lets another binary with the same bench go on, for the same
+source built by another compiler; a half-played test then starts again. The
+matches use copies of all three files (runs/STATE.engine, .epd and .nnue), so a
+`make` or a new file during the campaign changes nothing.
 
 The M8 round (--campaign m8, 21.12.2026) uses the same rules on top of the
 engine's defaults, with the net on both sides and a node clock instead of
@@ -31,16 +38,26 @@ part and the result does not depend on the load of the machine. A node clock
 does not see a change in speed: a feature that costs NPS looks free here.
 At most 3,000 pairs per test. State: campaigns/m8_search.json.
 
+A test whose options already are the engine's defaults is SKIPPED: both sides
+would be the same engine. A match with an engine failure, an illegal move or a
+missing node count is not recorded and stops the campaign, because a crash in one
+option reads as an ordinary loss of Elo.
+
 State: campaigns/m4_search.json, one entry per finished test. Commit it
-after each session. Ctrl-C stops the campaign; the test in progress is not
-recorded and starts again from its first pair on the next run.
+after each session. Ctrl-C stops the campaign, and the same command goes on from the
+last saved pair of the test in progress. Its pairs and games are in runs/
+(STATE.TEST.pairs.jsonl and .json), or beside a state file given by --state.
 """
 
 import argparse
+import collections
 import datetime
+import fcntl
 import json
 import math
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -128,19 +145,76 @@ def needs_text(needs):
     return " and ".join(" or ".join(n) if isinstance(n, tuple) else n for n in needs)
 
 
-def missing(needs, base):
+def missing(needs, base, defaults):
     """the unmet part of needs, '' when every entry is met"""
+    def there(o):
+        return o in base or defaults.get(o) == "true"
     miss = [n for n in needs
-            if not (any(o in base for o in n) if isinstance(n, tuple) else n in base)]
+            if not (any(map(there, n)) if isinstance(n, tuple) else there(n))]
     return needs_text(miss)
 
 
-def bench_signature(engine):
-    out = subprocess.run([engine, "bench"], capture_output=True, text=True, check=True).stdout
+def ask(engine, script):
+    return subprocess.run([engine], input=script + "quit\n", capture_output=True, text=True,
+                          check=True).stdout
+
+
+def default_options(engine):
+    return dict(re.findall(r"^option name (\S+) type \S+ default (\S+)", ask(engine, "uci\n"), re.M))
+
+
+def why_skip(opts, needs, base, defaults):
+    """the reason not to play a test, '' to play it"""
+    now = {**defaults, **base}
+    if all(now.get(o) == v for o, v in opts.items()):
+        return "already the default"
+    miss = missing(needs, base, defaults)
+    return f"needs {miss}" if miss else ""
+
+
+def bench_signature(engine, net=None):
+    out = ask(engine, (f"setoption name EvalFile value {net}\n" if net else "") + "bench\n")
     for line in out.splitlines():
+        if line.startswith("info string error"):     # else it benches without the net
+            sys.exit(f"campaign: {line}")
         if line.startswith("Nodes searched:"):
             return int(line.split()[-1])
     sys.exit(f"campaign: no bench line from {engine}")
+
+
+def check_identity(st, files, name, accept_engine):
+    """Stop if the engine, the openings or the net are not those of the state.
+    A state older than the hashes gets them now."""
+    now = {"bench": bench_signature(files["engine"])}
+    if "net" in files:
+        now["bench_net"] = bench_signature(files["engine"], files["net"])
+    for k, v in now.items():
+        if st.get(k, v) != v:
+            sys.exit(f"campaign: {name} has {k} {v:,}, the campaign was started with "
+                     f"{st[k]:,}. Rebuild the campaign's commit, or start a new state file.")
+    ids = {k: match.file_id(p).split()[-1] for k, p in files.items()}
+    old = st.get("sha256", ids)
+    for k in ids:
+        if ids[k] != old[k] and not (k == "engine" and accept_engine):
+            sys.exit(f"campaign: the {k} file is not the one the campaign was started with. "
+                     "Bring it back, or start a new state file."
+                     + (" The same source built by another compiler: --accept-engine."
+                        if k == "engine" else ""))
+    st.update(now, sha256=ids)
+
+
+BROKEN = ("Engine failure", "Illegal move", "No node count")
+
+
+def play(cmd):
+    """match.py's exit code. After Ctrl-C, which match.py gets too, it may finish
+    its summary first."""
+    p = subprocess.Popen(cmd)
+    try:
+        return p.wait()
+    except KeyboardInterrupt:
+        p.wait()
+        return 130
 
 
 def load(path):
@@ -151,7 +225,7 @@ def load(path):
 
 
 def save(path, st):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(st, f, indent=1)
@@ -209,6 +283,8 @@ def main():
     ap.add_argument("--campaign", choices=sorted(CAMPAIGNS), default="m4")
     ap.add_argument("--state", help="state file (a scratch path for smoke tests)")
     ap.add_argument("--engine", default=ENGINE)
+    ap.add_argument("--accept-engine", action="store_true",
+                    help="go on with another binary that has the same bench")
     ap.add_argument("--go", help="a NEW state only: the go command")
     ap.add_argument("--max-pairs", type=int, help="a NEW state only: pairs per test at most")
     ap.add_argument("--only", help="comma list of test names: run these, in TESTS order")
@@ -225,11 +301,9 @@ def main():
             ins["go"] = a.go
         if a.max_pairs:
             ins["max_pairs"] = a.max_pairs
+        st = {"instrument": ins, "results": []}
         if a.plan or a.report:
-            st = {"instrument": ins, "bench": 0, "results": []}
-        else:
-            st = {"instrument": ins, "bench": bench_signature(a.engine), "results": []}
-            save(a.state, st)
+            st["bench"] = 0
     elif a.go or a.max_pairs:
         sys.exit("campaign: --go and --max-pairs only set up a NEW state; the instrument "
                  "of an existing campaign does not change")
@@ -240,57 +314,110 @@ def main():
     todo = plan(st, tests)
     if a.only:
         names = set(a.only.split(","))
+        wrong = names - {t[0] for t in tests}
+        if wrong:
+            sys.exit(f"campaign: no test named {', '.join(sorted(wrong))}")
         todo = [t for t in todo if t[0] in names]
     if a.plan:
-        print(f"base: {base_options(st) or 'defaults'}")
+        base, defaults = base_options(st), default_options(a.engine)
+        print(f"base: {base or 'defaults'}")
         for name, opts, needs in todo:
-            print(f"  {name:16s} {opts}" + (f"  needs {needs_text(needs)}" if needs else ""))
+            skip = why_skip(opts, [], base, defaults)
+            print(f"  {name:16s} {opts}" + (f"  needs {needs_text(needs)}" if needs else "")
+                  + (f"  SKIPPED: {skip}" if skip else ""))
         return
 
-    bench = bench_signature(a.engine)
-    if bench != st["bench"]:
-        sys.exit(f"campaign: {a.engine} has bench {bench:,}, the campaign was started with "
-                 f"{st['bench']:,}. Rebuild the campaign's commit, or start a new state file.")
     ins = st["instrument"]
-    os.makedirs(os.path.join(ROOT, "runs"), exist_ok=True)
+    # campaigns/ is in git, the files of a running match are not
+    home = os.path.dirname(os.path.abspath(a.state))
+    if home == os.path.join(ROOT, "campaigns"):
+        home = os.path.join(ROOT, "runs")
+    os.makedirs(home, exist_ok=True)
+    stem = os.path.join(home, os.path.splitext(os.path.basename(a.state))[0])
+    lock = open(stem + ".lock", "w")    # held until the end of this function
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(f"campaign: another run is using {a.state}")
+    source = {"engine": a.engine, "openings": os.path.join(ROOT, ins["openings"])}
+    files = {"engine": stem + ".engine", "openings": stem + ".epd"}
+    if ins.get("net"):
+        source["net"], files["net"] = os.path.join(ROOT, ins["net"]), stem + ".nnue"
+    new = {k: p + ".new" for k, p in files.items()}
+    before = st.get("sha256", {}).get("engine")
+    try:    # the copies are checked, then take their place
+        for k in files:
+            shutil.copy2(source[k], new[k])
+        check_identity(st, new, a.engine, a.accept_engine)
+        for k in files:
+            os.replace(new[k], files[k])
+    except OSError as e:
+        sys.exit(f"campaign: {e}")
+    finally:
+        for p in new.values():
+            if os.path.exists(p):
+                os.remove(p)
+
+    def games_file(name):
+        return f"{stem}.{name.replace('=', '_')}.json"
+
+    def pairs_file(name):
+        return f"{stem}.{name.replace('=', '_')}.pairs.jsonl"
+
+    if before and before != st["sha256"]["engine"]:
+        # one match must not have pairs of two binaries
+        for name, _, _ in plan(st, tests):
+            if os.path.exists(pairs_file(name)):
+                os.replace(pairs_file(name), pairs_file(name) + "." + before[:12])
+                print(f"{name} was played in part by the other binary: it starts again")
+    save(a.state, st)
+    engine = files["engine"]
+    defaults = default_options(engine)
     for k, (name, opts, needs) in enumerate(todo):
         base = base_options(st)
         stamp = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
-        miss = missing(needs, base)
-        if miss:
+        skip = why_skip(opts, needs, base, defaults)
+        if skip:
             st["results"].append({"test": name, "options": opts, "base": base,
-                                  "verdict": "SKIPPED", "date": stamp, "reason": f"needs {miss}"})
+                                  "verdict": "SKIPPED", "date": stamp, "reason": skip})
             save(a.state, st)
-            print(f"[{k + 1}/{len(todo)}] {name}: SKIPPED, needs {miss}")
+            print(f"[{k + 1}/{len(todo)}] {name}: SKIPPED, {skip}")
             continue
         print(f"[{k + 1}/{len(todo)}] {name} {opts} on base {base or 'defaults'}", flush=True)
-        out = os.path.join(ROOT, "runs", f"campaign_{a.campaign}_{name.replace('=', '_')}.json")
-        cmd = [sys.executable, os.path.join(ROOT, "tools", "match.py"), a.engine, a.engine,
-               "--openings", os.path.join(ROOT, ins["openings"]), "--pairs", str(ins["max_pairs"]),
+        out, pairs = games_file(name), pairs_file(name)
+        cmd = [sys.executable, os.path.join(ROOT, "tools", "match.py"), engine, engine,
+               "--openings", files["openings"], "--pairs", str(ins["max_pairs"]),
                "--workers", "0",
-               "--sprt", str(ins["sprt"][0]), str(ins["sprt"][1]), "--json", out]
+               "--sprt", str(ins["sprt"][0]), str(ins["sprt"][1]), "--json", out, "--state", pairs]
         if "clock" in ins:
             cmd += ["--clock", ins["clock"], "--nodes-time", str(ins["nodes_time"])]
         else:
             cmd += ["--go", ins["go"]]
-        net = {"EvalFile": os.path.join(ROOT, ins["net"])} if ins.get("net") else {}
+        net = {"EvalFile": files["net"]} if "net" in files else {}
         for o, v in {**net, **base, **opts}.items():
             cmd += ["--a-opt", f"{o}={v}"]
         for o, v in {**net, **base}.items():
             cmd += ["--b-opt", f"{o}={v}"]
         t0 = time.time()
-        try:
-            rc = subprocess.run(cmd).returncode
-        except KeyboardInterrupt:
-            sys.exit(f"\ncampaign: stopped during {name}; it was not recorded")
+        rc = play(cmd)
+        if rc == 130:
+            sys.exit(f"\ncampaign: stopped during {name}; the same command goes on from there")
         if rc != 0:
             sys.exit(f"campaign: match.py failed (exit {rc}) during {name}; not recorded")
         with open(out) as f:
-            ptnml = json.load(f)["ptnml"]
+            result = json.load(f)
+        ptnml = result["ptnml"]
+        ends = collections.Counter(next((b for b in BROKEN if t.startswith(b)), t)
+                                   for t in (g["termination"] for g in result["games"]))
+        broken = {b: ends[b] for b in BROKEN if ends[b]}
+        if broken:
+            sys.exit(f"campaign: {name} is not recorded, games ended with {broken}. Look at {out}; "
+                     f"to play the test again, move {pairs} away")
         r = sprt.evaluate(ptnml, ins["sprt"][0], ins["sprt"][1])
         verdict = {"H1": "CONFIRMED", "H0": "REJECTED", "continue": "NULL"}[r["decision"]]
         st["results"].append({"test": name, "options": opts, "base": base, "verdict": verdict,
                               "ptnml": ptnml, "llr": round(r["llr"], 3), "date": stamp,
+                              "ends": dict(ends.most_common()),
                               "seconds": round(time.time() - t0)})
         save(a.state, st)
         e, err = elo_err(ptnml)
