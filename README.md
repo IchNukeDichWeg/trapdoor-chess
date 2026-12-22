@@ -82,6 +82,7 @@ A chess program that only knows the normal rules can use the engine up to Black'
 | `Hash` | 64 | size of the hash table in MB, 1 to 4096 |
 | `Threads` | 1 | threads to search with, up to 128 |
 | `MultiPV` | 1 | how many best moves to show, up to 256 |
+| `UCI_ShowWDL` | `false` | shows the chances of a win, a draw and a loss, in permille |
 | `EvalFile` | `<builtin>` | the net: the built-in one, the path of another, or `<empty>` for the hand-written eval |
 
 The other options switch parts of the search on and off for matches. With one

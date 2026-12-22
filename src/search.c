@@ -100,6 +100,7 @@ static int opt_tt_bucket;
 static int opt_margin_pct = 80;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
+static int opt_show_wdl;          /* info lines with the chances of a win, draw and loss */
 static int opt_multi_pv = 1;      /* go reports this many root moves, each with its line */
 
 /* One UCI option per toggle (PROMPT 5.2), with its campaign verdict;
@@ -163,6 +164,7 @@ static const struct {
     {"TimeNext", &opt_time_next, 10, 200, "60 %, not tuned"},
     {"NodesTime", &opt_nodes_time, 0, 1000000, "a measuring tool: nodes per ms on the clock"},
     {"MultiPV", &opt_multi_pv, 1, MAX_MOVES, "for analysis; above 1 every line costs nodes"},
+    {"UCI_ShowWDL", &opt_show_wdl, 0, 1, "the chances of a win, draw and loss in each info line"},
     {"TunedEval", &opt_tuned_eval, 0, 1, "CONFIRMED, the M5 gate; off = the hand weights"},
 };
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
@@ -1467,8 +1469,30 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     return best;
 }
 
+/* The chances of a win, a draw and a loss in permille, for the side to move. The fit
+ * of tools/wdl.py on 4,968 games of v1.0 (22.12.2026, docs/results.md): a win is
+ * 1 / (1 + exp((a - score) / b)), a loss the same for -score, and a draw the rest.
+ * a is the score that wins every second game. a and b depend on the countdown and,
+ * after the drop, on the number of pieces. They belong to the built-in net. */
+static const double WDL_BEFORE[6] = {135.4, -122.9, 109.0, 59.7, 28.6, 24.1};
+static const double WDL_AFTER[6] = {767.0, -1887.4, 1399.1, 131.9, -209.3, 164.3};
+void wdl(const Pos *p, int score, int *w, int *d, int *l)
+{
+    int men = popcount(p->all) - 2;
+    const double *c = p->countdown ? WDL_BEFORE : WDL_AFTER;
+    double x = p->countdown ? p->countdown / 24.0 : (men > 24 ? 24 : men) / 24.0;
+    double a = c[0] + x * (c[1] + x * c[2]), b = c[3] + x * (c[4] + x * c[5]);
+    *w = (int)(1000 / (1 + exp((a - score) / b)) + 0.5);
+    *l = (int)(1000 / (1 + exp((a + score) / b)) + 0.5);
+    if (score > MATE_BOUND || score < -MATE_BOUND)
+        *w = score > 0 ? 1000 : 0, *l = 1000 - *w;
+    if (*w + *l > 1000)   /* both rounded up */
+        *l = 1000 - *w;
+    *d = 1000 - *w - *l;
+}
+
 /* one info line; number: its MultiPV number, 0 = not shown */
-static void print_line(int number, int depth, int score, const Move *pv, int len,
+static void print_line(const Pos *root, int number, int depth, int score, const Move *pv, int len,
                        uint64_t nodes, double dt)
 {
     flockfile(stdout);   /* isready is answered during a search: not in this line */
@@ -1482,6 +1506,11 @@ static void print_line(int number, int depth, int score, const Move *pv, int len
         printf("mate %d", -(MATE + score + 1) / 2);   /* odd: the own king falls with our move */
     else
         printf("cp %d", score);
+    if (opt_show_wdl) {
+        int w, d, l;
+        wdl(root, score, &w, &d, &l);
+        printf(" wdl %d %d %d", w, d, l);
+    }
     printf(" nodes %llu nps %llu time %d pv", (unsigned long long)nodes,
            (unsigned long long)(dt > 0 ? nodes / dt : 0), (int)(dt * 1000));
     char u[6];
@@ -1499,10 +1528,10 @@ static void print_info(const Search *S, uint64_t nodes, double dt)
 {
     if (S->multi == 1)
         /* the number is shown for an only move too, once lines are asked for */
-        print_line(opt_multi_pv > 1, S->found.depth, S->found.score, S->found_pv, S->found_len, nodes, dt);
+        print_line(&S->root, opt_multi_pv > 1, S->found.depth, S->found.score, S->found_pv, S->found_len, nodes, dt);
     for (int i = 0; S->multi > 1 && i < S->nlines; i++) {
         const Line *l = &S->lines[i];
-        print_line(i + 1, l->depth, l->score, l->pv, l->len, nodes, dt);
+        print_line(&S->root, i + 1, l->depth, l->score, l->pv, l->len, nodes, dt);
     }
 }
 

@@ -179,6 +179,7 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_clock.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_options.py $(BUILD)/trapdoor-debug
 	$(PYTHON) tests/test_multipv.py $(TEST_BUILDS) $(BUILD)/trapdoor-race
+	$(PYTHON) tests/test_wdl.py $(TEST_BUILDS)
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
@@ -215,6 +216,7 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_clock.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_options.py $(BUILD)/trapdoor-debug
 	$(PYTHON) tests/test_multipv.py $(TEST_BUILDS) $(BUILD)/trapdoor-race
+	$(PYTHON) tests/test_wdl.py $(TEST_BUILDS)
 
 clean:
 	rm -rf $(BUILD)

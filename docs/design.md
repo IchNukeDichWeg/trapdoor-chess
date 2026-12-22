@@ -277,6 +277,18 @@ their `depth` says so. They are sorted among themselves only. A search stopped
 inside depth 1 has fewer lines. With 1 the search and its output are the same as
 without the option. `bench`, `symtest` and `datagen` always search one line.
 
+## Win, draw and loss (22.12.2026)
+
+With `UCI_ShowWDL` on, every `info` line has the chances of the side to move in
+permille after the score, for example `score cp 87 wdl 276 684 40`. It is off by
+default and changes no search. A win is 1 / (1 + exp((a - score) / b)), a loss the
+same for the negated score, and a draw the rest, so `a` is the score that wins every
+second game. The same score means more after the drop than before it, so `a` and `b` follow
+the countdown before the drop and the number of pieces after it. `tools/wdl.py`
+fits them on games of the engine against itself (docs/results.md). They belong to the
+net in use: after a new net the fit has to run again. The hand-written eval has
+another scale, so its numbers are only a rough guide.
+
 ## Evaluation (M3, weights in one table since M5)
 
 `src/eval.c`, side to move's view. Every weight sits in one struct,

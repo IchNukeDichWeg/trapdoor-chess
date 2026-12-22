@@ -35,6 +35,7 @@ int search_threads(int n);
 int search_thread_count(void);
 void search_clear(void);   /* TT, history, killers: a new game */
 void search_print_options(void);   /* the toggles, as UCI option lines */
+void wdl(const Pos *p, int score, int *w, int *d, int *l);   /* permille, side to move */
 /* 1 = name is a search option (applied, or an error printed), 0 = not one;
  * names match without regard to case, as UCI asks */
 int search_set_option(const char *name, const char *value);

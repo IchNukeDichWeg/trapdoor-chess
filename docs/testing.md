@@ -42,6 +42,7 @@ point the same suite at a broken build.
 | `tests/test_exact.py` | search | 259 positions: alpha-beta with hash table and aspiration, everything that prunes off, gives the score of plain minimax | 5 s |
 | `tests/test_clock.py` | M7 | on the node clock 42 moves use between one and two times their plan, for both sides, increments, `movestogo` and the drop | 5 s |
 | `tests/test_options.py` | options | every search option at its other values: a short `symtest` and `bench` on the debug build, and the pinned bench at the end, with the hand-written eval and with the net | 60 s |
+| `tests/test_wdl.py` | `UCI_ShowWDL` | off by default and the same search; the three numbers add up to 1000, a mate is a sure win or loss, a better score never has worse chances, the colour flip has the same numbers | 5 s |
 | `tests/test_multipv.py` | MultiPV | 1 changes nothing in the output; more lists the best moves at every depth, in order and each once, and the answer is the first; with the pruning off each line has the score of its move searched alone; a search cut short, 3 threads, the clock; release, debug, sanitizer and the thread sanitizer | 60 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
@@ -152,11 +153,11 @@ game played to its end, the hash kept after a scored opening, the capture flag
 taken from the random move. This run also showed that "bare kings play on" was
 no longer caught, because no test game had such an end since the openings got
 longer. The suite now replays a second file that has five of them.
-`tests/test_texel.py` runs the tuner's self-test,
 
 `balanced` may only leave out games that start with more than 300 cp for a side, and
 some of those must stay. With `forced` a game is the plain one up to the first
 only move out of a check, and such a record has the turned score of the one before.
+`tests/test_texel.py` runs the tuner's self-test,
 which compares the trace with the eval on every position and has to find
 hidden weights again, and feeds it six damaged files, which it must refuse.
 
