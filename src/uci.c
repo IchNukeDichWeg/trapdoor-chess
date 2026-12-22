@@ -855,6 +855,8 @@ void uci_loop(void)
     }
 }
 
+#define VERSION "1.0"   /* the released version; docs/releasing.md */
+
 /* Returns 0 on quit. */
 int uci_command(char *line)
 {
@@ -871,7 +873,7 @@ int uci_command(char *line)
     } else if (!strcmp(cmd, "stop")) {
         /* nothing to stop */
     } else if (!strcmp(cmd, "uci")) {
-        printf("id name TrapDoorEngine\nid author IchNukeDichWeg\n");
+        printf("id name TrapDoorEngine " VERSION "\nid author IchNukeDichWeg\n");
         printf("option name UCI_Variant type combo default trapdoor var trapdoor\n");
         printf("option name Hash type spin default 64 min 1 max 4096\n");
         printf("option name Threads type spin default 1 min 1 max %d\n", SEARCH_MAX_THREADS);

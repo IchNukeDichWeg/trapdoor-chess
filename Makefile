@@ -7,6 +7,7 @@
 #   make race       thread sanitizer                       -> build/trapdoor-race
 #   make plain      release without the net's vector code  -> build/trapdoor-plain
 #   make pgo        profile-guided build (bench and a net) -> build/trapdoor-pgo (clang only)
+#   make dist       the macOS release file, for Apple Silicon and Intel -> build/*.tar.gz
 #   make texel      the eval tuner (tools/texel.c)         -> build/texel
 #   make nnuedata   training positions for tools/train.py   -> build/libnnuedata.so
 #   make test       every correctness suite; run before each commit
@@ -48,7 +49,7 @@ else
   PROFDATA := llvm-profdata
 endif
 
-.PHONY: all release portable debug sanitize race plain pgo texel nnuedata test test-full test-avx2 clean no-src
+.PHONY: all dist release portable debug sanitize race plain pgo texel nnuedata test test-full test-avx2 clean no-src
 
 all: release
 
@@ -85,6 +86,22 @@ $(BUILD)/trapdoor-sanitize: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 # two threads that touch the same memory without atomics stop this build
 $(BUILD)/trapdoor-race: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 	$(CC) $(WARN) -O1 -g -fsanitize=thread -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
+
+# One file with both architectures. The baselines are the M1 and an Intel Mac with
+# AVX2; without them the net would run in its plain C version, which is slower.
+VERSION := $(shell sed -n 's/^\#define VERSION "\(.*\)".*/\1/p' src/uci.c)
+DISTDIR := trapdoor-$(VERSION)-macos
+dist: no-src $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) -mmacosx-version-min=11.0 -arch arm64 -mcpu=apple-m1 -o $(BUILD)/dist-arm64 $(SRCS) $(NETOBJ) $(LDLIBS)
+	$(CC) $(WARN) $(OPT) -mmacosx-version-min=11.0 -arch x86_64 -mavx2 -mbmi -mbmi2 -mpopcnt -o $(BUILD)/dist-x86_64 $(SRCS) $(NETOBJ) $(LDLIBS)
+	rm -rf $(BUILD)/$(DISTDIR)
+	mkdir $(BUILD)/$(DISTDIR)
+	lipo -create -output $(BUILD)/$(DISTDIR)/trapdoor $(BUILD)/dist-arm64 $(BUILD)/dist-x86_64
+	strip -x $(BUILD)/$(DISTDIR)/trapdoor
+	codesign --force --sign - $(BUILD)/$(DISTDIR)/trapdoor
+	cp LICENSE README.md $(BUILD)/$(DISTDIR)/
+	tar -C $(BUILD) --uid 0 --gid 0 --uname '' --gname '' --no-xattrs -czf $(BUILD)/$(DISTDIR).tar.gz $(DISTDIR)
+	rm -f $(BUILD)/dist-arm64 $(BUILD)/dist-x86_64
 
 texel: $(BUILD)/texel
 
