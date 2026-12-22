@@ -157,8 +157,10 @@ void pos_make(const Pos *p, Move m, Pos *n)
 {
     int from = MOVE_FROM(m), to = MOVE_TO(m), promo = MOVE_PROMO(m);
     int us = p->side, them = us ^ 1;
-    int pc = p->board[from], pt = pc % 6;
+    int pc = p->board[from], pt = pc - us * 6, taken = p->board[to];
+    assert(pc / 6 == us && (taken == EMPTY || taken / 6 == them));
     uint64_t k = p->rkey;
+    Bitboard fb = 1ULL << from, tb = 1ULL << to;
 
     *n = *p;
     if (p->ep >= 0)
@@ -166,11 +168,21 @@ void pos_make(const Pos *p, Move m, Pos *n)
     k ^= Z_CASTLE[p->castling];
     n->halfmove = p->halfmove + 1;
 
-    if (n->board[to] != EMPTY) {
-        k ^= Z_PSQ[n->board[to]][to];
-        remove_piece(n, to);
+    /* the colours are known here, so nothing is divided by 6 */
+    if (taken != EMPTY) {
+        k ^= Z_PSQ[taken][to];
+        n->pcs[them][taken - them * 6] ^= tb;
+        n->occ[them] ^= tb;
         n->halfmove = 0;
     }
+    int npt = promo ? promo : pt, npc = us * 6 + npt;
+    n->pcs[us][pt] ^= fb;
+    n->pcs[us][npt] ^= tb;
+    n->occ[us] ^= fb | tb;
+    n->all = n->occ[0] | n->occ[1];
+    n->board[from] = EMPTY;
+    n->board[to] = (uint8_t)npc;
+    k ^= Z_PSQ[pc][from] ^ Z_PSQ[npc][to];
     if (pt == PAWN) {
         n->halfmove = 0;
         if (to == p->ep) {
@@ -179,11 +191,6 @@ void pos_make(const Pos *p, Move m, Pos *n)
             remove_piece(n, capsq);
         }
     }
-    remove_piece(n, from);
-    k ^= Z_PSQ[pc][from];
-    int npc = promo ? us * 6 + promo : pc;
-    put_piece(n, npc, to);
-    k ^= Z_PSQ[npc][to];
     if (pt == KING && (to - from == 2 || from - to == 2)) {
         int rf = to > from ? from + 3 : from - 4;
         int rt = to > from ? from + 1 : from - 1;
