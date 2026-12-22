@@ -92,6 +92,13 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
     Bitboard start = us == WHITE ? RANK_BB(1) : RANK_BB(6);
     int up = us == WHITE ? 8 : -8;
     pcs = b[PAWN];
+    if (kind == NOISY) {   /* only pawns that can take or promote */
+        Bitboard can = us == WHITE ? pmask >> 8 | (opp & ~FILE_A_BB) >> 9 | (opp & ~(FILE_A_BB << 7)) >> 7
+                                   : pmask << 8 | (opp & ~FILE_A_BB) << 7 | (opp & ~(FILE_A_BB << 7)) << 9;
+        if (p->ep >= 0)
+            can |= PAWN_ATT[them][p->ep];
+        pcs &= can;
+    }
     while (pcs) {
         int s = pop_lsb(&pcs);
         Bitboard t = PAWN_ATT[us][s] & opp & bmask;
