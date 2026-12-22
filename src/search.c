@@ -84,6 +84,7 @@ static int opt_fut_depth = 1;
 /* the quiet history split by which squares the other side attacks; Pygin's
  * THREAT_HIST gave +22.48 +/- 3.9 there. Not measured here yet. */
 static int opt_threat_hist;
+static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -129,6 +130,7 @@ static const struct {
     {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
+    {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -542,6 +544,25 @@ static int terminal_score(const Pos *p, int ply)
     return winner == p->side ? MATE - ply : -MATE + ply;
 }
 
+/* After the drop: bare kings, or king and one minor piece against a bare king.
+ * Nobody can mate, and tools/match.py and datagen end the game there as a draw.
+ * The net never saw such a position and says about 200 cp for the piece. */
+static inline int dead_draw(const Pos *p)
+{
+    return opt_dead_draw && !p->countdown && popcount(p->all) <= 3 &&
+           !(p->pcs[0][PAWN] | p->pcs[1][PAWN] | p->pcs[0][ROOK] | p->pcs[1][ROOK] |
+             p->pcs[0][QUEEN] | p->pcs[1][QUEEN]);
+}
+
+/* Two knights against a bare king: 816 of 2,062,544 legal positions are won, all
+ * of them mates at once (audit, 21.12.2026), but the net says 350 to 650 cp. Only
+ * the leaf score is 0, so the search still finds such a mate. */
+static inline int dead_knights(const Pos *p)
+{
+    return opt_dead_draw && !p->countdown && popcount(p->all) == 4 &&
+           (popcount(p->pcs[WHITE][KNIGHT]) == 2 || popcount(p->pcs[BLACK][KNIGHT]) == 2);
+}
+
 static int is_repetition(const Search *S, const Pos *p)
 {
     /* keys[nkeys - 1] is p itself; only the same side to move can match */
@@ -804,6 +825,8 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
         return terminal_score(p, ply);
     if (p->halfmove >= 100)
         return fifty_score(p, ply);
+    if (dead_draw(p))
+        return 0;
     if (ply >= MAX_PLY - 1)
         return eval(p, &S->nn, ply);
     Move ml[MAX_MOVES];
@@ -830,7 +853,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
         if (!n)
             return p->checkers ? -MATE + ply : 0;
     } else {
-        best = stand = eval(p, &S->nn, ply);
+        best = stand = dead_knights(p) ? 0 : eval(p, &S->nn, ply);
         if (best >= beta)
             return has_legal(p) ? best : 0;
         n = gen_noisy(p, ml);
@@ -926,7 +949,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     S->pvlen[ply] = ply;
     if (p->result != RES_NONE)
         return terminal_score(p, ply);
-    if (ply && is_repetition(S, p))
+    if (ply && (is_repetition(S, p) || dead_draw(p)))
         return 0;
     if (ply >= MAX_PLY - 1)
         return eval(p, &S->nn, ply);
