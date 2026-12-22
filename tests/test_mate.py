@@ -10,7 +10,8 @@ against a king on the 6x6 board is worked out here from the oracle's moves
            the search finds the exact distance; its PV is legal, ends in mate
            and has the length the score says;
   fifty    a mate on the ply that brings the clock to 100 counts, one that
-           comes a ply later is a draw;
+           comes a ply later is a draw; quiescence too scores a clock of 100
+           as a draw;
   threefold  the only move that does not get mated repeats the position for the
            third time;
   second time  before the drop a position that stood on the board once is no
@@ -256,6 +257,11 @@ def main():
             if not ok:
                 bad.append((fen, d, lines[-1]))
         check(bad, len(fifty), f"{name}: fifty")
+        # depth 1: the check brings the clock to 99 and any answer to 100, which only
+        # quiescence sees. The rook side is lost otherwise, so 0 needs the rule there.
+        lines, best = go(eng, "8/1K4k1/8/1R6/8/2q5/8/8 w - - 98 80", "depth 1")
+        ok = best == "b5g5" and lines[-1][1] == 0
+        check([] if ok else [(best, lines[-1])], 1, f"{name}: fifty in quiescence")
         bad = []
         for fen, moves, want in three:
             lines, best = go(eng, fen, "depth 9", moves)
