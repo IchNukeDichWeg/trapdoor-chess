@@ -28,6 +28,8 @@
  * the coefficient of every weight, which the Texel tuner (tools/texel.c)
  * needs; eval() passes none and the compiler drops that code. */
 #include "eval.h"
+
+#include <assert.h>
 #include "eval_weights.h"
 #include "nnue.h"
 
@@ -213,6 +215,15 @@ int eval_hand(const Pos *p, int *fixed)
     return p->side == WHITE ? s : -s;
 }
 
+/* 1 if colour c's king cannot leave the rim before the drop: the king test of
+ * doomed() alone, for the net. A rescue costs 1 or 2 moves. */
+static int king_doomed(const Pos *p, int c)
+{
+    Bitboard k = p->pcs[c][KING] & RIM;
+    int moves = (p->countdown + (c == p->side)) / 2;
+    return k && moves < 2 && (!moves || rescue_cost(p, c, KING, lsb(k)) > moves);
+}
+
 int eval(const Pos *p, NNState *st, int ply)
 {
     int fixed;
@@ -221,9 +232,10 @@ int eval(const Pos *p, NNState *st, int ply)
     /* A king that cannot leave the rim in time is lost by rule, so the net
      * is not asked. A rescue costs at most two moves, hence the countdown. */
     if (p->countdown && p->countdown <= 3 && (p->pcs[0][KING] | p->pcs[1][KING]) & RIM) {
-        int s = eval_hand(p, &fixed);
-        if (fixed)
-            return s;
+        int mine = king_doomed(p, p->side), other = king_doomed(p, !p->side);
+        assert((eval_hand(p, &fixed), fixed) == (mine || other));   /* the same rule as doomed() */
+        if (mine || other)
+            return mine && other ? 0 : mine ? -KING_LOST_SCORE : KING_LOST_SCORE;
     }
     return nnue_eval_kept(p, st, ply);
 }
