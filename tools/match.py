@@ -349,6 +349,11 @@ def save_line(f, obj):
     os.fsync(f.fileno())
 
 
+def shown(opts):
+    """options for the record: a file by its name, not by its path"""
+    return [f"{k}={os.path.basename(v) if os.sep in v else v}" for k, v in parse_opts(opts)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("engine_a")
@@ -362,7 +367,7 @@ def main():
                     help="with --clock: the clock counts N nodes per millisecond")
     ap.add_argument("--a-opt", action="append", help="Name=Value for engine A")
     ap.add_argument("--b-opt", action="append", help="Name=Value for engine B")
-    ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
+    ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1, or half the cores on a real clock")
     ap.add_argument("--max-plies", type=int, default=1000)
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--sprt", type=float, nargs=2, metavar=("ELO0", "ELO1"))
@@ -397,7 +402,15 @@ def main():
     openings = [l.strip() for l in open(a.openings) if l.strip()]
     if a.pairs > len(openings):
         sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
-    workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
+    # on a real clock the speed is part of the strength: one core per engine
+    timed = (a.clock and not a.nodes_time) or "movetime" in a.go
+    workers = a.workers or max(1, (os.cpu_count() or 2) // 2 if timed else (os.cpu_count() or 2) - 1)
+    settings = {"clock": a.clock, "go": None if a.clock else a.go, "nodes_time": a.nodes_time,
+                "workers": workers, "openings": os.path.basename(a.openings), "pairs": a.pairs,
+                "sprt": a.sprt, "max_plies": a.max_plies,
+                "a": [os.path.basename(a.engine_a)] + shown(a.a_opt),
+                "b": [os.path.basename(a.engine_b)] + shown(a.b_opt)}
+    print("match: " + ", ".join(f"{k} {v}" for k, v in settings.items() if v), flush=True)
     jobs = [(a.engine_a, parse_opts(a.a_opt), a.engine_b, parse_opts(a.b_opt),
              openings[i], a.go, a.max_plies, a.timeout, a.clock, a.nodes_time) for i in range(a.pairs)]
 
@@ -481,7 +494,7 @@ def main():
     print("Ends:   " + ", ".join(f"{k} {v}" for k, v in terms.most_common()))
     if a.json:
         with open(a.json, "w") as f:
-            json.dump({"ptnml": ptnml, "wdl": wdl, "games": games}, f)
+            json.dump({"settings": settings, "ptnml": ptnml, "wdl": wdl, "games": games}, f)
     if interrupted:
         print("Stopped by Ctrl-C. " + ("The same command goes on from here." if a.state
               else "Without --state the next run starts at pair 1."))
