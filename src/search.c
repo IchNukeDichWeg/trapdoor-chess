@@ -91,6 +91,8 @@ static int opt_corr_king;   /* no correction-history update from a king-lost sco
 static int opt_bad_capt;
 /* late captures are reduced too, one ply less than quiet moves */
 static int opt_lmr_capt;
+/* four hash slots per key, and entries of earlier searches go first */
+static int opt_tt_bucket;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -141,6 +143,7 @@ static const struct {
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "not measured; acts only with LMR"},
+    {"TTBucket", &opt_tt_bucket, 0, 1, "not measured"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -231,7 +234,7 @@ typedef struct {
     Move move;
     int8_t depth;
     uint8_t bound;
-    uint16_t unused;
+    uint16_t gen;   /* TTBucket: the search that wrote it, else 0 */
 } TTEntry;
 _Static_assert(sizeof(TTEntry) == 8, "an entry is one word");
 
@@ -244,6 +247,7 @@ typedef struct {
 
 static TTSlot *tt;
 static size_t tt_mask;
+static uint8_t tt_gen;   /* counts the searches, changed only between them */
 
 /* Everything one searching thread writes to, except the two tables all of
  * them share: the hash table here and the net's table of scores. */
@@ -301,11 +305,12 @@ void tt_resize(int mb)
     while (n * 2 * sizeof(TTSlot) <= (size_t)mb << 20)
         n *= 2;
     free(tt);
-    tt = calloc(n, sizeof(TTSlot));
+    tt = aligned_alloc(64, n * sizeof(TTSlot));   /* four slots fill one cache line */
     if (!tt) {
         fprintf(stderr, "no memory for the hash table\n");
         exit(1);
     }
+    memset(tt, 0, n * sizeof(TTSlot));
     tt_mask = n - 1;
 }
 
@@ -486,14 +491,68 @@ static int score_from_tt(int s, int ply)
 /* 1 = e is the entry of key */
 static inline int tt_read(uint64_t key, TTEntry *e)
 {
+    if (opt_tt_bucket) {
+        const TTSlot *b = &tt[key & tt_mask & ~(size_t)3];
+        for (int i = 0; i < 4; i++) {
+            uint64_t d = atomic_load_explicit(&b[i].data, memory_order_relaxed);
+            if ((atomic_load_explicit(&b[i].check, memory_order_relaxed) ^ d) == key) {
+                memcpy(e, &d, sizeof *e);
+                return e->bound != 0;
+            }
+        }
+        return 0;
+    }
     const TTSlot *t = &tt[key & tt_mask];
     uint64_t data = atomic_load_explicit(&t->data, memory_order_relaxed);
     memcpy(e, &data, sizeof *e);
     return (atomic_load_explicit(&t->check, memory_order_relaxed) ^ data) == key;
 }
 
+/* TTBucket: the slot of the key, else the one worth least, where a search
+ * back in the game counts as TT_AGE plies less depth. A quiescence entry
+ * (depth 0) takes only a slot worth 0 or less. */
+#define TT_AGE 8
+static void tt_store4(uint64_t key, int score, Move m, int depth, int bound, int ply)
+{
+    TTSlot *b = &tt[key & tt_mask & ~(size_t)3], *t = b;
+    int low = 1 << 30;
+    TTEntry e;
+    uint64_t d;
+    for (int i = 0; i < 4; i++) {
+        d = atomic_load_explicit(&b[i].data, memory_order_relaxed);
+        memcpy(&e, &d, sizeof e);
+        if (e.bound && (atomic_load_explicit(&b[i].check, memory_order_relaxed) ^ d) == key) {
+            t = &b[i];
+            if (depth < e.depth && (bound != BOUND_EXACT || depth <= 0)) {   /* keep it, as of this search */
+                e.gen = tt_gen;
+                goto write;
+            }
+            if (!m)
+                m = e.move;
+            low = -(1 << 30);
+            break;
+        }
+        int worth = e.bound ? e.depth - TT_AGE * (uint8_t)(tt_gen - e.gen) : -(1 << 29);
+        if (worth < low) {
+            low = worth;
+            t = &b[i];
+        }
+    }
+    if (depth <= 0 && low > 0)
+        return;
+    e = (TTEntry){(int16_t)score_to_tt(score, ply), m, (int8_t)depth, (uint8_t)bound, tt_gen};
+write:
+    memcpy(&d, &e, sizeof d);
+    atomic_store_explicit(&t->check, key ^ d, memory_order_relaxed);
+    atomic_store_explicit(&t->data, d, memory_order_relaxed);
+}
+
 static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int ply)
 {
+    if (opt_tt_bucket) {
+        tt_store4(key, score, m, depth, bound, ply);
+        return;
+    }
     TTEntry e;
     int same = tt_read(key, &e);
     if (!same || depth >= e.depth || bound == BOUND_EXACT) {
@@ -511,6 +570,10 @@ static void tt_store(uint64_t key, int score, Move m, int depth, int bound, int 
 /* quiescence entries (depth 0) never push out an entry of the main search */
 static void tt_store_qs(uint64_t key, int score, Move m, int bound, int ply)
 {
+    if (opt_tt_bucket) {
+        tt_store4(key, score, m, 0, bound, ply);
+        return;
+    }
     TTEntry e;
     tt_read(key, &e);   /* fills e from the slot whether or not the key matches */
     if (e.depth <= 0)
@@ -1539,6 +1602,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     SearchResult r = {0, 0, 0, 0};
     S->nodes = S->others = 0;
     S->stop = 0;
+    tt_gen++;   /* no helper runs yet */
     S->node_limit = lim->nodes;
     S->t0 = now_s();
     S->use_time = S->clock = 0;
