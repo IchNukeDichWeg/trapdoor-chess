@@ -1,0 +1,49 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/v12k200_df2c80e038b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed3_bal200.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 10000
+ },
+ "results": [
+  {
+   "test": "ThreatHist",
+   "options": {
+    "ThreatHist": "true"
+   },
+   "base": {},
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    43,
+    877,
+    2784,
+    994,
+    61
+   ],
+   "llr": 2.965,
+   "date": "22.12.2026 06:41",
+   "ends": {
+    "Checkmate": 4864,
+    "Threefold repetition": 3181,
+    "Insufficient material": 826,
+    "Kings exploded": 394,
+    "50-move rule": 188,
+    "Stalemate": 60,
+    "King exploded": 5
+   },
+   "seconds": 1195
+  }
+ ],
+ "bench": 118129,
+ "bench_net": 100755,
+ "sha256": {
+  "engine": "b466c919fb520bf39d25def6754ea0c07e8ae91d56406db428ffbf8cb48f5d49",
+  "openings": "63fee7366ef15cebb61b9aa981655bd0f7c10412bf0bd86a66459118395e9556",
+  "net": "df2c80e038b14edb3f58ed6a3e595e7d389a674e20a73c7a00cd05bcf92a913b"
+ }
+}

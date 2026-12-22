@@ -228,8 +228,8 @@ together, on the node clock and on a real clock, so all four are on by default.
 The pruning ones stay out of the countdown guard (`PruneGuardCD`), as in M4.
 Each passes the 212 drop tactics alone; all eleven together solve 211.
 
-`ThreatHist` came after that round and is not measured yet, so it is off. It
-splits the quiet history into four planes: is the square a move leaves attacked
+`ThreatHist` came after that round. It passed its SPRT on a node clock (M9,
+docs/results.md) and stays off until a match with a real clock. It splits the quiet history into four planes: is the square a move leaves attacked
 by the other side, and is the square it goes to. The attack map is made once
 per node, and only where the quiet history is read or written.
 

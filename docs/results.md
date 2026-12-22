@@ -503,3 +503,21 @@ stays. Its scores have another size in centipawns, so docs/hunt.md asks for one 
 match with fitted pruning margins (`MarginPct`, I-08) before I-01 is closed. The SPRT
 stopped at a bound, so the Elo figure is biased and only the verdict counts. `v12fac`
 has not played yet.
+
+## Audit ideas in the search (M9, 22.12.2026)
+
+`python3 tools/campaign.py --campaign m9`, state in `campaigns/m9_search.json`.
+Node clock 2+0.02 with `NodesTime=1000`, 17 workers, net `v12k200_df2c80e038b1`,
+openings `trapdoor_2-6_seed3_bal200.epd` (no opening with a decided side), SPRT
+[0, 4] normalized, at most 10,000 pairs per test. Each test plays on top of the
+options confirmed before it. `ThreatHist` played first and `DeadDraw` moved from
+the start to the end of the list (1,230 pairs were played and are kept), because
+it corrects a wrong score and becomes the default after a NULL too.
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| ThreatHist | defaults | CONFIRMED | 4,759 | +5.59 +/- 3.42 | +11.41 | +2.965 | 43 / 877 / 2784 / 994 / 61 |
+
+An Elo figure from an SPRT that stopped at a bound is biased, so only the verdict
+counts. A node clock does not see speed: an option that costs time per node still
+needs a match on a real clock before it becomes the default.
