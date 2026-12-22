@@ -46,3 +46,5 @@ const char *search_check(const Pos *p, const Move *ml, int n);
 /* hist[0..n] is the game so far, hist[n] the position to search.
  * print: send info lines. */
 SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print);
+/* tests: the score of a search without pruning, and in *want plain minimax */
+int search_exact(const Pos *p, int depth, int *want);

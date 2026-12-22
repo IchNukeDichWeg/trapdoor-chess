@@ -26,6 +26,10 @@ point the same suite at a broken build.
 | `tests/test_traindata.py` | 6.3 | 80 self-play games, the same games behind other opening moves (copies) and with other scores (not copies): kept positions, counts, split by game and start position, features, countdown, stack and target equal a second implementation, and a net scores a sample as the engine scores the position, countdown rows without data are filled | 1 s |
 | `tests/test_threads.py` | M7 | one thread searches the same tree after the number went up and down; with 6 threads the helpers search, depth, node and time limits hold, all 212 drop tactics are solved; 20 positions on the debug build and under the thread sanitizer, with and without a net | 10 s |
 | `tests/test_go.py` | M7 | `stop`, `isready` and `quit` act during a search, `go infinite` answers only after `stop`, other commands wait, the clock is kept, the end of the input; release, debug and the thread sanitizer | 5 s |
+| `tests/test_mate.py` | rules | exact distance to mate of king and queen or rook against king (own retrograde table): no shorter mate claimed in 350 positions, the PV ends in mate; 200 positions around the 50-move limit; 80 where only a third repetition saves the game; the drop tactics after a game that had the position once | 15 s |
+| `tests/test_exact.py` | search | 259 positions: alpha-beta with hash table and aspiration, everything that prunes off, gives the score of plain minimax | 5 s |
+| `tests/test_clock.py` | M7 | on the node clock 42 moves use between one and two times their plan, for both sides, increments, `movestogo` and the drop | 5 s |
+| `tests/test_options.py` | options | every search option at its other values: a short `symtest` and `bench` on the debug build, and the pinned bench at the end | 60 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
 slow to recompute them on every run, so `tests/gen_divide_fixtures.py`

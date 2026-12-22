@@ -1550,6 +1550,7 @@ static void deepen(Search *S, int only_move, int print)
             S->found_len = S->pvlen[0];
             memcpy(S->found_pv, S->pv[0], (size_t)S->found_len * sizeof(Move));
         }
+        assert(S->keys[S->nkeys - 1] == root->rkey);   /* every line took its keys back */
         if (S->id)
             continue;
         stable = d > 1 && S->found.best == was ? stable + 1 : 0;   /* at depth 1 was is a stand-in */
@@ -1700,4 +1701,52 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     r = from->found;
     r.nodes = nodes;
     return r;
+}
+
+/* The reference of tests/test_exact.py: plain minimax over every legal move
+ * down to depth 0, then the engine's own quiescence search with an open
+ * window. No TT, no bounds, no move order. */
+static int plain(Search *S, const Pos *p, int depth, int ply)
+{
+    if (p->result != RES_NONE)
+        return terminal_score(p, ply);
+    if (depth <= 0)
+        return qsearch(S, p, -INF, INF, ply);
+    Move ml[MAX_MOVES];
+    int n = gen_legal(p, ml), best = -INF;
+    if (!n)
+        return p->checkers ? -MATE + ply : 0;
+    if (p->halfmove >= 100)
+        return 0;
+    for (int i = 0; i < n; i++) {
+        Pos c;
+        pos_make(p, ml[i], &c);
+        int s = -plain(S, &c, depth - 1, ply + 1);
+        best = s > best ? s : best;
+    }
+    return best;
+}
+
+/* With everything off that may change a score (pruning, reductions,
+ * extensions) alpha-beta, the hash table and the aspiration window must give
+ * the score of plain minimax. Only for a root before the drop, where the
+ * countdown in the key keeps entries of other plies apart. */
+int search_exact(const Pos *p, int depth, int *want)
+{
+    int *off[] = {&opt_null, &opt_rfp, &opt_futility, &opt_lmp, &opt_lmr, &opt_see_prune,
+                  &opt_delta, &opt_iir, &opt_singular, &opt_hist_prune, &opt_probcut,
+                  &opt_razor, &opt_check_ext};
+    enum { N = sizeof off / sizeof off[0] };
+    int was[N];
+    for (int i = 0; i < N; i++)
+        was[i] = *off[i], *off[i] = 0;
+    Limits lim = {.depth = depth, .wtime = -1, .btime = -1};
+    search_clear();
+    int got = search_run(p, 0, &lim, 0).score;
+    search_clear();
+    *want = plain(&main_thread, p, depth, 0);
+    search_clear();
+    for (int i = 0; i < N; i++)
+        *off[i] = was[i];
+    return got;
 }

@@ -896,6 +896,12 @@ int uci_command(char *line)
         cmd_perftbench();
     } else if (!strcmp(cmd, "eval")) {
         printf("eval %d\n", eval(&game.pos[game.n], &nn, 0));
+    } else if (!strcmp(cmd, "exact")) {
+        int d = parse_depth(args), want = 0;
+        if (d > 0) {
+            int got = search_exact(&game.pos[game.n], d, &want);
+            printf("exact %d %d\n", got, want);
+        }
     } else if (!strcmp(cmd, "datagen")) {
         with_one_thread(cmd_datagen, args);
     } else if (!strcmp(cmd, "symtest")) {

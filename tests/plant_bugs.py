@@ -66,8 +66,8 @@ BUGS = [
      "    *term = TERM_STALEMATE;\n    return p->side == WHITE ? RES_BLACK : RES_WHITE;"),
     ("threefold counted at two", "position.c", "reps >= 3", "reps >= 2"),
     ("search: quiescence does not know the 50-move rule", "search.c",
-     "        return terminal_score(p, ply);\n    if (p->halfmove >= 100)\n        return fifty_score(p, ply);\n    if (ply >= MAX_PLY - 1)",
-     "        return terminal_score(p, ply);\n    if (ply >= MAX_PLY - 1)"),
+     "        return terminal_score(p, ply);\n    if (p->halfmove >= 100)\n        return fifty_score(p, ply);\n    if (dead_draw(p))",
+     "        return terminal_score(p, ply);\n    if (dead_draw(p))"),
     ("search: the 50-move rule beats mate", "search.c",
      "return p->checkers && !has_legal(p) ? -MATE + ply : 0;", "return 0;"),
     ("search: a king that falls with our move is mate 0", "search.c",
@@ -125,8 +125,7 @@ BUGS = [
     ("threads: no helper starts", "search.c",
      "for (; n < nthreads; n++) {", "for (; 0;) {"),
     ("threads: the helpers share the main thread's net sums", "search.c",
-     "        static_eval = peval = eval(p, &S->nn, ply);",
-     "        static_eval = peval = eval(p, &main_thread.nn, ply);"),
+     "int v = eval(p, &S->nn, ply);", "int v = eval(p, &main_thread.nn, ply);"),
     ("threads: the node limit counts the main thread only", "search.c",
      "S->nodes + S->others >= S->node_limit", "S->nodes >= S->node_limit"),
     ("threads: the helpers do not stop", "search.c",
@@ -240,10 +239,61 @@ BUGS = [
      "if (!rec[end].depth || rec[end].extra & REC_RANDOM)", "if (!rec[end].depth)"),
     ("training data: the two blend weights swapped", "../tools/nnuedata.c",
      "s->countdown > s->depth ? far : reach", "s->countdown > s->depth ? reach : far"),
+    ('mate score leaves the TT without the ply', "search.c",
+     'return s > MATE_BOUND ? s - ply : s < -MATE_BOUND ? s + ply : s;',
+     'return s;'),
+    ('an upper bound cuts without a look at alpha', "search.c",
+     '(tt_bound == BOUND_UPPER && tt_score <= alpha))) {',
+     'tt_bound == BOUND_UPPER)) {'),
+    ('a TT entry one ply too shallow cuts', "search.c",
+     'tt_depth >= depth &&\n            (tt_bound == BOUND_EXACT',
+     'tt_depth >= depth - 1 &&\n            (tt_bound == BOUND_EXACT'),
+    ('a fail low is stored as exact', "search.c",
+     'int bound = best >= beta ? BOUND_LOWER : alpha > old_alpha ? BOUND_EXACT : BOUND_UPPER;',
+     'int bound = best >= beta ? BOUND_LOWER : BOUND_EXACT;'),
+    ('one earlier occurrence is a draw also before the drop', "search.c",
+     'if (S->cds[i] == p->countdown || ++seen >= 2)',
+     'if (1)'),
+    ('the search knows no game before the root', "search.c",
+     'for (int i = first; i <= n; i++) {\n        S->cds',
+     'for (int i = n; i <= n; i++) {\n        S->cds'),
+    ('null move without a piece (zugzwang)', "search.c",
+     'peval >= beta && has_non_pawn(p) &&',
+     'peval >= beta &&'),
+    ('increments of the two sides swapped', "search.c",
+     'int inc = root->side == WHITE ? lim->winc : lim->binc;',
+     'int inc = root->side == WHITE ? lim->binc : lim->winc;'),
+    ('a clock gets a tenth of its time', "search.c",
+     'double soft = (t / (double)mtg + inc * 0.75) / 1000.0;',
+     'double soft = (t / (double)mtg + inc * 0.75) / 10000.0;'),
+    ('movestogo is ignored', "search.c",
+     'int mtg = lim->movestogo > 0 ? lim->movestogo : opt_time_moves;',
+     'int mtg = opt_time_moves;'),
+    ('aspiration: a fail low is taken as the score', "search.c",
+     'if (s <= lo)\n                    lo',
+     'if (s < -INF)\n                    lo'),
+    ('mate in N printed as plies', "search.c",
+     'printf("mate %d", (MATE - score + 1) / 2);',
+     'printf("mate %d", MATE - score);'),
+    ('the PV line is copied from the wrong place', "search.c",
+     'memcpy(&S->pv[ply][ply + 1], &S->pv[ply + 1][ply + 1],',
+     'memcpy(&S->pv[ply][ply + 1], &S->pv[ply + 1][ply],'),
+    ('uci: winc and binc swapped', "uci.c",
+     'else if (!strcmp(t, "winc")) lim.winc',
+     'else if (!strcmp(t, "binc")) lim.winc'),
+    ('ProbCut (off by default) leaves its key in the history', "search.c",
+     's = -search(S, &c, -rbeta, -rbeta + 1, depth - 4, ply + 1, 0);\n                S->nkeys--;',
+     's = -search(S, &c, -rbeta, -rbeta + 1, depth - 4, ply + 1, 0);\n'),
+    ('no repetition in the tree', "search.c",
+     'if (ply && (is_repetition(S, p) || dead_draw(p)))',
+     'if (ply && dead_draw(p))'),
+    ('no 50-move rule in the tree', "search.c",
+     '    if (p->halfmove >= 100)\n        return fifty_score(p, ply);\n    if (depth <= 0)',
+     '    if (depth <= 0)'),
 ]
 
 SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data",
-          "net"]
+          "net", "threads", "go", "rules", "options"]
 
 
 def run(cmd, timeout=900):
@@ -275,6 +325,10 @@ def check(build):
                        os.path.join(build, "libnnuedata.so")])[0] != 0)
     res["threads"] = run([PY, f"{T}/test_threads.py", rel, dbg,
                           os.path.join(build, "trapdoor-race")])[0] != 0
+    res["go"] = run([PY, f"{T}/test_go.py", rel])[0] != 0
+    res["rules"] = any(run([PY, f"{T}/{s}", rel])[0] != 0
+                       for s in ("test_mate.py", "test_exact.py", "test_clock.py"))
+    res["options"] = run([PY, f"{T}/test_options.py", dbg])[0] != 0
     return res
 
 
