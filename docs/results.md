@@ -510,7 +510,8 @@ has not played yet.
 Node clock 2+0.02 with `NodesTime=1000`, 17 workers, net `v12k200_df2c80e038b1`,
 openings `trapdoor_2-6_seed3_bal200.epd` (no opening with a decided side), SPRT
 [0, 4] normalized, at most 10,000 pairs per test. Each test plays on top of the
-options confirmed before it. `ThreatHist` played first and `DeadDraw` moved from
+options confirmed before it. The engine is the release build of 6874d40, whose
+source last changed in 075b1bc. `ThreatHist` played first and `DeadDraw` moved from
 the start to the end of the list (1,230 pairs were played and are kept), because
 it corrects a wrong score and becomes the default after a NULL too.
 
