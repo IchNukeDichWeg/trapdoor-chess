@@ -149,8 +149,9 @@ TESTS_M8 = [
 ]
 
 # M9: the ideas of the audit (docs/hunt.md) and ThreatHist, then the M8 NULLs that
-# leaned upwards at 3,000 pairs. DeadDraw corrects a wrong score, so it stays
-# on after a NULL too.
+# leaned upwards at 3,000 pairs. DeadDraw corrects a wrong score, so it becomes
+# the default after a NULL too, but only once the round is over: the base of the
+# later tests takes CONFIRMED options alone.
 TESTS_M9 = [
     ("DeadDraw", {"DeadDraw": "true"}, []),
     ("ThreatHist", {"ThreatHist": "true"}, []),

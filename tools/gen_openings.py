@@ -92,7 +92,7 @@ def main():
         new = []
         while len(new) < n:
             tries += 1
-            if tries > a.count * 100:
+            if tries > max(a.count, 500) * 100:
                 sys.exit(f"only {len(out)} distinct openings found")
             p = td.Position(td.START_FEN)
             for _ in range(rng.randint(a.min_plies, a.max_plies)):
