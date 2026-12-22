@@ -842,7 +842,11 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
                 continue;
         }
         Pos c;
+        if (opt_qs_tt)
+            __builtin_prefetch(&tt[pos_key_after(p, m) & tt_mask]);
         pos_make(p, m, &c);
+        if (opt_qs_tt)   /* the guess misses the drop, castling rights and e.p. */
+            __builtin_prefetch(&tt[pos_tt_key(&c) & tt_mask]);
         nnue_prefetch(&c);
         S->pcto[ply + 1] = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
         int s = -qsearch(S, &c, -beta, -alpha, ply + 1);
@@ -1161,6 +1165,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
         __builtin_prefetch(&tt[pos_key_after(p, m) & tt_mask]);
         pos_make(p, m, &c);
+        /* the guess misses the drop, lost castling rights and e.p. squares */
+        __builtin_prefetch(&tt[pos_tt_key(&c) & tt_mask]);
         nnue_prefetch(&c);
         int gives_check = c.checkers != 0;
         /* a quiet move the continuation history hates goes at low depth */
