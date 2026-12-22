@@ -86,6 +86,7 @@ static int opt_fut_depth = 1;
 static int opt_threat_hist;
 static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
 static int opt_qs_corr;     /* the stand-pat score of quiescence uses the correction history too */
+static int opt_clock_eval;  /* after the drop the eval fades as the 50-move clock runs */
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
 /* captures that lose material (SEE < 0) come after the quiet moves */
 static int opt_bad_capt;
@@ -140,6 +141,7 @@ static const struct {
     {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
     {"QsCorr", &opt_qs_corr, 0, 1, "not measured, off; acts only with CorrHist"},
+    {"ClockEval", &opt_clock_eval, 0, 1, "not measured, off"},
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "not measured; acts only with LMR"},
@@ -885,6 +887,16 @@ static int only_checks(const Pos *p, const Checks *c, Move *ml, int64_t *sc, int
     return k;
 }
 
+/* eval(), and with ClockEval less of it the longer nothing was taken or
+ * pushed. Not inside eval(): the net's table of scores does not know the clock. */
+static inline int eval_clock(Search *S, const Pos *p, int ply)
+{
+    int v = eval(p, &S->nn, ply);
+    if (opt_clock_eval && !p->countdown)
+        v = v * (200 - (p->halfmove < 100 ? p->halfmove : 100)) / 200;
+    return v;
+}
+
 static int guarded(const Pos *p)
 {
     return p->countdown >= 1 && p->countdown <= opt_guard_cd;
@@ -908,7 +920,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
     if (dead_draw(p))
         return 0;
     if (ply >= MAX_PLY - 1)
-        return eval(p, &S->nn, ply);
+        return eval_clock(S, p, ply);
     Move ml[MAX_MOVES];
     int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
@@ -933,7 +945,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
         if (!n)
             return p->checkers ? -MATE + ply : 0;
     } else {
-        best = stand = dead_knights(p) ? 0 : eval(p, &S->nn, ply);
+        best = stand = dead_knights(p) ? 0 : eval_clock(S, p, ply);
         if (opt_qs_corr && opt_corr_hist && stand > -KING_LOST_SCORE + 1000 &&
             stand < KING_LOST_SCORE - 1000 && !dead_knights(p))
             best = stand = corrected(S, p, stand);
@@ -1035,7 +1047,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     if (ply && (is_repetition(S, p) || dead_draw(p)))
         return 0;
     if (ply >= MAX_PLY - 1)
-        return eval(p, &S->nn, ply);
+        return eval_clock(S, p, ply);
     if (ply) {   /* mate-distance pruning */
         if (alpha < -MATE + ply)
             alpha = -MATE + ply;
@@ -1098,7 +1110,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     int static_eval = EVAL_NONE, peval = EVAL_NONE;
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
                       opt_improving || opt_corr_hist || opt_razor || opt_tt_eval)) {
-        static_eval = peval = eval(p, &S->nn, ply);
+        static_eval = peval = eval_clock(S, p, ply);
         if (opt_corr_hist)
             peval = corrected(S, p, peval);
     }
