@@ -519,6 +519,7 @@ it corrects a wrong score and becomes the default after a NULL too.
 |---|---|---|---|---|---|---|---|
 | ThreatHist | defaults | CONFIRMED | 4,759 | +5.59 +/- 3.42 | +11.41 | +2.965 | 43 / 877 / 2784 / 994 / 61 |
 | BadCaptLast | ThreatHist=true | CONFIRMED | 4,860 | +5.47 +/- 3.39 | +11.14 | +2.946 | 39 / 909 / 2843 / 998 / 71 |
+| LMRCapt | ThreatHist=true BadCaptLast=true | NULL | 10,000 | -0.52 +/- 2.37 | -1.06 | -2.027 | 122 / 1961 / 5853 / 1953 / 111 |
 
 An Elo figure from an SPRT that stopped at a bound is biased, so only the verdict
 counts. A node clock does not see speed: an option that costs time per node still
