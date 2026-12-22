@@ -526,6 +526,7 @@ it corrects a wrong score and becomes the default after a NULL too.
 | MarginPct=125 | ThreatHist=true BadCaptLast=true QsCorr=true | REJECTED | 2,838 | -6.92 +/- 4.55 | -13.75 | -2.959 | 50 / 593 / 1649 / 512 / 34 |
 | MarginPct=80 | ThreatHist=true BadCaptLast=true QsCorr=true | CONFIRMED | 3,379 | +7.71 +/- 4.20 | +15.22 | +2.953 | 41 / 618 / 1925 / 740 / 55 |
 | MarginPct=65 | ThreatHist=true BadCaptLast=true QsCorr=true MarginPct=80 | NULL | 10,000 | +2.71 +/- 2.38 | +5.48 | +2.305 | 110 / 1918 / 5800 / 2050 / 122 |
+| ClockEval | ThreatHist=true BadCaptLast=true QsCorr=true MarginPct=80 | NULL | 10,000 | +1.27 +/- 2.26 | +2.70 | +0.463 | 95 / 1795 / 6145 / 1872 / 93 |
 
 `MarginPct=65` played its full budget against 80 and ended just short of the upper
 bound. The budget was fixed before, so it stays a NULL and 80 stays the value.
