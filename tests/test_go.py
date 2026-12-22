@@ -28,10 +28,15 @@ def check(ok, what):
 
 
 def feed(path, text):
-    """stdout of the engine for this input, "" if it is not done in 20 s"""
+    """stdout of the engine for this input, "" if it is not done in 120 s
+
+    The thread-checked build needs 12 s for the slowest input on a busy Mac, and 20 s
+    were once too few beside a match.
+    """
     try:
-        return subprocess.run([path], input=text, capture_output=True, text=True, timeout=20).stdout
+        return subprocess.run([path], input=text, capture_output=True, text=True, timeout=120).stdout
     except subprocess.TimeoutExpired:
+        print(f"  {os.path.basename(path)}: no end after 120 s")
         return ""
 
 
