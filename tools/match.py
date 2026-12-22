@@ -304,7 +304,7 @@ def state_header(a, workers):
             "openings": file_id(a.openings), "go": None if a.clock else a.go, "clock": a.clock,
             "nodes_time": a.nodes_time, "max_plies": a.max_plies, "timeout": a.timeout,
             "sprt": a.sprt,
-            "real_clock_workers": [workers, os.cpu_count()] if a.clock and not a.nodes_time else None}
+            "real_clock_workers": [workers, os.cpu_count()] if real_time(a) else None}
     return json.loads(json.dumps(head))
 
 
@@ -348,6 +348,11 @@ def save_line(f, obj):
     f.write(json.dumps(obj) + "\n")
     f.flush()
     os.fsync(f.fileno())
+
+
+def real_time(a):
+    """the speed of the machine is part of the result"""
+    return bool(a.clock and not a.nodes_time) or (not a.clock and "movetime" in a.go)
 
 
 def shown(opts):
@@ -404,8 +409,7 @@ def main():
     if a.pairs > len(openings):
         sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
     # on a real clock the speed is part of the strength: one core per engine
-    timed = (a.clock and not a.nodes_time) or "movetime" in a.go
-    workers = a.workers or max(1, (os.cpu_count() or 2) // 2 if timed else (os.cpu_count() or 2) - 1)
+    workers = a.workers or max(1, (os.cpu_count() or 2) // 2 if real_time(a) else (os.cpu_count() or 2) - 1)
     settings = {"clock": a.clock, "go": None if a.clock else a.go, "nodes_time": a.nodes_time,
                 "workers": workers, "openings": os.path.basename(a.openings), "pairs": a.pairs,
                 "sprt": a.sprt, "max_plies": a.max_plies,

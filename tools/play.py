@@ -47,7 +47,8 @@ class Engine:
         self.send("isready")
         for line in self.wait("readyok"):
             if line.startswith("info string error"):
-                raise SystemExit(line)
+                self.proc.kill()        # not a game with another eval than the page says
+                raise RuntimeError(line)
 
     def send(self, line):
         self.proc.stdin.write(line + "\n")
@@ -273,7 +274,10 @@ def main():
     args.net = None if args.net in ("", "none", None) else os.path.abspath(args.net)
     if not os.path.exists(args.engine):
         raise SystemExit(f"{args.engine} is missing: run make release first")
-    session = Session(Engine(args.engine, args.net))
+    try:
+        session = Session(Engine(args.engine, args.net))
+    except RuntimeError as e:
+        raise SystemExit(str(e))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(session))
     print(f"engine {os.path.relpath(args.engine, ROOT)}, net "
           f"{os.path.basename(args.net) if args.net else '(hand eval)'}")

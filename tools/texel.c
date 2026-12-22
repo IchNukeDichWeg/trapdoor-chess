@@ -454,7 +454,7 @@ static double number(const char *s)
 {
     char *end;
     double v = strtod(s, &end);
-    if (end == s || *end)
+    if (end == s || *end || !isfinite(v))
         die("not a number:", s);
     return v;
 }
