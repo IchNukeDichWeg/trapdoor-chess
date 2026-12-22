@@ -446,3 +446,19 @@ back. A quiescence node that stops at its static eval never reaches the hash
 table, so the hash does not know those evals either. The larger score table
 shows about how much any such cache can still save: 1 to 3 % of the
 instructions, for 32 MB instead of 2.
+
+## Speed patches of the audit (22.12.2026)
+
+S-01 to S-05, S-07 to S-09 and S-11 of docs/hunt.md, a712f83 against f3cb0dc.
+Apple M5 Pro, `tools/speed.py`, 12 rounds, net `v12k200_df2c80e038b1`, 64 MB
+hash. Both engines search the same nodes (bench 118,129, and 100,755 with the
+net). The Mac was busy (load about 20), so the intervals are wide.
+
+| Positions | Speed | 95 % interval | Instructions per node |
+|---|---|---|---|
+| bench, depth 13 | +10.15 % | +8.86 to +23.05 | 3,750 to 3,320 |
+| from games, 50,000 nodes | +17.25 % | +12.12 to +18.89 | 4,282 to 3,719 |
+| from games, the old engine against itself (6 rounds) | -1.31 % | -3.23 to +0.64 | 4,278 and 4,285 |
+
+The audit measured +9.29 % and +9.83 % for its version of these patches, so
++17.25 % is probably too high. No match was played.
