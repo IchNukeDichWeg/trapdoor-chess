@@ -8,8 +8,8 @@
    pentanomial must follow from the per-game scores. Every ending type must
    occur: one king falls, both kings fall, checkmate, stalemate, threefold,
    50-move rule, insufficient material.
-2. Broken engines lose: an illegal move, a bare "bestmove", a crash and no
-   reply each lose the game for that engine, with either colour.
+2. Broken engines lose: an illegal move, a bare "bestmove", a crash, no reply
+   and endless output without a move each lose the game for that engine, with either colour.
 3. --state: a match stopped by Ctrl-C prints its result, leaves no engine
    behind, and after a resume (with a torn last line too) has the games of an
    unbroken match; another match, a broken file or a second run is refused.
@@ -127,12 +127,15 @@ def main():
         typo = "unknown option NulMove" in str(e) and "stopped"
     check("a misspelt option stops the match", typo == "stopped", str(typo)[-120:])
 
-    for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2")):
+    for mode, timeout in (("illegal", "60"), ("empty", "60"), ("crash", "60"), ("silent", "2"),
+                          ("endless", "2")):
         d = run_match(engine, FAKE, 2, ["--a-opt", "Player=random", "--b-opt", f"Mode={mode}",
                                         "--timeout", timeout],
                       os.path.join(tmp, f"{mode}.json"))
         ok = d["wdl"] == [4, 0, 0] and all(
-            g["result"] == ("1-0" if g["a_white"] else "0-1") for g in d["games"])
+            g["result"] == ("1-0" if g["a_white"] else "0-1") for g in d["games"]) and (
+            mode not in ("silent", "endless") or
+            all(g["termination"] == "Engine failure (no reply)" for g in d["games"]))
         check(f"broken engine ({mode}) loses every game", ok,
               ", ".join(sorted({g["termination"] for g in d["games"]})))
 

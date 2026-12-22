@@ -33,7 +33,7 @@ class Stub:
     def new_game(self):
         pass
 
-    def bestmove(self, opening, moves, go):
+    def bestmove(self, opening, moves, go, seconds=0):
         self.seen.append(go)
         return next(self.moves), self.nodes
 

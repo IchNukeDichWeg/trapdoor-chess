@@ -50,12 +50,14 @@ otherwise mix two versions in one result.
 
 import argparse
 import collections
+import contextlib
 import fcntl
 import hashlib
 import json
 import math
 import multiprocessing as mp
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -85,16 +87,68 @@ def insufficient(pos):
     return len(rest) == 0 or (len(rest) == 1 and rest[0] in MINORS)
 
 
+class Watchdog:
+    """One thread per process that kills an engine whose time is over. A timer for
+    every line an engine prints was a new thread each, 6.5 % of the work of a match
+    on the node clock against 1.8 % (S-16 in docs/hunt.md)."""
+    TICK = 0.25     # an engine that hangs lives this much longer at most
+
+    def __init__(self):
+        self.pid, self.lock, self.due = None, None, {}
+
+    def watch(self, proc, seconds):
+        if self.pid != os.getpid():     # a forked worker has no thread yet
+            self.pid, self.lock, self.due = os.getpid(), threading.Lock(), {}
+            threading.Thread(target=self.run, daemon=True).start()
+        with self.lock:
+            self.due[proc] = time.monotonic() + seconds
+
+    def rest(self, proc):
+        """False if the engine was killed for its time"""
+        with self.lock:
+            return self.due.pop(proc, None) is not None
+
+    def run(self):
+        while True:
+            time.sleep(self.TICK)
+            now = time.monotonic()
+            with self.lock:
+                for proc in [p for p, end in self.due.items() if now >= end]:
+                    del self.due[proc]
+                    proc.kill()
+
+
+DOG = Watchdog()
+
+
 class Player:
     def __init__(self, path, options, timeout):
         self.path, self.options, self.timeout = path, options, timeout
         self.proc = None
         self.start()
 
+    @contextlib.contextmanager
+    def limit(self, seconds=0):
+        """--timeout, or seconds if that is more, for everything inside, however many
+        lines the engine prints"""
+        DOG.watch(self.proc, max(self.timeout, seconds))
+        try:
+            yield
+        except (RuntimeError, OSError):
+            if not DOG.rest(self.proc):
+                raise RuntimeError("no reply") from None
+            raise
+        finally:
+            DOG.rest(self.proc)
+
     def start(self):
         self.proc = subprocess.Popen([self.path], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      text=True, bufsize=1)
+        with self.limit():
+            self.set_up()
+
+    def set_up(self):
         self.send("uci")
         self.wait_for("uciok")
         for k, v in self.options:
@@ -115,39 +169,36 @@ class Player:
         self.proc.stdin.flush()
 
     def wait_for(self, prefix):
-        hung = []
-        dog = threading.Timer(self.timeout, lambda: (hung.append(1), self.proc.kill()))
-        dog.start()
-        try:
-            while True:
-                line = self.proc.stdout.readline()
-                if not line:
-                    raise RuntimeError("no reply" if hung else "engine exited")
-                if line.startswith(prefix):
-                    return line.strip()
-        finally:
-            dog.cancel()
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError("engine exited")
+            if line.startswith(prefix):
+                return line.strip()
 
     def new_game(self):
         """ucinewgame before every game: the second game of a pair must not
         start with the hash and history of the first, or two identical
         engines do not play mirror games."""
-        self.send("ucinewgame")
-        self.send("isready")
-        self.wait_for("readyok")
+        with self.limit():
+            self.send("ucinewgame")
+            self.send("isready")
+            self.wait_for("readyok")
 
-    def bestmove(self, opening, moves, go):
-        """(move, nodes of the last info line before it, or None)"""
-        self.send(f"position fen {opening}" + (" moves " + " ".join(moves) if moves else ""))
-        self.send(go)
+    def bestmove(self, opening, moves, go, seconds=0):
+        """(move, nodes of the last info line before it, or None); seconds: how long the
+        engine may think, if that is more than --timeout"""
         nodes = None
-        while True:
-            line = self.wait_for("")
-            w = line.split()
-            if w[:1] == ["info"] and "nodes" in w[:-1]:
-                nodes = int(w[w.index("nodes") + 1])
-            elif w[:1] == ["bestmove"]:
-                return (w[1] if len(w) > 1 else ""), nodes
+        with self.limit(seconds):
+            self.send(f"position fen {opening}" + (" moves " + " ".join(moves) if moves else ""))
+            self.send(go)
+            while True:
+                line = self.wait_for("")
+                w = line.split()
+                if w[:1] == ["info"] and "nodes" in w[:-1]:
+                    nodes = int(w[w.index("nodes") + 1])
+                elif w[:1] == ["bestmove"]:
+                    return (w[1] if len(w) > 1 else ""), nodes
 
     def close(self):
         try:
@@ -201,7 +252,8 @@ def play_game(players, opening, go, max_plies, clock=None, nodes_time=0):
             go = f"go wtime {w} btime {b} winc {inc} binc {inc}"
         t0 = time.perf_counter()
         try:
-            u, nodes = p.bestmove(opening, moves, go)
+            # with increments the clock can grow past the time it started with
+            u, nodes = p.bestmove(opening, moves, go, left[side] + 10 if clock and not nodes_time else 0)
         except (RuntimeError, OSError) as e:
             p.restart()
             return loss, f"Engine failure ({e})", moves, times
@@ -375,7 +427,8 @@ def main():
     ap.add_argument("--b-opt", action="append", help="Name=Value for engine B")
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1, or half the cores on a real clock")
     ap.add_argument("--max-plies", type=int, default=1000)
-    ap.add_argument("--timeout", type=float, default=60.0)
+    ap.add_argument("--timeout", type=float, default=60.0,
+                    help="seconds for one move; more with a clock or movetime that allows more")
     ap.add_argument("--sprt", type=float, nargs=2, metavar=("ELO0", "ELO1"))
     ap.add_argument("--json")
     ap.add_argument("--state", metavar="FILE", help="save every pair; the same command resumes")
@@ -390,6 +443,9 @@ def main():
             setattr(a, side, (getattr(a, side) or []) + [f"NodesTime={a.nodes_time}"])
     if a.clock:   # a long think is no hang; the clock decides first
         a.timeout = max(a.timeout, a.clock[0] + 10)
+    think = re.search(r"\bmovetime (\d+)", a.go)
+    if think and not a.clock:
+        a.timeout = max(a.timeout, int(think[1]) / 1000 + 10)
 
     # deleted when this process ends; `tmp` must live until then
     tmp = tempfile.TemporaryDirectory(prefix="trapdoor_match_")
