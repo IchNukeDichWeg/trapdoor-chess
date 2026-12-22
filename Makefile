@@ -113,7 +113,7 @@ pgo: no-src | $(BUILD)
 # parity with the oracle, 10,000-game fuzz with the debug (asserts) and
 # sanitize builds alongside release, bench signature on all three builds,
 # match runner scoring checked game by game against the oracle.
-# the net in use; nets/ is not in git
+# the net in use, the only one in git
 NET := nets/v12k200_df2c80e038b1.nnue
 TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
 

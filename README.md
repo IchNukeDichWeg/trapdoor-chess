@@ -43,7 +43,7 @@ it is in. Node-identical speedups must keep the bench signature.
 | `campaigns/` | the results of every match round |
 | `engines/` | frozen engines of the milestones, made by `tools/freeze.sh` (not in git) |
 | `tests/` | correctness suites that check the engine against the oracle |
-| `nets/` | NNUE weights |
+| `nets/` | NNUE weights; the net in use, `v12k200_df2c80e038b1.nnue`, is in git |
 | `docs/` | rules, design notes, test gates, measured results |
 
 ## The oracle
@@ -109,6 +109,15 @@ divide 3
 bench
 ```
 
+The engine starts with its hand-written eval. The net in `nets/` is much
+stronger. Load it from the project folder with
+
+```
+setoption name EvalFile value nets/v12k200_df2c80e038b1.nnue
+```
+
+In a chess GUI, set the option `EvalFile` to the full path of that file.
+
 `setoption name Threads value 8` searches with 8 threads. The default is 1,
 which gives the same search every time.
 
@@ -126,8 +135,8 @@ python3 tools/play.py
 then open http://127.0.0.1:8765. The page shows the board, the countdown to
 the drop, the engine's score and line, and the moves. You pick a side and how
 long the engine thinks (0.1 to 5 s per move, one thread). The oracle referees
-the game, as in the match runner. It loads `nets/v12k200_df2c80e038b1.nnue`
-(nets are not in git), else the newest net in `nets/`; `--net` takes another.
+the game, as in the match runner. It loads `nets/v12k200_df2c80e038b1.nnue`;
+`--net` takes another.
 
 ## Training a net
 

@@ -10,7 +10,7 @@ fixture must be generated again.
 
 --may-miss is for the run with a net: it answers 210 of 212 at 20,000 nodes, and which
 two come late moves with every change of the search. Without the EvalFile it
-names the run is skipped, because nets/ is not in git.
+names the run is skipped, because only the net in use is in git.
 """
 
 import argparse

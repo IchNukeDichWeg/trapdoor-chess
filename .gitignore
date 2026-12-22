@@ -19,7 +19,7 @@ __pycache__/
 /data/
 /runs/
 
-# net weights are large binaries; a released net is added with git add -f
+# net weights are large binaries; only the net in use is in git (git add -f)
 nets/*.bin
 nets/*.nnue
 

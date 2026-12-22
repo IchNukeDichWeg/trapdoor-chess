@@ -261,7 +261,7 @@ def make_handler(session):
 
 def main():
     net = os.path.join(ROOT, "nets", NET)
-    if not os.path.exists(net):   # nets/ is not in git: fall back to the newest there
+    if not os.path.exists(net):   # deleted or renamed: fall back to the newest there
         nets = sorted(glob.glob(os.path.join(ROOT, "nets", "*.nnue")), key=os.path.getmtime)
         net = nets[-1] if nets else None
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
