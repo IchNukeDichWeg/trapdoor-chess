@@ -48,6 +48,7 @@ LIB = os.path.join(ROOT, "build", "libnnuedata.so")
 MAGIC, FEATURE_SET = b"TDNNUE1\0", 1
 INPUTS, COUNTS, STACKS, L1, L2 = 11 * 768, 25, 8, 16, 32
 QA, QU, QB, QC = 255, 127, 64, 512
+PRE_BUCKETS = 4                 # king buckets before the drop
 SCALE = 400                     # cp per 1.0 of output
 GROUPS = 14                     # ND_GROUPS of tools/nnuedata.c
 
@@ -217,13 +218,19 @@ def fit_k(lib, raw, k):
 
 # ---- model ----------------------------------------------------------------
 
-def build_model(torch, h):
+def build_model(torch, h, factor=False):
     nn, F = torch.nn, torch.nn.functional
 
     class Net(nn.Module):
         def __init__(self):
             super().__init__()
             self.ft = nn.Parameter(torch.randn(INPUTS + 1, h) * 0.05)
+            # one row per (piece, square) that all king buckets of a phase add to
+            # their own, so a rare row learns from the common ones; the file
+            # gets the sum (merge)
+            self.shared = nn.Parameter(torch.zeros(2 * 768, h)) if factor else None
+            self.register_buffer("shared_row", torch.arange(INPUTS) % 768 +
+                                 768 * (torch.arange(INPUTS) >= PRE_BUCKETS * 768), persistent=False)
             self.bias = nn.Parameter(torch.full((h,), 0.1))
             self.count = nn.Parameter(torch.zeros(COUNTS, h))
             # every stack starts with the same weights
@@ -235,6 +242,20 @@ def build_model(torch, h):
             self.b3 = nn.Parameter(torch.zeros(STACKS))
             with torch.no_grad():
                 self.ft[INPUTS].zero_()
+                if factor:
+                    self.ft.mul_(0.2)     # most of a rare row comes from the shared one
+
+        def table(self):
+            if self.shared is None:
+                return self.ft
+            own = (self.ft[:INPUTS] + self.shared[self.shared_row]).clamp(-FT_CLIP, FT_CLIP)
+            return torch.cat([own, self.ft[INPUTS:]])
+
+        @torch.no_grad()
+        def merge(self):
+            self.ft.copy_(self.table())
+            if self.shared is not None:
+                self.shared.zero_()
 
         @staticmethod
         def steps(x, scale):
@@ -242,7 +263,7 @@ def build_model(torch, h):
             return x + (torch.round(x * scale) / scale - x).detach()
 
         def half(self, idx, row):
-            v = F.embedding_bag(idx, self.steps(self.ft, QA), mode="sum", padding_idx=INPUTS) + row
+            v = F.embedding_bag(idx, self.steps(self.table(), QA), mode="sum", padding_idx=INPUTS) + row
             x = v.clamp(0, 1) ** 2
             # the engine rounds down to whole steps of 1 / QU
             return x + (torch.floor(x * (QA * QA / 512)) / QU - x).detach()
@@ -361,17 +382,19 @@ def cmd_run(a):
     val_order = np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
-    net = build_model(torch, a.hidden).to(device)
+    net = build_model(torch, a.hidden, a.factor).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
     recipe = {k: getattr(a, k) for k in ("hidden", "batch", "epochs", "lr", "wd", "k", "reach",
                                          "far", "seed", "limit")}
     recipe["score_k"] = getattr(a, "score_k", None)
+    recipe["factor"] = a.factor
     recipe["pack"] = pack_hash      # not the name: the file behind it can change
     start, best, best_w, curve = 0, float("inf"), None, []
     saved = 0
     if a.resume:
         ck = torch.load(last, map_location="cpu", weights_only=True)
         ck["recipe"].setdefault("score_k", None)     # runs from before --calibrate
+        ck["recipe"].setdefault("factor", False)
         if ck["recipe"] != recipe:
             sys.exit(f"--resume needs the settings of the first run: {ck['recipe']}")
         net.load_state_dict(ck["net"])
@@ -430,6 +453,9 @@ def cmd_run(a):
         sys.exit(f"\nstopped; epochs 1 to {saved} are in {os.path.relpath(last, ROOT)}, "
                  f"--resume goes on from there" if saved else "\nstopped, nothing saved yet")
 
+    net.load_state_dict(best_w)
+    net.merge()
+    best_w = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
     filled = fill_counts(best_w["count"], train[:n_train * SAMPLE_BYTES])
     if filled:
         print(f"countdown {', '.join(map(str, filled))}: too few positions, "
@@ -515,6 +541,7 @@ def main():
     s.add_argument("--lr", type=float, default=1e-3)
     s.add_argument("--wd", type=float, default=0.01)
     s.add_argument("--seed", type=int, default=1)
+    s.add_argument("--factor", action="store_true", help="share first-layer rows between king buckets")
     s.add_argument("--limit", type=int, default=0, help="only the first N training positions")
     s.add_argument("--resume", action="store_true")
     s.add_argument("--device", choices=("mps", "cuda", "cpu"))
