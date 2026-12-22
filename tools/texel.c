@@ -450,6 +450,15 @@ static int selftest(char **files, int nfiles)
     return !(start > 20 && worst < 1);
 }
 
+static double number(const char *s)
+{
+    char *end;
+    double v = strtod(s, &end);
+    if (end == s || *end)
+        die("not a number:", s);
+    return v;
+}
+
 int main(int argc, char **argv)
 {
     const char *out = 0;
@@ -462,9 +471,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out") && i + 1 < argc)
             out = argv[++i];
         else if (!strcmp(argv[i], "--lambda") && i + 1 < argc)
-            lambda = atof(argv[++i]);
+            lambda = number(argv[++i]);
         else if (!strcmp(argv[i], "--sigma") && i + 1 < argc)
-            sigma = atof(argv[++i]);
+            sigma = number(argv[++i]);
         else if (!strncmp(argv[i], "--", 2))
             die("unknown option or missing value:", argv[i]);
         else
