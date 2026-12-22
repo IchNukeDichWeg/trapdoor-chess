@@ -552,4 +552,6 @@ new defaults searches the same nodes as the one that played the match with the o
 defaults are not measured with the hand-written eval.
 
 `PruneGuardCD=2`, `TTBucket`, `CorrKing`, `LMRStat`, `SingNeg` and `TTHist` have not been
-decided in this round. They need a new round, because the base engine has changed.
+decided in this round. They need a new round, because the base engine has changed:
+`--campaign m10`, without `TTBucket`, which plays a match of its own with a 1 MB hash.
+With 64 MB the table hardly fills in these games.

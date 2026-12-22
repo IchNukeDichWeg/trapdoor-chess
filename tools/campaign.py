@@ -43,6 +43,10 @@ without a decided side (openings/trapdoor_2-6_seed3_bal200.epd), at most 10,000 
 per test and the exact SPRT formula. Its Elo is not comparable with older rows. State:
 campaigns/m9_search.json.
 
+The M10 round (--campaign m10) uses the instrument of M9 for five of the six tests that
+round did not reach. M9 stopped early, because its confirmed options became the defaults and
+that is another engine. State: campaigns/m10_search.json.
+
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
 missing node count is not recorded and stops the campaign, because a crash in one
@@ -82,7 +86,7 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
-CAMPAIGNS = {"m4": None, "m8": None, "m9": None}   # filled below
+CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None}   # filled below
 
 INSTRUMENT_M8 = {
     "clock": "2+0.02",
@@ -170,9 +174,22 @@ TESTS_M9 = [
     ("TTHist", {"TTHist": "true"}, []),
 ]
 
+# M10: tests M9 did not reach, on top of the defaults it confirmed. Those that
+# leaned upwards in M8 come first (LMRStat +2.49, SingNeg +2.32). TTBucket is not
+# here: at 64 MB the table hardly fills in these games, so it plays one match of
+# its own with Hash=1 on both sides (I-07 in docs/hunt.md).
+TESTS_M10 = [
+    ("LMRStat", {"LMRStat": "true"}, ["LMR"]),
+    ("SingNeg", {"SingNeg": "true"}, ["Singular"]),
+    ("CorrKing", {"CorrKing": "true"}, ["CorrHist"]),
+    ("TTHist", {"TTHist": "true"}, []),
+    ("PruneGuardCD=2", {"PruneGuardCD": "2"}, []),
+]
+
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
+CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M9, TESTS_M10)
 
 
 def needs_text(needs):
