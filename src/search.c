@@ -94,6 +94,8 @@ static int opt_bad_capt;
 static int opt_lmr_capt;
 /* four hash slots per key, and entries of earlier searches go first */
 static int opt_tt_bucket;
+/* RFP, futility and delta margin in percent; the values were accepted with the hand eval */
+static int opt_margin_pct = 100;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -146,6 +148,7 @@ static const struct {
     {"BadCaptLast", &opt_bad_capt, 0, 1, "not measured"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "not measured; acts only with LMR"},
     {"TTBucket", &opt_tt_bucket, 0, 1, "not measured"},
+    {"MarginPct", &opt_margin_pct, 25, 300, "100 = no change, not measured"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -203,10 +206,10 @@ int search_set_option(const char *name, const char *value)
 }
 
 /* Pygin csearch.c P26 values */
-#define RFP_MARGIN 80
+#define RFP_MARGIN (80 * opt_margin_pct / 100)
 #define RFP_DEPTH 6
-#define FUT_MARGIN 150
-#define DELTA_MARGIN 200
+#define FUT_MARGIN (150 * opt_margin_pct / 100)
+#define DELTA_MARGIN (200 * opt_margin_pct / 100)
 static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define LMR_DIV 1.70
 #define IIR_MIN_DEPTH 4
