@@ -188,6 +188,38 @@
     "King exploded": 12
    },
    "seconds": 854
+  },
+  {
+   "test": "MarginPct=65",
+   "options": {
+    "MarginPct": "65"
+   },
+   "base": {
+    "ThreatHist": "true",
+    "BadCaptLast": "true",
+    "QsCorr": "true",
+    "MarginPct": "80"
+   },
+   "verdict": "NULL",
+   "ptnml": [
+    110,
+    1918,
+    5800,
+    2050,
+    122
+   ],
+   "llr": 2.305,
+   "date": "22.12.2026 09:36",
+   "ends": {
+    "Checkmate": 10385,
+    "Threefold repetition": 6598,
+    "Insufficient material": 1681,
+    "Kings exploded": 852,
+    "50-move rule": 346,
+    "Stalemate": 125,
+    "King exploded": 13
+   },
+   "seconds": 2348
   }
  ],
  "bench": 118129,

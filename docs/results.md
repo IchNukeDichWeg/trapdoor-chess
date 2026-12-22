@@ -525,6 +525,10 @@ it corrects a wrong score and becomes the default after a NULL too.
 | QsCorr | ThreatHist=true BadCaptLast=true | CONFIRMED | 6,083 | +4.66 +/- 3.08 | +9.33 | +2.953 | 72 / 1134 / 3520 / 1273 / 84 |
 | MarginPct=125 | ThreatHist=true BadCaptLast=true QsCorr=true | REJECTED | 2,838 | -6.92 +/- 4.55 | -13.75 | -2.959 | 50 / 593 / 1649 / 512 / 34 |
 | MarginPct=80 | ThreatHist=true BadCaptLast=true QsCorr=true | CONFIRMED | 3,379 | +7.71 +/- 4.20 | +15.22 | +2.953 | 41 / 618 / 1925 / 740 / 55 |
+| MarginPct=65 | ThreatHist=true BadCaptLast=true QsCorr=true MarginPct=80 | NULL | 10,000 | +2.71 +/- 2.38 | +5.48 | +2.305 | 110 / 1918 / 5800 / 2050 / 122 |
+
+`MarginPct=65` played its full budget against 80 and ended just short of the upper
+bound. The budget was fixed before, so it stays a NULL and 80 stays the value.
 
 An Elo figure from an SPRT that stopped at a bound is biased, so only the verdict
 counts. A node clock does not see speed: an option that costs time per node still
