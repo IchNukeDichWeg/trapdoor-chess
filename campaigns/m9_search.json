@@ -37,6 +37,35 @@
     "King exploded": 5
    },
    "seconds": 1195
+  },
+  {
+   "test": "BadCaptLast",
+   "options": {
+    "BadCaptLast": "true"
+   },
+   "base": {
+    "ThreatHist": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    39,
+    909,
+    2843,
+    998,
+    71
+   ],
+   "llr": 2.946,
+   "date": "22.12.2026 07:15",
+   "ends": {
+    "Checkmate": 5036,
+    "Threefold repetition": 3174,
+    "Insufficient material": 820,
+    "Kings exploded": 414,
+    "50-move rule": 198,
+    "Stalemate": 69,
+    "King exploded": 9
+   },
+   "seconds": 1057
   }
  ],
  "bench": 118129,
