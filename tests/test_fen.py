@@ -26,6 +26,7 @@ GOOD = [
     "4k3/8/8/8/8/8/8/4K3 w - - 0 12",                  # last fullmove before the drop
     "8/2k5/8/8/3pP3/8/3K4/8 b - e3 0 13",              # black e.p. after the drop
     "8/3k4/8/3Pp3/8/8/3K4/8 w - e6 0 14",              # white e.p. after the drop
+    "8/1p1k4/8/1P6/8/8/3K4/8 w - a6 0 13",              # 12...a7-a5: the pawn is gone
     "8/8/8/3pP3/8/8/8/K3k3 w - d6 0 12",               # e.p. one ply before the drop
 ]
 
@@ -88,6 +89,30 @@ def main():
             ok = "depth" in str(e)
         fails += not ok
         print(f"  {'ok  ' if ok else 'FAIL'} refused: {bad}")
+
+    # a move list is read or refused, never dropped without a word
+    start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    shuffle = " ".join(["g2g3", "d6e6", "g3g2", "e6d6"] * 1024)
+    for what, cmd, want in (
+            ("a tab before moves", f"position fen {start}\tmoves e2e4", 23),
+            ("no word moves", f"position fen {start} e2e4 e7e5", "word moves"),
+            ("movese2e4", f"position fen {start} movese2e4", "word moves"),
+            ("startpos movese2e4", "position startpos movese2e4", "startpos or fen"),
+            ("4,095 moves", f"position fen 8/8/3k4/8/8/2K5/6Q1/8 w - - 0 30 moves {shuffle[:-5]}", 0),
+            ("4,096 moves", f"position fen 8/8/3k4/8/8/2K5/6Q1/8 w - - 0 30 moves {shuffle}", "more than 4095"),
+            ("Hash abc", "setoption name Hash value abc", "Hash takes"),
+            ("Hash 99999", "setoption name Hash value 99999", "Hash takes"),
+            ("RandomSeed abc", "setoption name RandomSeed value abc", "RandomSeed takes")):
+        eng.send(cmd)
+        eng.send("isready")
+        try:
+            eng.until("readyok")
+            got = int(eng.state()[0])
+        except RuntimeError as e:
+            got = str(e)
+        ok = got == want if isinstance(want, int) else want in str(got)
+        fails += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}: {want}" + ("" if ok else f", got {got}"))
 
     # stale castling rights are dropped: same board, same repetition key
     eng.position("4k3/8/8/8/8/8/8/4K3 w KQkq - 0 1")

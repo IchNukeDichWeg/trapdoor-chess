@@ -29,6 +29,7 @@
  * move (seed RandomSeed); "greedy", the move with the best material one
  * ply ahead (ties by RandomSeed). The last two are opponents for the M3
  * gate and test players for the match runner. */
+#include <ctype.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -97,10 +98,13 @@ static int parse_move(const Pos *p, const char *s, Move *out)
     return 0;
 }
 
+static int game_full(const Game *g) { return g->n + 1 >= MAX_GAME; }
+
+/* the caller asks game_full() first */
 static int push_move(Game *g, const char *s)
 {
     Move m;
-    if (g->n + 1 >= MAX_GAME || !parse_move(&g->pos[g->n], s, &m))
+    if (!parse_move(&g->pos[g->n], s, &m))
         return 0;
     pos_make(&g->pos[g->n], m, &g->pos[g->n + 1]);
     g->n++;
@@ -113,7 +117,12 @@ static void cmd_position(char *args)
 {
     static Game next;
     char err[128];
+    for (char *c = args; *c; c++)
+        if (*c == '\t')
+            *c = ' ';
     char *mv = strstr(args, " moves");
+    if (mv && !strchr(" \r\n", mv[6]))     /* "movese2e4"; strchr finds the end too */
+        mv = NULL;
     if (mv)
         *mv = 0;
     while (*args == ' ')
@@ -126,6 +135,15 @@ static void cmd_position(char *args)
             printf("info string error %s\n", err);
             return;
         }
+        /* a move list without the word "moves"; chess.com's rule suffix is fine */
+        const char *w = args + 3;
+        for (int i = 0; *(w += strspn(w, " \r\n")); i++, w += strcspn(w, " \r\n"))
+            if (i >= 6 && (!strncmp(w, "moves", 5) ||
+                           (w[0] >= 'a' && w[0] <= 'h' && w[1] >= '1' && w[1] <= '8' &&
+                            w[2] >= 'a' && w[2] <= 'h' && w[3] >= '1' && w[3] <= '8'))) {
+                printf("info string error position fen needs the word moves before the moves\n");
+                return;
+            }
     } else {
         printf("info string error position needs startpos or fen\n");
         return;
@@ -133,7 +151,10 @@ static void cmd_position(char *args)
     next.n = 0;
     if (mv) {
         for (char *t = strtok(mv + 6, " \t\r\n"); t; t = strtok(NULL, " \t\r\n"))
-            if (!push_move(&next, t)) {
+            if (game_full(&next)) {
+                printf("info string error more than %d moves\n", MAX_GAME - 1);
+                return;
+            } else if (!push_move(&next, t)) {
                 printf("info string error illegal move %s\n", t);
                 return;
             }
@@ -638,10 +659,19 @@ static void set_option(char *args)
         if (strcmp(val, "trapdoor"))
             printf("info string error only UCI_Variant trapdoor is supported\n");
     } else if (!strcasecmp(name, "RandomSeed")) {
-        random_seed = strtoull(val, NULL, 10);
+        char *end;
+        unsigned long long seed = strtoull(val, &end, 10);
+        if (!isdigit((unsigned char)*val) || *end)
+            printf("info string error RandomSeed takes a number\n");
+        else
+            random_seed = seed;
     } else if (!strcasecmp(name, "Hash")) {
-        long mb = strtol(val, NULL, 10);
-        tt_resize(mb < 1 ? 1 : mb > 4096 ? 4096 : (int)mb);
+        char *end;
+        long mb = strtol(val, &end, 10);
+        if (end == val || *end || mb < 1 || mb > 4096)
+            printf("info string error Hash takes 1 to 4096\n");
+        else
+            tt_resize((int)mb);
     } else if (!strcasecmp(name, "Threads")) {
         char *end;
         long n = strtol(val, &end, 10);
@@ -861,7 +891,7 @@ int uci_command(char *line)
         cmd_position(args);
     } else if (!strcmp(cmd, "push")) {
         char *t = strtok(args, " \t");
-        if (!t || !push_move(&game, t))
+        if (!t || game_full(&game) || !push_move(&game, t))
             printf("info string error illegal move %s\n", t ? t : "");
     } else if (!strcmp(cmd, "perft")) {
         int d = parse_depth(args);

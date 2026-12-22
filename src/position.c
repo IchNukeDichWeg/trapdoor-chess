@@ -308,6 +308,14 @@ int pos_set_fen(Pos *p, const char *fen, char *err, int errlen)
             p->castling &= (uint8_t)~HOME[i].bit;
     }
 
+    long hm = 0, fm = 1;
+    if (nf > 4 && !parse_num(f[4], 0, 9999, &hm))
+        FEN_FAIL("FEN halfmove clock must be 0..9999");
+    if (nf > 5 && !parse_num(f[5], 1, 9999, &fm))
+        FEN_FAIL("FEN fullmove number must be 1..9999");
+    p->halfmove = (uint16_t)hm;
+    p->fullmove = (uint16_t)fm;
+
     int ep = -1;
     if (nf > 3 && strcmp(f[3], "-")) {
         if (strlen(f[3]) != 2 || f[3][0] < 'a' || f[3][0] > 'h' ||
@@ -318,19 +326,13 @@ int pos_set_fen(Pos *p, const char *fen, char *err, int errlen)
          * and both squares it crossed empty (mirrored for Black). */
         int up = p->side == WHITE ? 8 : -8;
         int them = p->side ^ 1;
-        if ((ep >> 3) != (p->side == WHITE ? 5 : 2) ||
+        if (fm > DROP_MOVE && (RIM >> ep & 1) && (ep >> 3) == (p->side == WHITE ? 5 : 2))
+            ep = -1;    /* 12...a7-a5: the pawn fell with the floor */
+        else if ((ep >> 3) != (p->side == WHITE ? 5 : 2) ||
             p->board[ep] != EMPTY || p->board[ep + up] != EMPTY ||
             p->board[ep - up] != them * 6 + PAWN)
             FEN_FAIL("FEN e.p. square does not follow a double step");
     }
-
-    long hm = 0, fm = 1;
-    if (nf > 4 && !parse_num(f[4], 0, 9999, &hm))
-        FEN_FAIL("FEN halfmove clock must be 0..9999");
-    if (nf > 5 && !parse_num(f[5], 1, 9999, &fm))
-        FEN_FAIL("FEN fullmove number must be 1..9999");
-    p->halfmove = (uint16_t)hm;
-    p->fullmove = (uint16_t)fm;
 
     /* material: one king per side before the drop (at most one after it,
      * where a missing king is a decided game), pawns off the back ranks,
