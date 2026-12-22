@@ -24,6 +24,7 @@
 #define NN_MAGIC "TDNNUE1"     /* 7 characters and the 0 byte */
 #define NN_FEATURE_SET 1       /* raise it when any index function changes */
 #define NN_BUCKETS 11
+#define NN_BUCKETS_PRE 4       /* the first ones are for positions before the drop */
 #define NN_INPUTS (NN_BUCKETS * 768)
 #define NN_COUNTS (START_COUNTDOWN + 1)
 #define NN_STACKS 8

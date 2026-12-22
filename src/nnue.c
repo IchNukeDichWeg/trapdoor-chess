@@ -36,7 +36,7 @@
 
 int nnue_loaded;
 
-static int H;
+static int net_h;                            /* H of the loaded net */
 static int32_t scale;
 static int16_t *ft;                          /* [NN_INPUTS][H] */
 static int16_t *count_row;                   /* [NN_COUNTS][H], the bias added in */
@@ -55,7 +55,8 @@ static ALIGN const int16_t zeros[NN_MAX_H];
 /* Scores of positions seen before: the upper 48 bits of the key and the
  * score. With v12k200_df2c80e038b1 it answers 18 % of the evaluations in the
  * searches of tools/speed.py (depth 13), mostly in the quiescence search.
- * That was before QsTT; not measured again since. */
+ * That was before QsTT. The audit of 22.12.2026 counted 17 % there and 33 to
+ * 40 % on 60 game positions. */
 _Atomic uint64_t nnue_kept[NN_KEPT_SIZE];
 static int net_id;                           /* counts the nets loaded */
 
@@ -83,6 +84,7 @@ static int take(const uint8_t **at, const uint8_t *end, void *out, size_t n)
  * bits is refused, because its score would depend on the order of the sums. */
 static int sums_fit(void)
 {
+    const int H = net_h;
     for (int i = 0; i < H; i++) {
         int most = 0, row = 0;
         for (int f = 0; f < NN_INPUTS; f++) {
@@ -105,6 +107,7 @@ static int sums_fit(void)
  * the range). */
 static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
 {
+    const int H = net_h;
     int8_t w1[2 * NN_MAX_H];
     int16_t w2[NN_L1];
     for (int i = 0; i < NN_L1; i++) {
@@ -158,7 +161,7 @@ int nnue_load(const char *path, char *err, int errlen)
              h.scale < 1 || h.scale > 10000)
         why = "a net of another shape";
     if (!why) {
-        H = (int)h.h;
+        const int H = net_h = (int)h.h;
         scale = h.scale;
         size_t row = (size_t)H * sizeof(int16_t);
         size_t stack = NN_L1 * (2 * (size_t)H + 4) + NN_L2 * (2 * NN_L1 + 4) + 2 * NN_L2 + 4;
@@ -208,10 +211,16 @@ int nnue_load(const char *path, char *err, int errlen)
     return 1;
 }
 
-/* makes st empty, with nothing in it from the net before */
+/* makes st empty, with nothing in it from the net before. The countdown is
+ * always 0 after the drop, so the sums of those king buckets start with its
+ * row in them and activate() adds nothing. */
 static void start_state(NNState *st)
 {
     memset(st->cache, 0, sizeof st->cache);  /* sum 0 for an empty board */
+    for (int c = 0; c < 2; c++)
+        for (int b = NN_BUCKETS_PRE; b < NN_BUCKETS; b++)
+            for (int m = 0; m < 2; m++)
+                memcpy(st->cache[c][b][m].v, count_row, (size_t)net_h * sizeof *count_row);
     for (int i = 0; i < 2 * NN_BUCKETS * 2; i++)
         memset((&st->cache[0][0][0])[i].board, EMPTY, 64);
     for (int i = 0; i < NN_MAX_PLY; i++) {
@@ -222,6 +231,11 @@ static void start_state(NNState *st)
 }
 
 /* ---- first layer ------------------------------------------------------- */
+
+/* The functions of an evaluation take H as an argument and are compiled twice:
+ * for a net with H 256, where every loop has a fixed length, and for any H. */
+#define INLINE static inline __attribute__((always_inline))
+#define FAST_H 256
 
 typedef struct { int bucket, orient; } View;
 
@@ -235,42 +249,54 @@ static inline View view_of(const Pos *p, int c)
  * divisions by 6 done once. An empty square gets some row, which no caller uses. */
 typedef struct { const int16_t *base; const uint8_t *own; int orient; } Rows;
 
-static inline Rows rows_of(int c, View w)
+INLINE Rows rows_of(const int H, int c, View w)
 {
     static const uint8_t OWN[2][EMPTY + 1] = {
         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0}, {6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 0}};
     return (Rows){ft + (size_t)w.bucket * 768 * H, OWN[c], w.orient};
 }
 
-static inline const int16_t *row(const Rows *r, int pc, int sq)
+INLINE const int16_t *row(const int H, const Rows *r, int pc, int sq)
 {
     return r->base + (size_t)(r->own[pc] * 64 + (sq ^ r->orient)) * H;
 }
 
-/* v += the rows add[], -= the rows sub[]. One pass over v for up to four
- * rows; the compiler turns the loops into vector code. */
-static void change(int16_t *restrict v, const int16_t **add, int na, const int16_t **sub, int ns)
+/* out and also = in + the rows add[] - the rows sub[]; all three may be the
+ * same. A piece of the sum that fits the registers takes every row before the
+ * next piece, so v is read and written once, however many rows there are. */
+typedef uint16_t Vec __attribute__((vector_size(32), aligned(2), may_alias));
+#define LANES ((int)(sizeof(Vec) / sizeof(int16_t)))
+#define VEC(v, i) (*(Vec *)((int16_t *)(v) + (i)))
+#define TILE (BLOCK * 2)
+#define VECS (TILE * 2 / (int)sizeof(Vec))
+
+INLINE void change(const int H, int16_t *out, int16_t *also, const int16_t *in,
+                   const int16_t *const *add, int na, const int16_t *const *sub, int ns)
 {
-    while (na && ns) {
-        const int16_t *restrict a = add[--na], *restrict s = sub[--ns];
-        if (na && ns) {
-            const int16_t *restrict a2 = add[--na], *restrict s2 = sub[--ns];
-            for (int i = 0; i < H; i++)
-                v[i] = (int16_t)(v[i] + a[i] - s[i] + a2[i] - s2[i]);
-        } else {
-            for (int i = 0; i < H; i++)
-                v[i] = (int16_t)(v[i] + a[i] - s[i]);
+    for (int i = 0; i < H; i += BLOCK) {
+        Vec t[VECS];
+        if (H - i >= TILE) {
+            memcpy(t, in + i, sizeof t);
+            for (int k = 0; k < na; k++)
+                for (int j = 0; j < VECS; j++)
+                    t[j] += ((const Vec *)(add[k] + i))[j];
+            for (int k = 0; k < ns; k++)
+                for (int j = 0; j < VECS; j++)
+                    t[j] -= ((const Vec *)(sub[k] + i))[j];
+            memcpy(out + i, t, sizeof t);
+            memcpy(also + i, t, sizeof t);
+            i += BLOCK;
+        } else {            /* H is an odd number of blocks: the last one */
+            memcpy(t, in + i, sizeof t / 2);
+            for (int k = 0; k < na; k++)
+                for (int j = 0; j < VECS / 2; j++)
+                    t[j] += ((const Vec *)(add[k] + i))[j];
+            for (int k = 0; k < ns; k++)
+                for (int j = 0; j < VECS / 2; j++)
+                    t[j] -= ((const Vec *)(sub[k] + i))[j];
+            memcpy(out + i, t, sizeof t / 2);
+            memcpy(also + i, t, sizeof t / 2);
         }
-    }
-    while (na) {
-        const int16_t *restrict a = add[--na];
-        for (int i = 0; i < H; i++)
-            v[i] = (int16_t)(v[i] + a[i]);
-    }
-    while (ns) {
-        const int16_t *restrict s = sub[--ns];
-        for (int i = 0; i < H; i++)
-            v[i] = (int16_t)(v[i] - s[i]);
     }
 }
 
@@ -300,57 +326,69 @@ static inline Bitboard board_diff(const uint8_t *a, const uint8_t *b)
 #endif
 }
 
-/* out = in + the rows that turn board `from` into `to` on the squares d;
- * out may be in. The lists grow without a branch on what stands on a square,
+/* out and also = in + the rows that turn board `from` into `to` on the squares
+ * d; all three may be the same. The lists grow without a branch on what stands on a square,
  * and up to two new pieces and four old ones share one loop with rows of zeros
  * in the free places: both are faster than branches the CPU cannot predict. */
-static void update(int16_t *out, const int16_t *in, const uint8_t *from, const uint8_t *to,
-                   Bitboard d, int c, View w)
+INLINE void update_h(const int H, int16_t *out, int16_t *also, const int16_t *in, const uint8_t *from,
+                     const uint8_t *to, Bitboard d, int c, View w)
 {
     const int16_t *add[66], *sub[68];
-    const Rows r = rows_of(c, w);
+    const Rows r = rows_of(H, c, w);
     int na = 0, ns = 0;
     while (d) {
         int sq = pop_lsb(&d), old = from[sq], now = to[sq];
-        sub[ns] = row(&r, old, sq);
+        sub[ns] = row(H, &r, old, sq);
         ns += old != EMPTY;
-        add[na] = row(&r, now, sq);
+        add[na] = row(H, &r, now, sq);
         na += now != EMPTY;
     }
     if (na <= 2 && ns <= 4) {
         add[na] = add[na + 1] = sub[ns] = sub[ns + 1] = sub[ns + 2] = sub[ns + 3] = zeros;
         const int16_t *a0 = add[0], *a1 = add[1];
         const int16_t *s0 = sub[0], *s1 = sub[1], *s2 = sub[2], *s3 = sub[3];
-        /* the block lets the compiler use vectors although out may be in */
-        for (int i = 0; i < H; i += BLOCK) {
-            int16_t t[BLOCK];
-            for (int j = i; j < i + BLOCK; j++)
-                t[j - i] = (int16_t)(in[j] + a0[j] + a1[j] - s0[j] - s1[j] - s2[j] - s3[j]);
-            memcpy(out + i, t, sizeof t);
+        for (int i = 0; i < H; i += LANES) {
+            Vec t = VEC(in, i) + VEC(a0, i) + VEC(a1, i) -
+                    (VEC(s0, i) + VEC(s1, i) + (VEC(s2, i) + VEC(s3, i)));
+            VEC(out, i) = t;
+            if (also != out)
+                VEC(also, i) = t;
         }
         return;
     }
-    if (out != in)
-        memcpy(out, in, (size_t)H * sizeof *out);
-    change(out, add, na, sub, ns);
+    change(H, out, also, in, add, na, sub, ns);
 }
 
-/* the same when one piece went from src to dst, the usual case; out != in.
+static void update_fast(int16_t *out, int16_t *also, const int16_t *in, const uint8_t *from, const uint8_t *to,
+                        Bitboard d, int c, View w)
+{
+    update_h(FAST_H, out, also, in, from, to, d, c, w);
+}
+
+static void update_any(int16_t *out, int16_t *also, const int16_t *in, const uint8_t *from, const uint8_t *to,
+                       Bitboard d, int c, View w)
+{
+    update_h(net_h, out, also, in, from, to, d, c, w);
+}
+
+/* the same when one piece went from src to dst, the usual case; out may be in.
  * Without a capture the second row to take away is all zeros, which is faster
  * than a branch the CPU cannot predict. */
-static inline void update_move(int16_t *restrict out, const int16_t *in, const uint8_t *from,
-                               const uint8_t *to, int src, int dst, int c, View w)
+INLINE void update_move(const int H, int16_t *out, const int16_t *in,
+                        const uint8_t *from, const uint8_t *to, int src, int dst, int c, View w)
 {
-    const Rows r = rows_of(c, w);
-    const int16_t *a = row(&r, to[dst], dst), *s = row(&r, from[src], src);
-    const int16_t *x = from[dst] == EMPTY ? zeros : row(&r, from[dst], dst);
-    for (int i = 0; i < H; i++)
-        out[i] = (int16_t)(in[i] + a[i] - s[i] - x[i]);
+    const Rows r = rows_of(H, c, w);
+    const int16_t *a = row(H, &r, to[dst], dst), *s = row(H, &r, from[src], src);
+    const int16_t *x = from[dst] == EMPTY ? zeros : row(H, &r, from[dst], dst);
+    for (int i = 0; i < H; i += LANES)
+        VEC(out, i) = VEC(in, i) + VEC(a, i) - (VEC(s, i) + VEC(x, i));
 }
 
 /* fills st->slots[ply] for p */
-static const NNSlot *sums(const Pos *p, NNState *st, int ply)
+INLINE const NNSlot *sums(const int H, const Pos *p, NNState *st, int ply)
 {
+    void (*const update)(int16_t *, int16_t *, const int16_t *, const uint8_t *, const uint8_t *, Bitboard,
+                         int, View) = H == FAST_H ? update_fast : update_any;
     NNSlot *me = &st->slots[ply], *near = me;
     Bitboard d = board_diff(me->board, p->board);
     if (ply) {
@@ -360,9 +398,10 @@ static const NNSlot *sums(const Pos *p, NNState *st, int ply)
             near = &st->slots[ply - 1];
         }
     }
-    /* one move from the parent: two squares, one of them empty now */
+    /* one move from the parent: two squares, one of them empty now. The same
+     * from the last position at this ply: its move went to another square. */
     int n = popcount(d), move = 0, src = 0, dst = 0;
-    if (n == 2 && near != me) {
+    if (n == 2) {
         int a = lsb(d), b = lsb(d & (d - 1));
         src = p->board[a] == EMPTY ? a : b;
         dst = a ^ b ^ src;
@@ -372,14 +411,13 @@ static const NNSlot *sums(const Pos *p, NNState *st, int ply)
         View w = view_of(p, c);
         int view = w.bucket * 2 + (w.orient & 1);
         if (near->view[c] == view && move)
-            update_move(me->v[c], near->v[c], near->board, p->board, src, dst, c, w);
+            update_move(H, me->v[c], near->v[c], near->board, p->board, src, dst, c, w);
         else if (near->view[c] == view && n <= 6)
-            update(me->v[c], near->v[c], near->board, p->board, d, c, w);
+            update(me->v[c], me->v[c], near->v[c], near->board, p->board, d, c, w);
         else {
             NNCached *k = &st->cache[c][w.bucket][w.orient & 1];
-            update(k->v, k->v, k->board, p->board, board_diff(k->board, p->board), c, w);
+            update(k->v, me->v[c], k->v, k->board, p->board, board_diff(k->board, p->board), c, w);
             memcpy(k->board, p->board, 64);
-            memcpy(me->v[c], k->v, (size_t)H * sizeof *k->v);
         }
         me->view[c] = (int8_t)view;
     }
@@ -387,15 +425,15 @@ static const NNSlot *sums(const Pos *p, NNState *st, int ply)
     return me;
 }
 
-/* clamp to 0..QA, square, scale to 0..QU */
-static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
+/* clamp to 0..QA, square, scale to 0..QU; cd NULL = its row is in v already */
+INLINE void activate(const int H, const int16_t *v, const int16_t *cd, uint8_t *out)
 {
 #if USE_NEON
     for (int i = 0; i < H; i += 16) {
         /* narrowing with saturation is the clamp to 0..255 */
         uint8x16_t x = vqmovun_high_s16(
-            vqmovun_s16(vaddq_s16(vld1q_s16(v + i), vld1q_s16(cd + i))),
-            vaddq_s16(vld1q_s16(v + i + 8), vld1q_s16(cd + i + 8)));
+            vqmovun_s16(cd ? vaddq_s16(vld1q_s16(v + i), vld1q_s16(cd + i)) : vld1q_s16(v + i)),
+            cd ? vaddq_s16(vld1q_s16(v + i + 8), vld1q_s16(cd + i + 8)) : vld1q_s16(v + i + 8));
         uint16x8_t lo = vmull_u8(vget_low_u8(x), vget_low_u8(x)), hi = vmull_high_u8(x, x);
         /* the upper bytes are the squares >> 8 */
         x = vuzp2q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi));
@@ -404,10 +442,12 @@ static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
 #elif USE_AVX2
     const __m256i zero = _mm256_setzero_si256(), one = _mm256_set1_epi16(NN_QA);
     for (int i = 0; i < H; i += 32) {
-        __m256i a = _mm256_add_epi16(_mm256_load_si256((const __m256i *)(v + i)),
-                                     _mm256_load_si256((const __m256i *)(cd + i)));
-        __m256i b = _mm256_add_epi16(_mm256_load_si256((const __m256i *)(v + i + 16)),
-                                     _mm256_load_si256((const __m256i *)(cd + i + 16)));
+        __m256i a = _mm256_load_si256((const __m256i *)(v + i));
+        __m256i b = _mm256_load_si256((const __m256i *)(v + i + 16));
+        if (cd) {
+            a = _mm256_add_epi16(a, _mm256_load_si256((const __m256i *)(cd + i)));
+            b = _mm256_add_epi16(b, _mm256_load_si256((const __m256i *)(cd + i + 16)));
+        }
         a = _mm256_min_epi16(_mm256_max_epi16(a, zero), one);
         b = _mm256_min_epi16(_mm256_max_epi16(b, zero), one);
         a = _mm256_srli_epi16(_mm256_mullo_epi16(a, a), 9);
@@ -418,7 +458,7 @@ static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
     }
 #else
     for (int i = 0; i < H; i++) {
-        int a = v[i] + cd[i];
+        int a = v[i] + (cd ? cd[i] : 0);
         a = a < 0 ? 0 : a > NN_QA ? NN_QA : a;
         out[i] = (uint8_t)(a * a >> 9);
     }
@@ -431,7 +471,7 @@ static inline void activate(const int16_t *v, const int16_t *cd, uint8_t *out)
  * pairs of AVX2's maddubs cannot saturate. Four inputs go into one 32-bit
  * lane of every output. The sums are spread over several registers, because
  * an addition has to wait for the one before it in the same register. */
-static inline void layer1(const uint8_t *u, const int8_t (*w)[NN_L1][4], int32_t *out)
+INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], int32_t *out)
 {
 #if USE_NEON
     int32x4_t a[4][4];
@@ -483,13 +523,13 @@ static inline void layer1(const uint8_t *u, const int8_t (*w)[NN_L1][4], int32_t
 
 /* u is the side to move's half, then the other's. The loops over 16 and 32
  * outputs are left to the compiler, which turns them into vector code. */
-static int small_layers(const uint8_t *u, const Stack *st)
+INLINE int small_layers(const int H, const uint8_t *u, const Stack *st)
 {
     int32_t s1[NN_L1], s2[NN_L2], s3 = st->b3;
     int16_t h1[NN_L1], h2[NN_L2];
     memcpy(s1, st->b1, sizeof s1);
     memcpy(s2, st->b2, sizeof s2);
-    layer1(u, st->w1, s1);
+    layer1(H, u, st->w1, s1);
     for (int i = 0; i < NN_L1; i++)
         h1[i] = (int16_t)(s1[i] < 0 ? 0 : s1[i] > NN_QH ? NN_QH : s1[i]);
     for (int j = 0; j < NN_L1; j++)
@@ -505,16 +545,26 @@ static int small_layers(const uint8_t *u, const Stack *st)
     return (int)(v > NN_MAX_SCORE ? NN_MAX_SCORE : v < -NN_MAX_SCORE ? -NN_MAX_SCORE : v);
 }
 
+INLINE int eval_h(const int H, const Pos *p, NNState *st, int ply)
+{
+    ALIGN uint8_t u[2 * NN_MAX_H];
+    const NNSlot *s = sums(H, p, st, ply);
+    if (p->countdown) {
+        const int16_t *cd = count_row + p->countdown * H;
+        activate(H, s->v[p->side], cd, u);
+        activate(H, s->v[!p->side], cd, u + H);
+    } else {
+        activate(H, s->v[p->side], NULL, u);
+        activate(H, s->v[!p->side], NULL, u + H);
+    }
+    return small_layers(H, u, &stacks[nn_stack(p->countdown, popcount(p->all))]);
+}
+
 int nnue_eval(const Pos *p, NNState *st, int ply)
 {
     if (st->net_id != net_id)
         start_state(st);
-    ALIGN uint8_t u[2 * NN_MAX_H];
-    const int16_t *cd = count_row + p->countdown * H;
-    const NNSlot *s = sums(p, st, ply);
-    activate(s->v[p->side], cd, u);
-    activate(s->v[!p->side], cd, u + H);
-    return small_layers(u, &stacks[nn_stack(p->countdown, popcount(p->all))]);
+    return net_h == FAST_H ? eval_h(FAST_H, p, st, ply) : eval_h(net_h, p, st, ply);
 }
 
 int nnue_eval_kept(const Pos *p, NNState *st, int ply)
@@ -531,6 +581,7 @@ int nnue_eval_kept(const Pos *p, NNState *st, int ply)
 
 int nnue_eval_ref(const Pos *p)
 {
+    const int H = net_h;
     int32_t in[2 * NN_MAX_H];
     for (int half = 0; half < 2; half++) {
         int c = half ? !p->side : p->side;
