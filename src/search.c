@@ -218,7 +218,7 @@ static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define SINGULAR_DEPTH 6   /* Pygin uses 7; the 50k-node campaign reaches depth 7-8 */
 #define ASP_WINDOW 25
 #define RAZOR_MARGIN 250         /* M8 values: first guesses, not tuned */
-#define FUT_STEP 100             /* FutDepth: margin per ply above depth 1 */
+#define FUT_STEP (100 * opt_margin_pct / 100)   /* FutDepth: margin per ply above depth 1 */
 #define HIST_PRUNE 1500          /* HistPrune: continuation history below -this x depth */
 #define SING_DOUBLE 20           /* SingDouble: fail this far below the singular beta */
 #define HIST_MAX 16384           /* gravity bound of the new history tables */
@@ -890,10 +890,12 @@ static int only_checks(const Pos *p, const Checks *c, Move *ml, int64_t *sc, int
     return k;
 }
 
-/* eval(), and with ClockEval less of it the longer nothing was taken or
+/* eval(), 0 for a bare king against two knights, and with ClockEval less of it the longer nothing was taken or
  * pushed. Not inside eval(): the net's table of scores does not know the clock. */
 static inline int eval_clock(Search *S, const Pos *p, int ply)
 {
+    if (dead_knights(p))
+        return 0;
     int v = eval(p, &S->nn, ply);
     if (opt_clock_eval && !p->countdown)
         v = v * (200 - (p->halfmove < 100 ? p->halfmove : 100)) / 200;
@@ -948,7 +950,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply)
         if (!n)
             return p->checkers ? -MATE + ply : 0;
     } else {
-        best = stand = dead_knights(p) ? 0 : eval_clock(S, p, ply);
+        best = stand = eval_clock(S, p, ply);
         if (opt_qs_corr && opt_corr_hist && stand > -KING_LOST_SCORE + 1000 &&
             stand < KING_LOST_SCORE - 1000 && !dead_knights(p))
             best = stand = corrected(S, p, stand);
@@ -1114,7 +1116,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     if (!in_check && (opt_rfp || opt_futility || opt_null || opt_probcut ||
                       opt_improving || opt_corr_hist || opt_razor || opt_tt_eval)) {
         static_eval = peval = eval_clock(S, p, ply);
-        if (opt_corr_hist)
+        if (opt_corr_hist && !dead_knights(p))
             peval = corrected(S, p, peval);
     }
     /* a TT bound on the right side of the eval is the better guess */
@@ -1426,6 +1428,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
          * fills the bucket, and it takes a dozen others to empty it */
         !(opt_corr_king && (abs(best) > KING_LOST_SCORE - 1000 ||
                             abs(static_eval) > KING_LOST_SCORE - 1000)) &&
+        !dead_knights(p) &&
         !(bound == BOUND_LOWER && best <= static_eval) &&
         !(bound == BOUND_UPPER && best >= static_eval)) {
         int16_t *ce = &S->corr_hist[corr_index(p)];
@@ -1735,7 +1738,7 @@ int search_exact(const Pos *p, int depth, int *want)
 {
     int *off[] = {&opt_null, &opt_rfp, &opt_futility, &opt_lmp, &opt_lmr, &opt_see_prune,
                   &opt_delta, &opt_iir, &opt_singular, &opt_hist_prune, &opt_probcut,
-                  &opt_razor, &opt_check_ext};
+                  &opt_razor, &opt_check_ext, &opt_qs_corr};
     enum { N = sizeof off / sizeof off[0] };
     int was[N];
     for (int i = 0; i < N; i++)
