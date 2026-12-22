@@ -100,9 +100,12 @@ class Progress:
 # ---- pack ----------------------------------------------------------------
 
 def cmd_pack(a):
-    files = [f for d in a.data for f in sorted(glob.glob(os.path.join(d, "shard_*.tdd")))]
-    if not files:
-        sys.exit("no shard_*.tdd files there")
+    files = []
+    for d in a.data:
+        there = sorted(glob.glob(os.path.join(d, "shard_*.tdd")))
+        if not there:
+            sys.exit(f"{d}: no shard_*.tdd files")
+        files += there
     outs = [a.pack + ".train", a.pack + ".val"]
     for o in outs + [a.pack + ".json"]:
         if os.path.exists(o):
@@ -469,7 +472,7 @@ def main():
     s.add_argument("pack")
     s.add_argument("--name", required=True)
     s.add_argument("--hidden", type=int, default=256, help="H, a multiple of 32")
-    s.add_argument("--epochs", type=int, default=30)
+    s.add_argument("--epochs", type=int, default=20)
     s.add_argument("--batch", type=int, default=16384)
     s.add_argument("--lr", type=float, default=1e-3)
     s.add_argument("--wd", type=float, default=0.01)
@@ -485,7 +488,7 @@ def main():
     for s in (s, c):
         s.add_argument("--reach", type=float, default=0.75)
         s.add_argument("--far", type=float, default=0.5)
-        s.add_argument("--k", type=float, default=400, help="cp to win rate: sigmoid(cp / K)")
+        s.add_argument("--k", type=float, default=200, help="cp to win rate: sigmoid(cp / K)")
     a = ap.parse_args()
     a.f(a)
 
