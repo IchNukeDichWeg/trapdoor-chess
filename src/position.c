@@ -126,12 +126,23 @@ uint64_t pos_rkey_scratch(const Pos *p)
 }
 
 /* The floor drops: every rim piece goes, castling ends, a fallen king
- * decides the game. Called once per line, right after Black's 12th move. */
-static void apply_drop(Pos *p)
+ * decides the game. Right after Black's 12th move. Returns what that changes in
+ * the repetition key. */
+static uint64_t apply_drop(Pos *p)
 {
+    uint64_t k = Z_CASTLE[p->castling] ^ Z_CASTLE[0];
     Bitboard rim = p->all & RIM;
-    while (rim)
-        remove_piece(p, pop_lsb(&rim));
+    while (rim) {
+        int sq = pop_lsb(&rim);
+        k ^= Z_PSQ[p->board[sq]][sq];
+        p->board[sq] = EMPTY;
+    }
+    for (int c = 0; c < 2; c++) {
+        for (int pt = 0; pt < 6; pt++)
+            p->pcs[c][pt] &= INNER;
+        p->occ[c] &= INNER;
+    }
+    p->all &= INNER;
     p->castling = 0;
     int w = p->pcs[WHITE][KING] != 0, b = p->pcs[BLACK][KING] != 0;
     if (!w || !b) {
@@ -139,6 +150,7 @@ static void apply_drop(Pos *p)
         p->termination = (!w && !b) ? TERM_KINGS_EXPLODED : TERM_KING_EXPLODED;
     }
     /* 50-move clock left unchanged: chess.com behaviour unverified */
+    return k;
 }
 
 void pos_make(const Pos *p, Move m, Pos *n)
@@ -186,13 +198,10 @@ void pos_make(const Pos *p, Move m, Pos *n)
     if (us == BLACK)
         n->fullmove++;
 
-    int dropped_now = 0;
     if (n->countdown) {
         n->countdown--;
-        if (!n->countdown) {
-            apply_drop(n);
-            dropped_now = 1;
-        }
+        if (!n->countdown)
+            k ^= apply_drop(n);
     }
 
     /* e.p. square only when the capture is legal, judged after any drop */
@@ -201,10 +210,7 @@ void pos_make(const Pos *p, Move m, Pos *n)
         ep_capture_legal(n, (from + to) / 2))
         n->ep = (int8_t)((from + to) / 2);
 
-    if (dropped_now)
-        n->rkey = pos_rkey_scratch(n);   /* once per line: cheaper than tracking */
-    else
-        n->rkey = k ^ (n->ep >= 0 ? Z_EP[n->ep] : 0);
+    n->rkey = k ^ (n->ep >= 0 ? Z_EP[n->ep] : 0);
     n->checkers = compute_checkers(n);
     assert(pos_verify(n));
 }
