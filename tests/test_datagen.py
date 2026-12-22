@@ -22,8 +22,9 @@ The last part runs tools/datagen.py on the first build with a random net:
 the shard must have the bytes the engine writes with that net loaded, and
 other bytes than without it; meta.json holds the hash; another net (also one
 with the same bench), no net, a damaged net and a missing file stop the run
-before it writes anything. A net file that changes during the run has no
-effect, and a changed copy stops the run.
+before it writes anything. A net or an engine file that changes during the run
+has no effect, and a changed copy stops the run. Another binary with the same
+bench is refused without --accept-engine.
 """
 
 import hashlib
@@ -211,6 +212,19 @@ def driver(engine, tmp):
         os.chmod(path, 0o755)
         return path
 
+    def replacing(name, target):
+        """an engine that puts a broken one at target after its first shard"""
+        path = os.path.join(tmp, name)
+        with open(path + ".broken", "w") as f:
+            f.write("#!/bin/sh\nexit 3\n")
+        os.chmod(path + ".broken", 0o755)
+        with open(path, "w") as f:
+            f.write(f'#!/bin/sh\nin=$(cat)\nprintf "%s\\n" "$in" | "{engine}" "$@"\n'
+                    f'case "$in" in *"datagen "*) mv -f "{path}.broken" "{target or path}";; esac\n'
+                    'exit 0\n')
+        os.chmod(path, 0o755)
+        return path
+
     def start(name, net, games=200, engine=engine, says="", words=()):
         out = os.path.join(tmp, name)
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "datagen.py"), out,
@@ -236,9 +250,15 @@ def driver(engine, tmp):
     rc_plain, (plain, _) = start("plain", None)
     old = os.path.join(tmp, "plain", "meta.json")       # as data/v1 has it
     short = {k: v for k, v in json.load(open(old)).items()
-             if k not in ("net", "stop_decided", "score_openings")}
+             if k not in ("engine", "net", "stop_decided", "score_openings")}
     with open(old, "w") as f:
         json.dump(short, f)
+    shutil.copytree(os.path.join(tmp, "with"), os.path.join(tmp, "rebuilt"))
+    same_bench = os.path.join(tmp, "same_bench")    # other bytes, the same engine
+    with open(same_bench, "w") as f:
+        f.write(f'#!/bin/sh\nexec "{engine}" "$@"\n')
+    os.chmod(same_bench, 0o755)
+    swapped_engine = replacing("e3", None)
     moved = shutil.copy(nets[0], os.path.join(tmp, "moved.nnue"))
     # the hash alone must tell two nets apart: give the first run's data the
     # bench of the second net
@@ -267,6 +287,21 @@ def driver(engine, tmp):
         "no net is refused": start("with", None, 400, says=refused),
         "a net is refused in data without one": start("plain", nets[0], 400, says=refused),
         "a damaged meta.json is refused": start("cut", nets[0], 400, says="is damaged"),
+        "hash and copy of the engine": meta["engine"] == hashlib.sha256(open(engine, "rb").read()).hexdigest()
+            and open(os.path.join(tmp, "with", "engine"), "rb").read() == open(engine, "rb").read(),
+        "another engine with the same bench is refused":
+            start("rebuilt", nets[0], 400, same_bench, says=refused),
+        "--accept-engine lets it go on":
+            start("rebuilt", nets[0], 400, same_bench, words=["--accept-engine"])
+            == (0, [with_net, by_hand(nets[0], 1)]),
+        "--accept-engine still wants the same bench":
+            start("same", nets[0], 400, same_bench, says=refused, words=["--accept-engine"]),
+        "an engine file that changes during the run has no effect":
+            start("rebuild", nets[0], 400, swapped_engine) == (0, [with_net, by_hand(nets[0], 1)])
+            and "exit 3" in open(swapped_engine).read(),
+        "a changed copy of the engine stops the run":
+            start("rebuild2", nets[0], 400, replacing("e4", os.path.join(tmp, "rebuild2", "engine")),
+                  "changed during the run"),
         "a damaged net is refused": start("bad", nets[2], says="wrong size")
             and not os.path.exists(os.path.join(tmp, "bad")),
         "a net that does not exist is refused": start("none", nets[2] + "x", says="--net:"),

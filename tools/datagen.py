@@ -13,11 +13,15 @@ written as .part and renamed when it is complete.
 without --games. The run also stops when the disk has less than MIN_FREE_GB left.
 Ctrl-C and both of these drop the unfinished shards and keep the rest; the
 same command goes on from there. DIR/meta.json records the nodes, the seed,
-the options, the hash of the net and the bench signature (with the net), and a
-run that does not match it stops, because data from two engines must not land in one
-directory unnoticed. --net is copied to DIR/net.nnue and the engines load the
-copy: every shard starts a new engine, so a file that changes during the run
-would otherwise mix two nets. The copy is checked before every shard.
+the options, the hashes of the engine and the net and the bench signature (with
+the net), and a run that does not match it stops, because data from two engines must
+not land in one directory unnoticed. The bench alone does not tell: it sees neither
+the time management nor src/datagen.c. --accept-engine lets another binary with
+the same bench go on, for the same source built by another compiler.
+
+The engine is copied to DIR/engine and --net to DIR/net.nnue, and only the copies
+run: every shard starts a new engine, so a `make` or a changed net during the run
+would otherwise mix two of them. The copies are checked before every shard.
 
 --stop-decided ends most games once the winner is clear, and --score-openings
 searches the random opening positions of some games (src/datagen.c). A second run
@@ -67,8 +71,9 @@ def knows_options(engine):
 
 
 class Run:
-    def __init__(self, a, todo, net_hash):
+    def __init__(self, a, todo, engine_hash, net_hash):
         self.a, self.todo = a, iter(todo)
+        self.engine, self.engine_hash = os.path.abspath(os.path.join(a.dir, "engine")), engine_hash
         self.net, self.net_hash = os.path.join(a.dir, "net.nnue"), net_hash
         self.lock = threading.Lock()
         self.games = self.positions = 0      # of this run, for the rate
@@ -93,14 +98,15 @@ class Run:
         part = path + ".part"
         if os.path.exists(part):
             os.remove(part)
-        if self.net_hash and file_hash(self.net) != self.net_hash:
-            raise RuntimeError(f"{self.net} changed during the run")
+        for copy, sha in ((self.engine, self.engine_hash), (self.net, self.net_hash)):
+            if sha and file_hash(copy) != sha:
+                raise RuntimeError(f"{copy} changed during the run")
         # its own session: Ctrl-C reaches this script only, which then stops
         # the engines itself
         with self.lock:     # with the lock, so stop() cannot miss a new engine
             if self.stopped:
                 return
-            p = subprocess.Popen([self.a.engine], stdin=subprocess.PIPE,
+            p = subprocess.Popen([self.engine], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
             self.procs.add(p)
         seed = self.a.seed * 1000000 + shard
@@ -144,6 +150,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    ap.add_argument("--accept-engine", action="store_true",
+                    help="go on with another binary that has the same bench")
     ap.add_argument("--net", help="a .nnue file; without it the hand-written eval plays")
     ap.add_argument("--stop-decided", action="store_true")
     ap.add_argument("--score-openings", action="store_true")
@@ -163,6 +171,11 @@ def main():
         if end <= now:
             end += datetime.timedelta(days=1)
         end = end.timestamp()
+    try:
+        with open(a.engine, "rb") as f:
+            engine = f.read()
+    except OSError as e:
+        sys.exit(f"--engine: {e}")
     if (a.stop_decided or a.score_openings) and not knows_options(a.engine):
         sys.exit(f"{a.engine} is older than --stop-decided and --score-openings")
     net = None
@@ -175,7 +188,10 @@ def main():
     meta = {"format": 1, "nodes": a.nodes, "seed": a.seed, "hash_mb": HASH_MB,
             "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine, a.net),
             "stop_decided": a.stop_decided, "score_openings": a.score_openings,
+            "engine": hashlib.sha256(engine).hexdigest(),
             "net": None if net is None else hashlib.sha256(net).hexdigest()}
+    if file_hash(a.engine) != meta["engine"]:   # the bench belongs to another build
+        sys.exit(f"{a.engine} changed while it was checked; start again")
     os.makedirs(a.dir, exist_ok=True)
     lock = open(os.path.join(a.dir, "lock"), "w")
     try:
@@ -183,25 +199,31 @@ def main():
     except OSError:
         sys.exit(f"another run is writing to {a.dir}")
     mpath = os.path.join(a.dir, "meta.json")
+
+    def put(name, data, mode=0o644):
+        path = os.path.join(a.dir, name)
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.chmod(path + ".part", mode)
+        os.replace(path + ".part", path)
+
     if os.path.exists(mpath):
         try:
-            old = {"net": None, "stop_decided": False, "score_openings": False,
-                   **json.load(open(mpath))}      # v1 and v2 are older than these
+            # v1 and v2 are older than these keys
+            old = {"engine": meta["engine"], "net": None, "stop_decided": False,
+                   "score_openings": False, **json.load(open(mpath))}
         except ValueError:
             sys.exit(f"{mpath} is damaged")
+        if a.accept_engine:
+            old["engine"] = meta["engine"]
         if old != meta:
             sys.exit(f"{mpath} says {old}, this run is {meta}: use another directory")
     elif glob.glob(os.path.join(a.dir, "*.tdd")):
         sys.exit(f"{a.dir} holds data without a meta.json")
-    else:
-        with open(mpath + ".part", "w") as f:
-            json.dump(meta, f, indent=1)
-        os.replace(mpath + ".part", mpath)
+    put("meta.json", json.dumps(meta, indent=1).encode())
+    put("engine", engine, 0o755)
     if net is not None:
-        copy = os.path.join(a.dir, "net.nnue")
-        with open(copy + ".part", "wb") as f:
-            f.write(net)
-        os.replace(copy + ".part", copy)
+        put("net.nnue", net)
 
     def there(s):
         return os.path.exists(os.path.join(a.dir, f"shard_{s:05d}.tdd"))
@@ -220,7 +242,7 @@ def main():
     print(f"{f'{total:,} games' if total else 'no game limit'}"
           f"{f', until {a.until}' if end else ''}, {kept:,} games already there, "
           f"{workers} workers", flush=True)
-    run = Run(a, todo, meta["net"])
+    run = Run(a, todo, meta["engine"], meta["net"])
     threads = [threading.Thread(target=run.worker, daemon=True) for _ in range(workers)]
     t0 = last = time.time()
     for t in threads:
