@@ -167,8 +167,8 @@ playing and the test would read as NULL.
 | `QsDropAll` | quiescence searches every move at countdown 1 (the M3 behaviour) | off since the campaign |
 
 Round M9 adds these (`tools/campaign.py`, TESTS_M9, numbers in docs/results.md).
-The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL, `CorrKing` and
-`TTBucket` have not played:
+The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL. `CorrKing`,
+`TTBucket` and `RepRoot`, which is new in M10, have not played:
 
 | Option | What it does |
 |---|---|
@@ -181,6 +181,7 @@ The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL, `CorrKing` and
 | `ClockEval` | the eval shrinks as the 50-move clock runs |
 | `MarginPct` | scales the margins of RFP, futility and delta, in percent; the values in the other tables are those at 100 (80) |
 | `TTBucket` | four hash table slots per key, entries of older searches go first |
+| `RepRoot` | a position from the game before the search counts as a draw only when it comes for the third time; one earlier occurrence is enough inside the search |
 
 How they meet the drop:
 
@@ -370,6 +371,17 @@ Four options are off by default. The first three leave the rest of a game as it 
   starts with a countdown above 18; with it there is data for 19 and 20, and a
   few thousand different positions above that. These positions train on their score only:
   random moves follow them, so the result says little about them.
+- `--balanced` (`balanced`) drops three of four games whose first search sees more
+  than 300 cp for one side. In `data/v2` that was 36 % of 12,200 games, and the better
+  side scored 97.8 % in them, so they say little about the phase before the
+  drop, where the net is weakest. Every fourth stays, because the net must
+  know big advantages too.
+- `--skip-forced` (`forced`) plays the only legal move out of a check without a search:
+  1.2 % of the searches of `data/v2`. Training leaves positions in check out, so no
+  sample is lost. The skipped search no longer fills the hash table, so the moves
+  after it can differ.
+
+Nobody has trained a net on data from the last two yet (22.12.2026).
 
 `tools/texel.c` (`make texel`) fits the weights to the game results with
 Newton's method. The eval is linear in its weights, so the logistic loss has
@@ -383,17 +395,6 @@ side.
 
 The fit on 120,000 games (6.2M usable positions) is `EVAL_WEIGHTS_TUNED` in
 `src/eval_weights.h`. The UCI option `TunedEval` switches between the two
-- `--balanced` (`balanced`) drops three of four games whose first search sees more
-  than 300 cp for one side. In `data/v2` that was 36 % of 12,200 games, and the better
-  side scored 97.8 % in them, so they say little about the phase before the
-  drop, where the net is weakest. Every fourth stays, because the net must
-  know big advantages too.
-- `--skip-forced` (`forced`) plays the only legal move out of a check without a search:
-  1.2 % of the searches of `data/v2`. Training leaves positions in check out, so no
-  sample is lost. The skipped search no longer fills the hash table, so the moves
-  after it can differ.
-
-Nobody has trained a net on data from the last two yet (22.12.2026).
 tables. It is on since the SPRT against the hand weights on 19.12.2026, and
 a fixed run of 1,000 pairs at 50,000 nodes per move gave +128.95 +/- 12.25
 Elo (docs/results.md). The tuner still starts from the hand weights.

@@ -14,6 +14,8 @@ against a king on the 6x6 board is worked out here from the oracle's moves
            as a draw;
   threefold  the only move that does not get mated repeats the position for the
            third time;
+  RepRoot    one earlier occurrence in the game is a draw without the option and
+           none with it, and a third one stays a draw;
   second time  before the drop a position that stood on the board once is no
            draw: the drop tactics, with such a game in front, keep their answer.
 """
@@ -268,6 +270,20 @@ def main():
             if best != want or lines[-1][1] != 0:
                 bad.append((fen, moves, want, best, lines[-1]))
         check(bad, len(three), f"{name}: threefold")
+        # the bare king stands where it stood once before in the game, a mate in 5 away
+        lost = "8/8/3k4/8/8/2QK4/8/8 w - - 0 30", ["c3b2", "d6d5", "b2c3", "d5d6", "c3b2"]
+        bad = []
+        for on in ("false", "true"):
+            eng.send(f"setoption name RepRoot value {on}")
+            mate, cp, _ = go(eng, lost[0], "depth 9", lost[1])[0][-1]
+            if (cp == 0) != (on == "false") or on == "true" and not (mate and mate < 0 or cp and cp < -500):
+                bad.append((on, mate, cp))
+        for fen, moves, want in three:
+            lines, best = go(eng, fen, "depth 9", moves)
+            if best != want or lines[-1][1] != 0:
+                bad.append((fen, moves, want, best, lines[-1]))
+        eng.send("setoption name RepRoot value false")
+        check(bad, len(three) + 2, f"{name}: RepRoot")
         bad = []
         for fen, moves, want in tricks:
             best = go(eng, fen, "nodes 20000", moves)[1]

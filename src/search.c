@@ -32,7 +32,8 @@
  * needs the drop to arrive would be scored a draw too early (review of
  * 17.12.2026). So one earlier occurrence counts only at the same countdown,
  * which only happens after the drop; otherwise it takes two earlier ones,
- * a real threefold.
+ * a real threefold. With RepRoot a position from the game before the root needs
+ * the real threefold too: a lost side cannot count on it to come back.
  */
 #include <assert.h>
 #include <pthread.h>
@@ -86,6 +87,7 @@ static int opt_threat_hist = 1;
 static int opt_dead_draw = 1;   /* material nobody can win with scores 0 after the drop */
 static int opt_qs_corr = 1;     /* the stand-pat score of quiescence uses the correction history too */
 static int opt_clock_eval;  /* after the drop the eval fades as the 50-move clock runs */
+static int opt_rep_root;    /* one earlier occurrence is a draw only if it came in the search */
 static int opt_corr_king;   /* no correction-history update from a king-lost score */
 /* captures that lose material (SEE < 0) come after the quiet moves */
 static int opt_bad_capt = 1;
@@ -148,6 +150,7 @@ static const struct {
     {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"BadCaptLast", &opt_bad_capt, 0, 1, "CONFIRMED (M9)"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "NULL -0.52 (M9), off; acts only with LMR"},
+    {"RepRoot", &opt_rep_root, 0, 1, "not measured, off"},
     {"TTBucket", &opt_tt_bucket, 0, 1, "not measured"},
     {"MarginPct", &opt_margin_pct, 25, 300, "80 CONFIRMED over 100, 125 REJECTED, 65 NULL +2.71 against 80 (M9)"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
@@ -275,7 +278,7 @@ typedef struct {
     uint64_t go_id;                  /* Limits.id */
     uint64_t keys[MAX_KEYS];
     uint8_t cds[MAX_KEYS];   /* countdown of each keys[] entry */
-    int nkeys;
+    int nkeys, nroot;        /* nroot: nkeys at the root */
     Move killers[MAX_PLY][2];
     /* [side][hist_at()]: four planes, the first is the only one without ThreatHist */
     int history[2][4 * 64 * 64];
@@ -669,7 +672,7 @@ static int is_repetition(const Search *S, const Pos *p)
     int seen = 0;
     for (int i = S->nkeys - 3; i >= stop; i -= 2)
         if (S->keys[i] == p->rkey) {
-            if (S->cds[i] == p->countdown || ++seen >= 2)
+            if ((S->cds[i] == p->countdown && (!opt_rep_root || i >= S->nroot - 1)) || ++seen >= 2)
                 return 1;
         }
     return 0;
@@ -1706,6 +1709,7 @@ static int start_helpers(pthread_t *th)
         S->found = (SearchResult){0, 0, 0, 0};
         S->found_len = 0;
         S->nkeys = M->nkeys;
+        S->nroot = M->nroot;
         memcpy(S->keys, M->keys, (size_t)M->nkeys * sizeof M->keys[0]);
         memcpy(S->cds, M->cds, (size_t)M->nkeys * sizeof M->cds[0]);
         S->pcto[0] = -1;
@@ -1771,6 +1775,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         S->cds[S->nkeys] = hist[i].countdown;
         S->keys[S->nkeys++] = hist[i].rkey;
     }
+    S->nroot = S->nkeys;
 
     Move ml[MAX_MOVES];
     int nm = gen_legal(root, ml);
