@@ -502,7 +502,9 @@ ran the same engine on a node clock (2+0.02, `NodesTime=1000`, 17 workers, openi
 stays. Its scores have another size in centipawns, so docs/hunt.md asks for one more
 match with fitted pruning margins (`MarginPct`, I-08) before I-01 is closed. The SPRT
 stopped at a bound, so the Elo figure is biased and only the verdict counts. `v12fac`
-has not played yet.
+played later the same day against `v12k200` on the same instrument, both with the M9
+defaults and 12 workers, and was stopped for lack of time, without a verdict: 6,285 of
+10,000 pairs, +1.96 +/- 3.05 Elo, LLR +0.797, ptnml 78 / 1231 / 3598 / 1298 / 80.
 
 ## Audit ideas in the search (M9, 22.12.2026)
 
