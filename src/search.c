@@ -98,6 +98,7 @@ static int opt_tt_bucket;
 static int opt_margin_pct = 80;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
+static int opt_multi_pv = 1;      /* go reports this many root moves, each with its line */
 
 /* One UCI option per toggle (PROMPT 5.2), with its campaign verdict;
  * docs/results.md has the numbers. */
@@ -158,6 +159,7 @@ static const struct {
     {"TimeHard", &opt_time_hard, 2, 10, "4, not tuned"},
     {"TimeNext", &opt_time_next, 10, 200, "60 %, not tuned"},
     {"NodesTime", &opt_nodes_time, 0, 1000000, "a measuring tool: nodes per ms on the clock"},
+    {"MultiPV", &opt_multi_pv, 1, MAX_MOVES, "for analysis; above 1 every line costs nodes"},
     {"TunedEval", &opt_tuned_eval, 0, 1, "CONFIRMED, the M5 gate; off = the hand weights"},
 };
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
@@ -254,6 +256,12 @@ static TTSlot *tt;
 static size_t tt_mask;
 static uint8_t tt_gen;   /* counts the searches, changed only between them */
 
+/* one of the MultiPV lines */
+typedef struct {
+    int score, depth, len;
+    Move pv[MAX_PLY];
+} Line;
+
 /* Everything one searching thread writes to, except the two tables all of
  * them share: the hash table here and the net's table of scores. */
 typedef struct {
@@ -278,7 +286,7 @@ typedef struct {
     int root_depth;
     Pos root;
     int max_depth;
-    uint64_t root_nodes[64 * 64];   /* of each root move, in this iteration */
+    uint64_t root_nodes[64 * 64];   /* of each root move, in this iteration's first line */
     SearchResult found;        /* of the last depth searched to its end */
     Move found_pv[MAX_PLY];
     int found_len;
@@ -286,6 +294,10 @@ typedef struct {
     int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
     int16_t corr_hist[CORR_SIZE];       /* side-to-move relative */
     NNState nn;
+    int multi;                 /* lines asked for, at most one per root move */
+    int nlines, nskip;         /* lines found; the root leaves out the moves of the first nskip */
+    Move hint;                 /* the root move to try first while nskip > 0 */
+    Line lines[MAX_MOVES];     /* best first, used only with multi > 1 */
 } Search;
 
 static Search main_thread;
@@ -1044,6 +1056,15 @@ static void capt_update(Search *S, const Pos *p, Move m, int bonus)
     gravity(&S->capt_hist[p->board[MOVE_FROM(m)]][to][victim], bonus);
 }
 
+/* has an earlier line of this depth taken the root move m? */
+static int is_skipped(const Search *S, Move m)
+{
+    for (int i = 0; i < S->nskip; i++)
+        if (S->lines[i].pv[0] == m)
+            return 1;
+    return 0;
+}
+
 static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int ply, Move excluded)
 {
     S->pvlen[ply] = ply;
@@ -1077,8 +1098,11 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     Move ttm = 0;
     int tt_score = 0, tt_depth = -1, tt_bound = 0;
     /* an excluded-move search shares the key, so it neither reads nor
-     * writes the TT */
-    if (!excluded && tt_read(key, &e)) {
+     * writes the TT. The same holds for the root of a second MultiPV line. */
+    int part = !ply && S->nskip;
+    if (part) {
+        ttm = S->hint;
+    } else if (!excluded && tt_read(key, &e)) {
         ttm = e.move;
         tt_score = score_from_tt(e.score, ply);
         tt_depth = e.depth;
@@ -1280,7 +1304,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             if (!m)
                 break;
         }
-        if (m == excluded)
+        if (m == excluded || (part && is_skipped(S, m)))
             continue;
         int quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         Pos c;
@@ -1376,7 +1400,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
         S->nkeys--;
         searched++;
-        if (!ply)
+        if (!ply && !part)
             S->root_nodes[MOVE_FROM(m) * 64 + MOVE_TO(m)] += S->nodes - before;
         if (S->stop)
             return 0;
@@ -1417,7 +1441,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     }
     if (!searched)   /* only the excluded move was legal */
         return alpha;
-    if (excluded)
+    if (excluded || part)
         return best;
     int bound = best >= beta ? BOUND_LOWER : alpha > old_alpha ? BOUND_EXACT : BOUND_UPPER;
     /* correction history learns how far the search moved off the static
@@ -1440,12 +1464,15 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
     return best;
 }
 
-/* the last depth S searched to its end */
-static void print_info(const Search *S, uint64_t nodes, double dt)
+/* one info line; number: its MultiPV number, 0 = not shown */
+static void print_line(int number, int depth, int score, const Move *pv, int len,
+                       uint64_t nodes, double dt)
 {
-    int score = S->found.score;
     flockfile(stdout);   /* isready is answered during a search: not in this line */
-    printf("info depth %d score ", S->found.depth);
+    printf("info depth %d ", depth);
+    if (number)
+        printf("multipv %d ", number);
+    printf("score ");
     if (score > MATE_BOUND)
         printf("mate %d", (MATE - score + 1) / 2);
     else if (score < -MATE_BOUND)
@@ -1455,13 +1482,31 @@ static void print_info(const Search *S, uint64_t nodes, double dt)
     printf(" nodes %llu nps %llu time %d pv", (unsigned long long)nodes,
            (unsigned long long)(dt > 0 ? nodes / dt : 0), (int)(dt * 1000));
     char u[6];
-    for (int i = 0; i < S->found_len; i++) {
-        move_uci(S->found_pv[i], u);
+    for (int i = 0; i < len; i++) {
+        move_uci(pv[i], u);
         printf(" %s", u);
     }
     printf("\n");
     fflush(stdout);
     funlockfile(stdout);
+}
+
+/* the last depth S searched to its end */
+static void print_info(const Search *S, uint64_t nodes, double dt)
+{
+    if (S->multi == 1)
+        /* the number is shown for an only move too, once lines are asked for */
+        print_line(opt_multi_pv > 1, S->found.depth, S->found.score, S->found_pv, S->found_len, nodes, dt);
+    for (int i = 0; S->multi > 1 && i < S->nlines; i++) {
+        const Line *l = &S->lines[i];
+        print_line(i + 1, l->depth, l->score, l->pv, l->len, nodes, dt);
+    }
+}
+
+/* the depth all lines of S reached; the missing ones of a stopped depth are the last */
+static int full_depth(const Search *S)
+{
+    return S->nlines ? S->lines[S->nlines - 1].depth : S->found.depth;
 }
 
 /* Whether helper id leaves out depth d. If all threads went through the same
@@ -1497,55 +1542,110 @@ static double time_scale(const Search *S, uint64_t iter_nodes, int stable, const
     return f;
 }
 
+/* One root search to depth d, with a window around prev, the score of the
+ * depth before. *first gets the best move as far as the search came. */
+static int search_root(Search *S, int d, int prev, Move *first)
+{
+    int s;
+    if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
+        int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
+        for (;;) {
+            s = search(S, &S->root, lo, hi, d, 0, 0);
+            if (S->pvlen[0] > 0)
+                *first = S->pv[0][0];
+            if (S->stop)
+                break;
+            if (s <= lo)
+                lo = s - w > -INF ? s - w : -INF;
+            else if (s >= hi)
+                hi = s + w < INF ? s + w : INF;
+            else
+                break;
+            w *= 2;
+            if (w > 1000)
+                lo = -INF, hi = INF;
+        }
+    } else {
+        s = search(S, &S->root, -INF, INF, d, 0, 0);
+        if (S->pvlen[0] > 0)
+            *first = S->pv[0][0];
+    }
+    return s;
+}
+
+static void keep_line(const Search *S, Line *l, int d, int score)
+{
+    l->score = score;
+    l->depth = d;
+    l->len = S->pvlen[0];
+    memcpy(l->pv, S->pv[0], (size_t)l->len * sizeof(Move));
+}
+
+/* MultiPV: S->found has the best move at depth d. Search the other lines, each
+ * without the root moves of those before it, and put the best line into
+ * S->found. After a stop the missing lines come from an earlier depth. */
+static void other_lines(Search *S, int d)
+{
+    Line old[MAX_MOVES], *l = S->lines;
+    int nold = S->nlines, k = 1;
+    memcpy(old, l, (size_t)nold * sizeof *old);
+    keep_line(S, &l[0], d, S->found.score);
+    for (; k < S->multi; k++) {
+        int o = 0;
+        S->nskip = k;
+        while (o < nold && is_skipped(S, old[o].pv[0]))
+            o++;
+        S->hint = o < nold ? old[o].pv[0] : 0;
+        Move first;
+        int s = search_root(S, d, o < nold ? old[o].score : MATE, &first);
+        if (S->stop)
+            break;
+        assert(S->pvlen[0] > 0 && !is_skipped(S, S->pv[0][0]));
+        keep_line(S, &l[k], d, s);
+        /* a later line can score higher, because the search is not exact */
+        for (int i = k; i > 0 && l[i].score > l[i - 1].score; i--) {
+            Line x = l[i];
+            l[i] = l[i - 1];
+            l[i - 1] = x;
+        }
+    }
+    S->nskip = k;
+    for (int o = 0; o < nold && S->nskip < S->multi; o++)
+        if (!is_skipped(S, old[o].pv[0]))
+            l[S->nskip++] = old[o];
+    S->nlines = S->nskip;
+    S->nskip = 0;
+    S->found = (SearchResult){l[0].pv[0], l[0].score, l[0].depth, 0};
+    S->found_len = l[0].len;
+    memcpy(S->found_pv, l[0].pv, (size_t)l[0].len * sizeof(Move));
+}
+
 /* Iterative deepening from S->root, the whole work of one thread. */
 static void deepen(Search *S, int only_move, int print)
 {
-    const Pos *root = &S->root;
     int prev = 0, stable = 0, scores[MAX_PLY];
     Move partial = 0;
-    assert(S->nkeys > 0 && S->keys[S->nkeys - 1] == root->rkey);
+    assert(S->nkeys > 0 && S->keys[S->nkeys - 1] == S->root.rkey);
     for (int d = 1; d <= S->max_depth; d++) {
         if (S->id && d > 1 && d < S->max_depth && skips(S->id, d))
             continue;
         S->root_depth = d;
-        int s;
         uint64_t start = S->nodes;
         Move was = S->found.best;
         partial = 0;
         memset(S->root_nodes, 0, sizeof S->root_nodes);
-        if (opt_aspiration && d >= 4 && prev > -MATE_BOUND && prev < MATE_BOUND) {
-            int w = ASP_WINDOW, lo = prev - w, hi = prev + w;
-            for (;;) {
-                s = search(S, root, lo, hi, d, 0, 0);
-                if (S->pvlen[0] > 0)
-                    partial = S->pv[0][0];
-                if (S->stop)
-                    break;
-                if (s <= lo)
-                    lo = s - w > -INF ? s - w : -INF;
-                else if (s >= hi)
-                    hi = s + w < INF ? s + w : INF;
-                else
-                    break;
-                w *= 2;
-                if (w > 1000)
-                    lo = -INF, hi = INF;
-            }
-        } else {
-            s = search(S, root, -INF, INF, d, 0, 0);
-            if (S->pvlen[0] > 0)
-                partial = S->pv[0][0];
-        }
+        int s = search_root(S, d, prev, &partial);
+        uint64_t first_line = S->nodes - start;   /* the time plan is for one line */
         if (S->stop && (d > 1 || S->id)) {
-            /* main thread only: a helper's choice goes by its finished depth */
-            if (opt_partial && !S->id && partial && partial != S->found.best) {
+            /* main thread only: a helper's choice goes by its finished depth. With
+             * MultiPV the answer stays the first move of the first line. */
+            if (opt_partial && !S->id && S->multi == 1 && partial && partial != S->found.best) {
                 S->found.best = S->found_pv[0] = partial;
                 S->found_len = 1;
             }
             break;
         }
         assert(!S->id || !S->stop);   /* a helper's result is a finished depth */
-        prev = s;
         S->found.score = s;
         S->found.depth = S->stop ? 0 : d;   /* 0: depth 1 was cut short */
         if (S->pvlen[0] > 0) {
@@ -1553,18 +1653,21 @@ static void deepen(Search *S, int only_move, int print)
             S->found_len = S->pvlen[0];
             memcpy(S->found_pv, S->pv[0], (size_t)S->found_len * sizeof(Move));
         }
-        assert(S->keys[S->nkeys - 1] == root->rkey);   /* every line took its keys back */
+        if (S->multi > 1 && !S->stop && S->pvlen[0] > 0)
+            other_lines(S, d);
+        prev = s = S->found.score;
+        assert(S->keys[S->nkeys - 1] == S->root.rkey);   /* every line took its keys back */
         if (S->id)
             continue;
         stable = d > 1 && S->found.best == was ? stable + 1 : 0;   /* at depth 1 was is a stand-in */
         scores[d] = s;
         double dt = elapsed(S, S->nodes + S->others);
-        if (print && !S->stop)   /* a depth 1 cut short has no real score */
+        if (print && S->found.depth)   /* a depth 1 cut short has no real score */
             print_info(S, S->nodes + S->others, dt);
         if (S->stop)
             break;
         if (S->use_time && dt >= S->soft * opt_time_next / 100 *
-            (S->clock ? time_scale(S, S->nodes - start, stable, scores, d) : 1))
+            (S->clock ? time_scale(S, first_line, stable, scores, d) : 1))
             break;
         if (only_move && S->use_time)
             break;
@@ -1598,6 +1701,8 @@ static int start_helpers(pthread_t *th)
         S->stop = 0;
         S->root = M->root;
         S->max_depth = M->max_depth;
+        S->multi = M->multi;
+        S->nlines = S->nskip = 0;
         S->found = (SearchResult){0, 0, 0, 0};
         S->found_len = 0;
         S->nkeys = M->nkeys;
@@ -1676,6 +1781,9 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     S->pcto[0] = -1;
     S->found = (SearchResult){ml[0], 0, 0, 0};
     S->found_len = 0;
+    /* bench, symtest and datagen do not print and always search one line */
+    S->multi = !print ? 1 : opt_multi_pv < nm ? opt_multi_pv : nm;
+    S->nlines = S->nskip = 0;
     pthread_t th[SEARCH_MAX_THREADS];
     int running = start_helpers(th);
     deepen(S, nm == 1, print);
@@ -1688,7 +1796,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         nodes += h->nodes;
         /* a helper may have finished a depth the main thread did not; it does
          * not replace a win by mate with a lower score */
-        if (h->found.depth > from->found.depth &&
+        if (full_depth(h) > from->found.depth &&
             (from->found.score <= MATE_BOUND || h->found.score >= from->found.score))
             from = h;
     }

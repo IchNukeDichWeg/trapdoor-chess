@@ -112,6 +112,9 @@ bench
 `setoption name Threads value 8` searches with 8 threads. The default is 1,
 which gives the same search every time.
 
+`setoption name MultiPV value 3` makes `go` show the three best moves, each with
+its score and its line. It works with up to 256.
+
 `docs/design.md` describes the board and the protocol.
 
 To play against it in a browser:

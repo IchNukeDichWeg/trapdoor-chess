@@ -1167,7 +1167,7 @@ No match was played, so no item here has an Elo number. CONFIRMED means that the
 - **Why:** the phase before the drop is always 24 plies, so a line can end at the drop. The training data never searches a countdown above 18, so the net is least sure in the first moves.
 - **How to change it:**
   1. A tree per colour: one move for our side, the m best replies within 60 cp for the other. First version to countdown 12 (6 own moves): 63 own positions per root for m = 2, 364 for m = 3. To the drop it would be 4,095 and 265,720.
-  2. Own positions with `go nodes 1000000`. For the replies search every child with 50,000 nodes, because the engine has no MultiPV. Then carry the scores up by minimax.
+  2. Own positions with `go nodes 1000000`. For the replies search every child with 50,000 nodes (or use `MultiPV`, new on 22.12.2026). Then carry the scores up by minimax.
   3. File: sorted records of 16 bytes with `pos_tt_key` (it holds the countdown), move, score, depth, weight. Put a hash of the Zobrist table into the header.
   4. Probe at the root only, and check that the move is legal.
 - **Risk:** the replies come from the engine that made the book, so a match against itself shows the best case. A new net makes the book old: keep the tool in git, not the file.

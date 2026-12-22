@@ -270,8 +270,8 @@ BUGS = [
      'int mtg = lim->movestogo > 0 ? lim->movestogo : opt_time_moves;',
      'int mtg = opt_time_moves;'),
     ('aspiration: a fail low is taken as the score', "search.c",
-     'if (s <= lo)\n                    lo',
-     'if (s < -INF)\n                    lo'),
+     'if (s <= lo)\n                lo',
+     'if (s < -INF)\n                lo'),
     ('mate in N printed as plies', "search.c",
      'printf("mate %d", (MATE - score + 1) / 2);',
      'printf("mate %d", MATE - score);'),
@@ -290,6 +290,24 @@ BUGS = [
     ('no 50-move rule in the tree', "search.c",
      '    if (p->halfmove >= 100)\n        return fifty_score(p, ply);\n    if (depth <= 0)',
      '    if (depth <= 0)'),
+    ('MultiPV: a line does not leave out the moves of the others', "search.c",
+     'if (m == excluded || (part && is_skipped(S, m)))',
+     'if (m == excluded)'),
+    ('MultiPV: the second line goes into the hash table as the root', "search.c",
+     'if (excluded || part)\n        return best;',
+     'if (excluded)\n        return best;'),
+    ('MultiPV: the lines are not sorted', "search.c",
+     'i > 0 && l[i].score > l[i - 1].score; i--',
+     '0 && i; i--'),
+    ('MultiPV: a stopped search answers with a move of an unfinished depth', "search.c",
+     'if (opt_partial && !S->id && S->multi == 1 &&',
+     'if (opt_partial && !S->id &&'),
+    ('MultiPV: a helper answers with lines of an older depth', "search.c",
+     'if (full_depth(h) > from->found.depth',
+     'if (h->found.depth > from->found.depth'),
+    ('MultiPV: the time plan counts the nodes of all lines', "search.c",
+     'time_scale(S, first_line, stable',
+     'time_scale(S, S->nodes - start, stable'),
 ]
 
 SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data",
@@ -329,7 +347,8 @@ def check(build):
     res["go"] = run([PY, f"{T}/test_go.py", rel])[0] != 0
     res["rules"] = any(run([PY, f"{T}/{s}", rel])[0] != 0
                        for s in ("test_mate.py", "test_exact.py", "test_clock.py"))
-    res["options"] = run([PY, f"{T}/test_options.py", dbg])[0] != 0
+    res["options"] = (run([PY, f"{T}/test_options.py", dbg])[0] != 0 or
+                      run([PY, f"{T}/test_multipv.py", rel])[0] != 0)
     return res
 
 

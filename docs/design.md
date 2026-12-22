@@ -258,6 +258,24 @@ One thread gives the same search every time. Several threads do not, because it
 depends on who writes first. `bench`, `symtest` and `datagen` therefore always
 run with one.
 
+## MultiPV (22.12.2026)
+
+`setoption name MultiPV value N` (1 by default, at most 256) makes `go` report
+the N best root moves, each with its score and its line, as
+`info depth D multipv K ...`. It is meant for analysis. At every depth the root is
+searched N times, and each time it leaves out the moves of the lines before it.
+Only the first of these searches writes the root into the hash table. The lines
+are sorted by score afterwards, because a later one can come out higher, and
+`bestmove` is the first move of line 1.
+
+Every line costs nodes, so with the same time the depth is lower. On a clock
+the plan is the one for a single line, but one depth takes longer, so the search
+can pass the plan, up to the hard limit. If the search is stopped inside a depth,
+the lines that are missing come from an earlier depth and stand at the end, and
+their `depth` says so. They are sorted among themselves only. A search stopped
+inside depth 1 has fewer lines. With 1 the search and its output are the same as
+without the option. `bench`, `symtest` and `datagen` always search one line.
+
 ## Evaluation (M3, weights in one table since M5)
 
 `src/eval.c`, side to move's view. Every weight sits in one struct,
@@ -477,7 +495,7 @@ UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
-`Threads`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
+`Threads`, `MultiPV`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. With `infinite` it searches
 until `stop`. While the main thread searches, a second thread reads the
 input: `stop` and `quit` act at once, `isready` is answered once the commands

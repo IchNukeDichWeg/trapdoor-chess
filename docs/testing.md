@@ -36,6 +36,7 @@ point the same suite at a broken build.
 | `tests/test_exact.py` | search | 259 positions: alpha-beta with hash table and aspiration, everything that prunes off, gives the score of plain minimax | 5 s |
 | `tests/test_clock.py` | M7 | on the node clock 42 moves use between one and two times their plan, for both sides, increments, `movestogo` and the drop | 5 s |
 | `tests/test_options.py` | options | every search option at its other values: a short `symtest` and `bench` on the debug build, and the pinned bench at the end | 60 s |
+| `tests/test_multipv.py` | MultiPV | 1 changes nothing in the output; more lists the best moves at every depth, in order and each once, and the answer is the first; with the pruning off each line has the score of its move searched alone; a search cut short, 3 threads, the clock; release, debug, sanitizer and the thread sanitizer | 60 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
 slow to recompute them on every run, so `tests/gen_divide_fixtures.py`
@@ -203,6 +204,13 @@ The bugs for the threads (20.12.2026) ran against `test_threads.py`, all caught:
 no helper starts; the helpers share the main thread's net sums; the node limit
 counts the main thread only; the helpers do not stop; they know no game before
 the root; a helper's unfinished depth counts.
+
+The six bugs for MultiPV (22.12.2026) ran against `test_multipv.py`, all caught:
+a line does not leave out the moves of the others; a later line goes into the
+hash table as the root; the lines are not sorted; a stopped search answers with a
+move of an unfinished depth; a helper answers with lines of an older depth; the
+time plan counts the nodes of all lines. The second one got through until the
+check with the lists two moves on was added.
 
 No suite notices when a kept sum or score is never used again, because the
 scores stay right and only the speed is lost. `tools/speed.py` is the check
