@@ -474,3 +474,32 @@ command, the PGO build against the release build of a712f83:
 Before, the PGO build was 30 to 35 % slower with a net. That is gone, but PGO
 gives no speed here, so the release build stays the one that plays. The bench
 positions are part of the training; those from games are not.
+
+## Two more nets from the same data (22.12.2026)
+
+Both were trained on the 212,107,264 training positions of the current net
+`v12k200_df2c80e038b1`, for 20 epochs like it. Validation loss x 1000, the lower the better:
+
+| Net | Change in training | Target with K = 200 | Target with K per countdown group |
+|---|---|---|---|
+| `v12k200_df2c80e038b1` | current net | 8.482 | 12.694 |
+| `v12cal_046d91280dad` | `--calibrate`: K fitted per countdown group (I-01) | 11.273 | 10.106 |
+| `v12fac_e797cef0acaa` | `--factor`: the king buckets share rows while training (I-14) | 8.426 | not run |
+
+Each of the first two wins on its own target, so a match had to decide. Both sides
+ran the same engine on a node clock (2+0.02, `NodesTime=1000`, 17 workers, openings
+`trapdoor_2-6_seed3_bal200.epd`), so only the net differs:
+
+| `v12cal` against `v12k200` | |
+|---|---|
+| Games | 17,882 of 20,000 |
+| Wins / draws / losses | 4,693 / 8,417 / 4,772 |
+| Elo | -1.53 +/- 2.60 |
+| Ptnml | 132 / 1857 / 5035 / 1792 / 125 |
+| SPRT | [0,4] normalized, LLR -2.963, ACCEPT H0 (stopped early) |
+
+`v12cal` is rejected as a replacement with the present search, and the current net
+stays. Its scores have another size in centipawns, so docs/hunt.md asks for one more
+match with fitted pruning margins (`MarginPct`, I-08) before I-01 is closed. The SPRT
+stopped at a bound, so the Elo figure is biased and only the verdict counts. `v12fac`
+has not played yet.
