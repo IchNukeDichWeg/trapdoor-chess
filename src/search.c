@@ -85,6 +85,7 @@ static int opt_fut_depth = 1;
  * THREAT_HIST gave +22.48 +/- 3.9 there. Not measured here yet. */
 static int opt_threat_hist;
 static int opt_dead_draw;   /* material nobody can win with scores 0 after the drop */
+static int opt_corr_king;   /* no correction-history update from a king-lost score */
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 
@@ -131,6 +132,7 @@ static const struct {
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "pending, off"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "not measured"},
+    {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
     {"PartialIter", &opt_partial, 0, 1, "CONFIRMED at 10,000 nodes; about no effect with a clock"},
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
@@ -1310,6 +1312,10 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
      * eval, where the bound says which way the truth lies */
     if (opt_corr_hist && static_eval != EVAL_NONE && best > -MATE_BOUND && best < MATE_BOUND &&
         (!best_move || !is_capture(p, best_move)) &&
+        /* +-KING_LOST_SCORE is a rule, not an error of the eval: one such update
+         * fills the bucket, and it takes a dozen others to empty it */
+        !(opt_corr_king && (abs(best) > KING_LOST_SCORE - 1000 ||
+                            abs(static_eval) > KING_LOST_SCORE - 1000)) &&
         !(bound == BOUND_LOWER && best <= static_eval) &&
         !(bound == BOUND_UPPER && best >= static_eval)) {
         int16_t *ce = &S->corr_hist[corr_index(p)];
