@@ -1305,7 +1305,7 @@ static void print_info(const Search *S, uint64_t nodes, double dt)
     if (score > MATE_BOUND)
         printf("mate %d", (MATE - score + 1) / 2);
     else if (score < -MATE_BOUND)
-        printf("mate %d", -(MATE + score) / 2);
+        printf("mate %d", -(MATE + score + 1) / 2);   /* odd: the own king falls with our move */
     else
         printf("cp %d", score);
     printf(" nodes %llu nps %llu time %d pv", (unsigned long long)nodes,

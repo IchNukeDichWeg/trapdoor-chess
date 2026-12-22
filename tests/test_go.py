@@ -51,6 +51,8 @@ def rules(path, name):
     for depth in (1, 2, 4):
         s = score(path, "8/1k6/3K4/8/8/8/2Q5/8 w - - 99 80", depth)
         check(s == "mate 1", f"{name}: mate beats the 50-move rule, depth {depth} ({s})")
+    s = score(path, "7k/8/8/8/2p5/8/1K6/6Q1 b - - 0 12", 3)
+    check(s == "mate -1", f"{name}: the own king falls with the next move ({s})")
 
 
 def main():
