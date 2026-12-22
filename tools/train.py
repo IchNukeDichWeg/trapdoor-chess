@@ -49,6 +49,7 @@ MAGIC, FEATURE_SET = b"TDNNUE1\0", 1
 INPUTS, COUNTS, STACKS, L1, L2 = 11 * 768, 25, 8, 16, 32
 QA, QU, QB, QC = 255, 127, 64, 512
 SCALE = 400                     # cp per 1.0 of output
+GROUPS = 14                     # ND_GROUPS of tools/nnuedata.c
 
 SAMPLE_BYTES = 32
 PACK_FORMAT = 3                 # 3: scored opening positions
@@ -69,7 +70,8 @@ def library():
     p, i, f, s = ctypes.c_void_p, ctypes.c_int, ctypes.c_float, ctypes.c_char_p
     lib.nd_pack.argtypes, lib.nd_pack.restype = [s, s, s, p], s
     lib.nd_eval.argtypes, lib.nd_eval.restype = [s, p, p, i, p], s
-    lib.nd_batch.argtypes, lib.nd_batch.restype = [p, p, i, f, f, f, p, p, p, p, p], None
+    lib.nd_batch.argtypes, lib.nd_batch.restype = [p, p, i, p, f, f, p, p, p, p, p], None
+    lib.nd_groups.argtypes, lib.nd_groups.restype = [p, p, i, p], None
     lib.nd_init()
     return lib
 
@@ -163,6 +165,8 @@ class Batches:
 
     def __init__(self, lib, raw, a):
         self.lib, self.raw, self.a = lib, raw, a
+        ks = getattr(a, "score_k", None) or [a.k] * GROUPS
+        self.k = np.array(ks, dtype=np.float32)
 
     def make(self, idx):
         n = len(idx)
@@ -170,7 +174,8 @@ class Batches:
         us, them = (np.empty((n, 32), dtype=np.int32) for _ in range(2))
         count, stack = (np.empty(n, dtype=np.int32) for _ in range(2))
         target = np.empty(n, dtype=np.float32)
-        self.lib.nd_batch(self.raw.ctypes.data, idx.ctypes.data, n, self.a.k, self.a.reach, self.a.far,
+        self.lib.nd_batch(self.raw.ctypes.data, idx.ctypes.data, n, self.k.ctypes.data, self.a.reach,
+                          self.a.far,
                           *(x.ctypes.data for x in (us, them, count, stack, target)))
         return us, them, count, stack, target
 
@@ -184,6 +189,30 @@ class Batches:
                     yield queue.pop(0).result()
             while queue:
                 yield queue.pop(0).result()
+
+
+def fit_k(lib, raw, k):
+    """The width of the sigmoid that best turns the search scores into the
+    game results, for every group of positions; k where there are too few."""
+    n = len(raw) // SAMPLE_BYTES
+    idx = np.sort(np.random.default_rng(2).choice(n, min(n, 4_000_000), replace=False))
+    group = np.empty(len(idx), dtype=np.int32)
+    lib.nd_groups(raw.ctypes.data, idx.ctypes.data, len(idx), group.ctypes.data)
+    rows = raw.reshape(-1, SAMPLE_BYTES)[idx]
+    score = rows[:, 24:26].copy().view("<i2")[:, 0].astype(np.float64)
+    result, keep = rows[:, 29] / 2, rows[:, 30] == 0
+    widths, out = np.geomspace(40, 1500, 120), []
+    for g in range(GROUPS):
+        m = keep & (group == g) & (np.abs(score) < 3000)
+        if m.sum() < 5000:
+            out.append(float(k))
+            continue
+        # evenly over the whole pack: the first ones would all be from one directory
+        some = np.flatnonzero(m)[::max(1, int(m.sum()) // 300_000)]
+        s, r = score[some], result[some]
+        out.append(float(min(widths, key=lambda w: np.logaddexp(0, -s / w) @ r +
+                                                   np.logaddexp(0, s / w) @ (1 - r))))
+    return out
 
 
 # ---- model ----------------------------------------------------------------
@@ -326,6 +355,9 @@ def cmd_run(a):
     per_epoch = n_train // a.batch
     if not per_epoch:
         sys.exit("fewer positions than one batch")
+    if a.calibrate:
+        a.score_k = fit_k(lib, train, a.k)
+        print("score to win rate, K by group: " + " ".join(f"{x:.0f}" for x in a.score_k))
     val_order = np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
@@ -333,11 +365,13 @@ def cmd_run(a):
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
     recipe = {k: getattr(a, k) for k in ("hidden", "batch", "epochs", "lr", "wd", "k", "reach",
                                          "far", "seed", "limit")}
+    recipe["score_k"] = getattr(a, "score_k", None)
     recipe["pack"] = pack_hash      # not the name: the file behind it can change
     start, best, best_w, curve = 0, float("inf"), None, []
     saved = 0
     if a.resume:
         ck = torch.load(last, map_location="cpu", weights_only=True)
+        ck["recipe"].setdefault("score_k", None)     # runs from before --calibrate
         if ck["recipe"] != recipe:
             sys.exit(f"--resume needs the settings of the first run: {ck['recipe']}")
         net.load_state_dict(ck["net"])
@@ -457,7 +491,11 @@ def report(lib, a, raw, nets):
 
 
 def cmd_compare(a):
-    report(library(), a, open_pack(a.pack)[1], [None] + a.nets)
+    lib = library()
+    train, val, _ = open_pack(a.pack)
+    if a.calibrate:
+        a.score_k = fit_k(lib, train, a.k)
+    report(lib, a, val, [None] + a.nets)
 
 
 def main():
@@ -488,6 +526,8 @@ def main():
     for s in (s, c):
         s.add_argument("--reach", type=float, default=0.75)
         s.add_argument("--far", type=float, default=0.5)
+        s.add_argument("--calibrate", action="store_true",
+                       help="fit the cp to win rate of the scores per countdown and piece count")
         s.add_argument("--k", type=float, default=200, help="cp to win rate: sigmoid(cp / K)")
     a = ap.parse_args()
     a.f(a)

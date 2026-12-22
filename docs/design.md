@@ -437,6 +437,8 @@ The loss compares win rates.
 The target mixes the search score and the game result, 75 % score when the
 search saw past the drop and 50 % when it could not (PROMPT 6.2). These
 shares and the width of the sigmoid are starting values, not measured ones.
+`--calibrate` fits one width per phase to the game results: in `data/v2` a score
+of 200 before the drop wins about as often as 500 with four pieces.
 
 The trainer rounds the weights as the file will. Without that, the 8-bit
 layer moved scores by 11 cp on average in a first test; with it the

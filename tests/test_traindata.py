@@ -162,7 +162,12 @@ def main():
         raw = np.concatenate(sets)
         us, them, cds, stacks, targets = train.Batches(lib, raw, args).make(np.arange(len(got)))
         bad = [0] * 5
-        worst = 0.0
+        worst = worst2 = 0.0
+        # --calibrate: a width of its own for each of the 14 groups
+        args.score_k = [100.0 + 50 * g for g in range(train.GROUPS)]
+        own = train.Batches(lib, raw, args).make(np.arange(len(got)))[4]
+        group = np.empty(len(got), dtype=np.int32)
+        lib.nd_groups(raw.ctypes.data, np.arange(len(got)).ctypes.data, len(got), group.ctypes.data)
         for i, (occ, pcs, score, cd, depth, side, res, only) in enumerate(got):
             board = board_of(occ, pcs)
             for half, have in ((side, us[i]), (1 - side, them[i])):
@@ -180,7 +185,25 @@ def main():
                                     else 4 if n > 15 else 5 if n > 10 else 6 if n > 6 else 7)
             w = 1 if only else FAR if cd > depth else REACH
             worst = max(worst, abs(targets[i] - (w / (1 + math.exp(-score / K)) + (1 - w) * res / 2)))
-        check(not any(bad), f"features, countdown and stack of {len(got)} positions {bad[:3]}")
+            g = stacks[i] if cd else 4 + sum(n >= x for x in (4, 5, 6, 7, 9, 11, 13, 16, 21))
+            bad[3] += group[i] != g
+            worst2 = max(worst2, abs(own[i] - (w / (1 + math.exp(-score / (100 + 50 * g))) + (1 - w) * res / 2)))
+        check(not any(bad), f"features, countdown and stack of {len(got)} positions {bad[:4]}")
+        check(worst2 < 1e-5 and len(set(group)) > 8, f"targets with one K per group within {worst2:.1e}")
+        # a set whose results follow the score with a known width gives that width back
+        rng = np.random.default_rng(1)
+        fake = raw.reshape(-1, 32)[rng.integers(len(got), size=400_000)].copy()
+        fake[:, 30] = 0
+        sc = rng.normal(0, 300, len(fake)).astype("<i2")
+        fake[:, 24:26] = sc.view(np.uint8).reshape(-1, 2)
+        fake = np.ascontiguousarray(fake)
+        lib.nd_groups(fake.ctypes.data, np.arange(len(fake)).ctypes.data, len(fake),
+                      (g := np.empty(len(fake), dtype=np.int32)).ctypes.data)
+        fake[:, 29] = 2 * (rng.random(len(fake)) < 1 / (1 + np.exp(-sc / (100 + 50 * g))))
+        fits = train.fit_k(lib, fake.ravel(), K)
+        many = np.bincount(g, minlength=train.GROUPS) >= 20_000
+        off = [abs(f / (100 + 50 * i) - 1) for i, f in enumerate(fits) if many[i]]
+        check(len(off) > 3 and max(off) < 0.12, f"fit_k finds {len(off)} known widths within {max(off):.0%}")
         check(worst < 1e-5, f"targets within {worst:.1e}")
 
         net = os.path.join(tmp, "n.nnue")

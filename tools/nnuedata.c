@@ -272,13 +272,29 @@ const char *nd_eval(const char *path, const Sample *all, const int64_t *idx, int
     return NULL;
 }
 
+/* Groups of positions whose scores mean the same: the countdown before the
+ * drop, the number of pieces after it. */
+#define ND_GROUPS 14
+static int group_of(int countdown, int pieces)
+{
+    static const uint8_t BY_PIECES[33] = {4, 4, 4, 4, 5, 6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 11,
+        12, 12, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13};
+    return countdown ? nn_stack(countdown, pieces) : BY_PIECES[pieces];
+}
+
+void nd_groups(const Sample *all, const int64_t *idx, int n, int32_t *group)
+{
+    for (int i = 0; i < n; i++)
+        group[i] = group_of(all[idx[i]].countdown, popcount(all[idx[i]].occ));
+}
+
 /* Inputs and targets of samples idx[0..n). us and them are [n][32] feature
  * numbers, filled up with NN_INPUTS. The target is a win rate: the search
- * score through a sigmoid of width k, blended with the game result. The
+ * score through a sigmoid of width k[group], blended with the game result. The
  * score weighs `reach` when the search could see past the drop (or the drop
  * is over) and `far` when it could not (PROMPT 6.2). A score_only sample has
  * no result to blend. */
-void nd_batch(const Sample *all, const int64_t *idx, int n, float k, float reach, float far,
+void nd_batch(const Sample *all, const int64_t *idx, int n, const float *k, float reach, float far,
               int32_t *us, int32_t *them, int32_t *count, int32_t *stack, float *target)
 {
     for (int i = 0; i < n; i++) {
@@ -301,6 +317,6 @@ void nd_batch(const Sample *all, const int64_t *idx, int n, float k, float reach
         count[i] = s->countdown;
         stack[i] = nn_stack(s->countdown, np);
         float w = s->score_only ? 1.0f : s->countdown > s->depth ? far : reach;
-        target[i] = w / (1.0f + expf(-(float)s->score / k)) + (1.0f - w) * s->result * 0.5f;
+        target[i] = w / (1.0f + expf(-(float)s->score / k[group_of(s->countdown, np)])) + (1.0f - w) * s->result * 0.5f;
     }
 }
