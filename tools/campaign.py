@@ -224,7 +224,7 @@ def why_skip(opts, needs, base, defaults):
 
 
 def bench_signature(engine, net=None):
-    out = ask(engine, (f"setoption name EvalFile value {net}\n" if net else "") + "bench\n")
+    out = ask(engine, f"setoption name EvalFile value {net or '<empty>'}\nbench\n")
     for line in out.splitlines():
         if line.startswith("info string error"):     # else it benches without the net
             sys.exit(f"campaign: {line}")
@@ -444,7 +444,7 @@ def main():
             cmd += ["--clock", ins["clock"], "--nodes-time", str(ins["nodes_time"])]
         else:
             cmd += ["--go", ins["go"]]
-        net = {"EvalFile": files["net"]} if "net" in files else {}
+        net = {"EvalFile": files.get("net", "<empty>")}   # no net: the hand-written eval
         for o, v in {**net, **base, **opts}.items():
             cmd += ["--a-opt", f"{o}={v}"]
         for o, v in {**net, **base}.items():

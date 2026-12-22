@@ -86,7 +86,7 @@ def main():
     e.send("bench")
     nodes = e.until("Nodes searched")[-1].split()[-1]
     e.until("time")
-    want = open(os.path.join(ROOT, "tests", "bench_signature.txt")).read().strip()
+    want = open(os.path.join(ROOT, "tests", "bench_hand_signature.txt")).read().strip()
     check(nodes == want, f"bench uses one thread: {nodes}")
     e.option("Threads", 1)
     check(e.go(middle, "depth 11")[:3] == one, "back to one thread: the same search as before")

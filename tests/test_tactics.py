@@ -8,9 +8,9 @@ engine must play it from a fresh game within NODES nodes, in all of them.
 The fixture records the oracle's SHA-256; a changed oracle means the
 fixture must be generated again.
 
---may-miss is for the run with a net: it answers 210 of 212 at 20,000 nodes, and which
-two come late moves with every change of the search. Without the EvalFile it
-names the run is skipped, because only the net in use is in git.
+The hand-written eval must solve them all. --may-miss is for the run with the net
+(--opt EvalFile=<builtin>): it answers 210 of 212 at 20,000 nodes, and which two
+come late moves with every change of the search.
 """
 
 import argparse
@@ -33,10 +33,6 @@ def main():
     ap.add_argument("--opt", action="append", default=[], help="Name=Value, a UCI option")
     ap.add_argument("--may-miss", type=int, default=0, help="pass with this many unsolved")
     a = ap.parse_args()
-    for o in a.opt:
-        if o.startswith("EvalFile=") and not os.path.exists(o[9:]):
-            print(f"tactics: skipped, there is no {o[9:]}")
-            return
     data = json.load(open(FIXTURE))
     sha = hashlib.sha256(open(os.path.join(ROOT, "oracle", "trapdoor.py"), "rb").read()).hexdigest()
     if data["oracle_sha256"] != sha:

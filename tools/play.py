@@ -2,13 +2,12 @@
 
     python3 tools/play.py [--port 8765] [--engine build/trapdoor] [--net nets/X.nnue]
 
-then open http://127.0.0.1:8765. The oracle (oracle/trapdoor.py) referees,
+then open http://127.0.0.1:8765. The engine plays with its built-in net. The oracle (oracle/trapdoor.py) referees,
 as in tools/match.py: the page only proposes moves, and the engine only
 answers. One game at a time; the server listens on 127.0.0.1 only.
 """
 
 import argparse
-import glob
 import http.server
 import json
 import os
@@ -24,7 +23,6 @@ import trapdoor as td  # noqa: E402
 from match import insufficient  # noqa: E402
 
 PAGE = os.path.join(ROOT, "tools", "play.html")
-NET = "v12k200_df2c80e038b1.nnue"   # the net of the M6 gate and the M7/M8 tests
 LEVELS = {"1": "go movetime 100", "2": "go movetime 500", "3": "go movetime 2000",
           "4": "go movetime 5000"}   # thinking time per move, one thread
 
@@ -41,7 +39,9 @@ class Engine:
         self.proc = subprocess.Popen([self.path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      text=True, bufsize=1, cwd=ROOT)
         self.send("uci")
-        self.wait("uciok")
+        builtin = any("name EvalFile" in l and "<builtin>" in l for l in self.wait("uciok"))
+        self.eval = {None: "built-in net" if builtin else "hand-written eval",
+                     "<empty>": "hand-written eval"}.get(self.net) or os.path.basename(self.net)
         if self.net:
             self.send(f"setoption name EvalFile value {self.net}")
         self.send("isready")
@@ -260,18 +260,16 @@ def make_handler(session):
 
 
 def main():
-    net = os.path.join(ROOT, "nets", NET)
-    if not os.path.exists(net):   # deleted or renamed: fall back to the newest there
-        nets = sorted(glob.glob(os.path.join(ROOT, "nets", "*.nnue")), key=os.path.getmtime)
-        net = nets[-1] if nets else None
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
-    ap.add_argument("--net", default=net,
-                    help=f"NNUE file (default nets/{NET}, else the newest in nets/; none = hand eval)")
+    ap.add_argument("--net", help="NNUE file (default: the net in the engine; none = hand eval)")
     args = ap.parse_args()
     args.engine = os.path.abspath(args.engine)
-    args.net = None if args.net in ("", "none", None) else os.path.abspath(args.net)
+    if args.net == "none":
+        args.net = "<empty>"
+    elif args.net is not None:
+        args.net = os.path.abspath(args.net)
     if not os.path.exists(args.engine):
         raise SystemExit(f"{args.engine} is missing: run make release first")
     try:
@@ -279,8 +277,7 @@ def main():
     except RuntimeError as e:
         raise SystemExit(str(e))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(session))
-    print(f"engine {os.path.relpath(args.engine, ROOT)}, net "
-          f"{os.path.basename(args.net) if args.net else '(hand eval)'}")
+    print(f"engine {os.path.relpath(args.engine, ROOT)}, {session.engine.eval}")
     print(f"open http://127.0.0.1:{args.port}  (Ctrl-C stops)")
     try:
         server.serve_forever()

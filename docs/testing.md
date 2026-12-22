@@ -8,6 +8,12 @@ Pro (18 cores, 22.12.2026, builds included). `make
 test-full` runs everything in `make test`, plus the oracle's `--full` mode,
 full-depth perft and divide on the debug build, and 50,000 fuzz games.
 
+The engine starts with its built-in net. `test_bench`, `test_options` and
+`test_tactics` run with the net and with the hand-written eval. The suites that
+play matches or make data use the net, or set the eval they need. The other
+suites that search set the hand-written eval (`HAND` in `tests/engine.py`), because their
+positions and planted bugs were chosen with it.
+
 Every suite takes the engine binary as its argument, so `plant_bugs.py` can
 point the same suite at a broken build.
 
@@ -21,10 +27,10 @@ point the same suite at a broken build.
 | `tests/fuzz.py` | 4.2, 4.3 | 10,000 seeded random games through the oracle and all three builds side by side: legal move set, game status, countdown and FEN at every ply; both keys as one-to-one maps to the oracle's keys. Half the games start from the fixture FENs and resend `position fen ... moves ...` every ply | 45 s |
 | debug build asserts | 4.3 | `pos_verify` after every `pos_make`: occupancy, mailbox, repetition key from scratch, checkers, canonical e.p., no rim pieces and no castling after the drop, the result matches the kings | inside the other suites |
 | `tests/test_match.py` | M2 | a 1,000-pair match between two random movers: all 2,000 games replayed in the oracle give the recorded result and termination, W/D/L and the pentanomial follow from the per-game scores, every ending type occurs (one king falls, both fall, mate, stalemate, threefold, 50-move, insufficient material); an engine that plays an illegal move, sends a bare `bestmove`, crashes or does not answer loses with either colour; insufficient material on 8 hand positions and the Elo formula on fixed values; a match stopped by Ctrl-C and resumed with `--state` has the games of an unbroken one, and a state file of another match, a broken one or one in use is refused | 1 min |
-| `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` and `tests/perft_signature.txt`; 600 small positions at depth 6 give the hash in `tests/search_signature.txt` | 6 s |
+| `tests/test_bench.py` | 4.6 | `bench` (search, depth 7) and `perftbench` print the same node counts on every build, equal to `tests/bench_signature.txt` (built-in net), `tests/bench_hand_signature.txt` (hand-written eval) and `tests/perft_signature.txt`; 600 small positions at depth 6 give the hashes in `tests/search_signature.txt` and `tests/search_hand_signature.txt` | 6 s |
 | `tests/test_symmetry.py` | 4.4 | `symtest`: seeded random games inside the engine; at every ply the colour-flipped position (built directly, so also Black to move at an even countdown) is consistent, has the same eval from the side to move and the mirrored move list; 943,162 positions on release, 188,492 on debug and sanitize | 3 s |
-| `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize | 3 s |
-| `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 642 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 17 damaged, foreign or overflowing files are refused, and the largest sums that fit are accepted | 4 s |
+| `tests/test_tactics.py` | 4.5 | the 212 drop tactics in `tests/fixtures/tactics.json`, each with one answer the oracle proved by searching every line to the drop (`tools/gen_tactics.py`); the engine must play every answer within 20,000 nodes; release and sanitize. With the net up to 3 may come late | 3 s |
+| `tests/test_nnue.py` | 6.1, 6.3 | three nets with random weights: `eval` equals a second implementation with its own feature numbers on 642 positions, and stays within 8 cp of the same net in floating point; kept sums and vector code equal plain C from scratch at every ply of random games; same bench on every build; a second net leaves nothing of the first behind; doomed kings; 17 damaged, foreign or overflowing files are refused, and the largest sums that fit are accepted; every build starts with the net of the Makefile | 4 s |
 | `tests/test_traindata.py` | 6.3 | 80 self-play games, the same games behind other opening moves (copies) and with other scores (not copies): kept positions, counts, split by game and start position, features, countdown, stack and target equal a second implementation, and a net scores a sample as the engine scores the position, countdown rows without data are filled | 1 s |
 | `tests/test_records.py` | data | the move, depth and score of 648 training records equal `go` on the same moves in a fresh engine | 1 s |
 | `tests/test_netfile.py` | 6.3 | random float weights through `write_net`: the engine's `eval` stays within 4 cp on average; the learning rate rises and falls as planned | 1 s |
@@ -35,7 +41,7 @@ point the same suite at a broken build.
 | `tests/test_mate.py` | rules | exact distance to mate of king and queen or rook against king (own retrograde table): no shorter mate claimed in 350 positions, the PV ends in mate; 200 positions around the 50-move limit, and one where only quiescence reaches it; 80 where only a third repetition saves the game; the drop tactics after a game that had the position once | 15 s |
 | `tests/test_exact.py` | search | 259 positions: alpha-beta with hash table and aspiration, everything that prunes off, gives the score of plain minimax | 5 s |
 | `tests/test_clock.py` | M7 | on the node clock 42 moves use between one and two times their plan, for both sides, increments, `movestogo` and the drop | 5 s |
-| `tests/test_options.py` | options | every search option at its other values: a short `symtest` and `bench` on the debug build, and the pinned bench at the end | 60 s |
+| `tests/test_options.py` | options | every search option at its other values: a short `symtest` and `bench` on the debug build, and the pinned bench at the end, with the hand-written eval and with the net | 60 s |
 | `tests/test_multipv.py` | MultiPV | 1 changes nothing in the output; more lists the best moves at every depth, in order and each once, and the answer is the first; with the pruning off each line has the score of its move searched alone; a search cut short, 3 threads, the clock; release, debug, sanitizer and the thread sanitizer | 60 s |
 
 `tests/fixtures/divide.json` holds the oracle's divides. The oracle is too
@@ -312,6 +318,11 @@ the committed record of the frozen builds.
 | m6net | 479c4d8 (first engine that can load a net) | 129,793 |
 | m6b | e6a6b5a (M6b done) | 129,793 |
 | m6c | 2759fea (move list in stages) | 122,079 |
+
+The engines in this table start with the hand-written eval, newer ones with their
+built-in net. To compare only the search, give both sides the same net with
+`--a-opt EvalFile=...` and `--b-opt EvalFile=...` (`--opt` in `tools/speed.py`). m3 to
+m5b have no such option.
 
 Speed changes are measured at a fixed time per move (`go movetime 100`),
 with half the cores as workers (`--workers` defaults to all cores but one).

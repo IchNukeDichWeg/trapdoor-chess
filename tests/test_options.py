@@ -5,23 +5,26 @@
 The other suites run the defaults only, so the code behind an option that is
 off is never executed. Here each check option is flipped and each number goes
 to both ends of its range: a short symtest (asserts, colour symmetry of the
-search) must pass, and back at the default the bench must be the pinned one.
+search) must pass, and back at the default the bench must be the pinned one. All
+of it runs twice, with the hand-written eval and with the built-in net.
 """
 import os
 import subprocess
 import sys
 
-from engine import ROOT
+from engine import HAND, ROOT
 
 NOT_SEARCH = {"UCI_Variant", "Hash", "Threads", "Player", "RandomSeed", "EvalFile", "NodesTime"}
 
 
 def main():
-    want = open(os.path.join(ROOT, "tests", "bench_signature.txt")).read().split()[0]
     fails = 0
-    for path in sys.argv[1:]:
+    runs = [(path, *ev) for path in sys.argv[1:]
+            for ev in (("hand", HAND, "bench_hand_signature.txt"), ("net", "", "bench_signature.txt"))]
+    for path, ev, first, sig in runs:
+        want = open(os.path.join(ROOT, "tests", sig)).read().split()[0]
         out = subprocess.run([path, "uci"], capture_output=True, text=True, timeout=60).stdout
-        names, script, what = [], [], []
+        names, script, what = [], [first], []
         for w in (l.split() for l in out.splitlines() if l.startswith("option name")):
             names.append(w[2])
             if w[2] in NOT_SEARCH:
@@ -45,7 +48,7 @@ def main():
         same = [w for w, b in zip(what[:-1], bench) if b == want]
         ok = NOT_SEARCH <= set(names) and not bad and not errors and not dead and bench[-1] == want
         fails += not ok
-        print(f"  {'ok  ' if ok else 'FAIL'} {os.path.basename(path)}: {len(what) - 1} settings; asymmetric "
+        print(f"  {'ok  ' if ok else 'FAIL'} {os.path.basename(path)}, {ev}: {len(what) - 1} settings; asymmetric "
               f"{bad}, crash at {dead or 'none'}, errors {errors[:1]}, bench at the end {bench[-1:]}")
         print(f"       same bench as the defaults: {', '.join(same)}")
     sys.exit(1 if fails else 0)

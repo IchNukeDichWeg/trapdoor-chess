@@ -7,7 +7,7 @@ With TEXT only the bugs whose name contains it run.
 First a control run: the unmodified source, built the same way, must pass
 every suite, or a suite that fails for an unrelated reason would score
 every bug as caught. Then for every bug below: copy src/ and the Makefile
-into SCRATCH_DIR/<bug>, apply the one-line change, build release and debug
+and the net into SCRATCH_DIR/<bug>, apply the one-line change, build release and debug
 there, and run the suites against those binaries. A suite that hangs past
 its timeout counts as catching the bug. The table it prints goes into
 docs/testing.md. A bug that no suite catches is a gap to close, not a
@@ -15,15 +15,17 @@ pass. Nothing in the repository is modified.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 
-from engine import ROOT
+from engine import HAND, ROOT
 
 PY = sys.executable
 T = os.path.join(ROOT, "tests")
+NET = re.search(r"^NET\s*:=\s*(\S+)", open(os.path.join(ROOT, "Makefile")).read(), re.M)[1]
 
 # (name, file, old, new): old must occur exactly once in the file
 BUGS = [
@@ -314,9 +316,9 @@ SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tac
           "net", "threads", "go", "rules", "options"]
 
 
-def run(cmd, timeout=900):
+def run(cmd, timeout=900, text=None):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return -1, f"timeout after {timeout} s"
     return r.returncode, r.stdout + r.stderr
@@ -330,7 +332,7 @@ def check(build):
     res["divide"] = run([PY, f"{T}/test_divide.py", rel])[0] != 0
     res["fuzz"] = run([PY, f"{T}/fuzz.py", rel])[0] != 0
     # an assert aborts the debug build; perftbench makes every leaf
-    res["asserts"] = (run([dbg, "bench"], timeout=300)[0] != 0 or
+    res["asserts"] = (run([dbg], timeout=300, text=f"bench\n{HAND}\nbench\n")[0] != 0 or
                       run([dbg, "perftbench"], timeout=300)[0] != 0)
     res["bench"] = run([PY, f"{T}/test_bench.py", rel])[0] != 0
     res["symmetry"] = run([PY, f"{T}/test_symmetry.py", rel])[0] != 0
@@ -358,6 +360,8 @@ def build(scratch, tag, plant=None):
     shutil.copytree(os.path.join(ROOT, "src"), os.path.join(d, "src"))
     shutil.copy(os.path.join(ROOT, "Makefile"), d)
     os.makedirs(os.path.join(d, "tools"))
+    shutil.copytree(os.path.join(ROOT, "nets"), os.path.join(d, "nets"),
+                    ignore=lambda _, names: [n for n in names if n != os.path.basename(NET)])
     for tool in ("texel.c", "nnuedata.c"):
         shutil.copy(os.path.join(ROOT, "tools", tool), os.path.join(d, "tools"))
     if plant:

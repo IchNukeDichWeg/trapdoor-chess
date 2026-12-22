@@ -34,7 +34,7 @@ def main():
             script += [f"position startpos moves {' '.join(moves)}", f"go nodes {NODES}"]
             s = r[3]
             score = ["mate", str((MATE - s + 1) // 2)] if s > MATE - 1000 else \
-                ["mate", str(-((MATE + s) // 2))] if s < 1000 - MATE else ["cp", str(s)]
+                ["mate", str(-((MATE + s + 1) // 2))] if s < 1000 - MATE else ["cp", str(s)]
             want.append((u, r[10], score))
         moves.append(u)
     out = subprocess.run([engine], input="\n".join(script + [""]), capture_output=True, text=True,

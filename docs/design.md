@@ -408,8 +408,13 @@ little too good; the gate was the match, which this does not touch.
 ## The net (M6)
 
 `src/nnue.h` has the shape and the index functions, `src/nnue.c` the loader
-and the arithmetic. The option `EvalFile` loads a net, and `<empty>`, the
-default, is the hand-written eval. A net then scores everything, quiescence
+and the arithmetic. The net in use is built into the engine: the Makefile names
+the file (`NET`), `src/net.S` puts its bytes into the binary, and `main` loads
+them at the start through the same checks as a file. That takes a few milliseconds
+and adds 4.4 MB. The option `EvalFile` has three kinds of values: `<builtin>`, the
+default since 22.12.2026, the path of another net, and `<empty>`, the hand-written
+eval. After a file that does not load it is the hand-written eval too, with an error
+line. A net scores everything, quiescence
 included, with one exception: at countdown 1-3 a king that cannot leave the
 rim in time still scores +-15000 from the hand-written rule. At countdown 1
 that is a fact. At 2 and 3 the doomed side can often still take the other king down
@@ -495,7 +500,7 @@ UCI plus test commands: `perft N`, `divide N`, `moves`, `push MOVE` (play
 one move on the current game), `state` (one line for the fuzz driver),
 `d` (board, FEN, keys), `eval`, `symtest GAMES SEED`, `datagen`, `bench`
 and `perftbench`. `UCI_Variant` accepts only `trapdoor`. Options: `Hash` (MB),
-`Threads`, `MultiPV`, `Player`, `RandomSeed` and `EvalFile` (the path of a net). `go` takes `depth`, `nodes`, `movetime` and
+`Threads`, `MultiPV`, `Player`, `RandomSeed` and `EvalFile` (`<builtin>`, the path of a net or `<empty>`). `go` takes `depth`, `nodes`, `movetime` and
 `wtime`/`btime`/`winc`/`binc`/`movestogo`. With `infinite` it searches
 until `stop`. While the main thread searches, a second thread reads the
 input: `stop` and `quit` act at once, `isready` is answered once the commands

@@ -238,7 +238,7 @@ def driver(engine, tmp):
 
     def by_hand(net, shard, words=""):
         out = os.path.join(tmp, f"hand{shard}{bool(net)}{words.replace(' ', '_')}")
-        use = f"setoption name EvalFile value {net}\n" if net else ""
+        use = f"setoption name EvalFile value {net or '<empty>'}\n"
         subprocess.run([engine], input=f"{use}setoption name Hash value 16\n"
                        f"datagen {out} 200 {1000000 + shard} 60 {words}\nquit\n",
                        capture_output=True, text=True, timeout=300)

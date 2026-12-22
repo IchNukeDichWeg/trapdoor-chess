@@ -57,8 +57,16 @@ def file_hash(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def eval_line(engine, net):
+    """the setoption for this net, or for the hand-written eval without one. Engines
+    from before the option have only that eval."""
+    out = subprocess.run([engine], input="uci\nquit\n", capture_output=True, text=True,
+                         timeout=120).stdout
+    return f"setoption name EvalFile value {net or '<empty>'}\n" if net or "name EvalFile" in out else ""
+
+
 def bench(engine, net):
-    script = (f"setoption name EvalFile value {net}\n" if net else "") + "bench\nquit\n"
+    script = eval_line(engine, net) + "bench\nquit\n"
     out = subprocess.run([engine], input=script, capture_output=True, text=True, timeout=120).stdout
     for line in out.splitlines():
         if line.startswith("info string error"):     # else it would play without the net
@@ -116,7 +124,7 @@ class Run:
         seed = self.a.seed * 1000000 + shard
         words = "".join(f" {w}" for w, on in (("decided", self.a.stop_decided),
                                               ("openings", self.a.score_openings)) if on)
-        use = f"setoption name EvalFile value {self.net}\n" if self.net_hash else ""
+        use = eval_line(self.engine, self.net if self.net_hash else None)
         p.stdin.write(f"{use}setoption name Hash value {HASH_MB}\n"
                       f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}{words}\nquit\n")
         p.stdin.close()

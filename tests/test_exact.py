@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-from engine import ROOT
+from engine import HAND, ROOT
 import trapdoor as td
 
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -42,7 +42,7 @@ def positions():
 def main():
     fails = 0
     work = positions()
-    script = "setoption name Hash value 1\n" + "".join(
+    script = f"{HAND}\nsetoption name Hash value 1\n" + "".join(
         f"position fen {f}\nexact {d}\n" for f, d in work)
     for path in sys.argv[1:]:
         out = subprocess.run([path], input=script, capture_output=True, text=True, timeout=600)

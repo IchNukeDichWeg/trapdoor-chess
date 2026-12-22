@@ -19,6 +19,10 @@
 CC      := cc
 PYTHON  := python3
 SRCS    := $(wildcard src/*.c)
+# the net in use, the only one in git; src/net.S builds it into the engine
+NET     := nets/v12k200_df2c80e038b1.nnue
+NETOBJ  := -DNET_FILE='"$(NET)"' src/net.S
+NETDEP  := src/net.S $(NET) Makefile   # the Makefile too: another NET is another engine
 HDRS    := $(wildcard src/*.h)
 BUILD   := build
 
@@ -60,68 +64,66 @@ race: no-src $(BUILD)/trapdoor-race
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/trapdoor: $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ $(SRCS) $(LDLIBS)
+$(BUILD)/trapdoor: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
-$(BUILD)/trapdoor-portable: $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) $(OPT) -o $@ $(SRCS) $(LDLIBS)
+$(BUILD)/trapdoor-portable: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
-$(BUILD)/trapdoor-plain: $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) $(OPT) $(NATIVE) -DNN_PLAIN -o $@ $(SRCS) $(LDLIBS)
+$(BUILD)/trapdoor-plain: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -DNN_PLAIN -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
-$(BUILD)/trapdoor-debug: $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) -O1 -g -o $@ $(SRCS) $(LDLIBS)
+$(BUILD)/trapdoor-debug: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) -O1 -g -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
-$(BUILD)/trapdoor-sanitize: $(SRCS) $(HDRS) | $(BUILD)
+$(BUILD)/trapdoor-sanitize: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 	$(CC) $(WARN) -O1 -g -fno-omit-frame-pointer \
 		-fsanitize=address,undefined -fno-sanitize-recover=undefined \
-		-o $@ $(SRCS) $(LDLIBS)
+		-o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
 # two threads that touch the same memory without atomics stop this build
-$(BUILD)/trapdoor-race: $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) -O1 -g -fsanitize=thread -o $@ $(SRCS) $(LDLIBS)
+$(BUILD)/trapdoor-race: $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) -O1 -g -fsanitize=thread -o $@ $(SRCS) $(NETOBJ) $(LDLIBS)
 
 texel: $(BUILD)/texel
 
-$(BUILD)/texel: tools/texel.c $(SRCS) $(HDRS) | $(BUILD)
-	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ tools/texel.c $(filter-out src/main.c,$(SRCS)) $(LDLIBS)
+$(BUILD)/texel: tools/texel.c $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ tools/texel.c $(filter-out src/main.c,$(SRCS)) $(NETOBJ) $(LDLIBS)
 
 nnuedata: $(BUILD)/libnnuedata.so
 
-$(BUILD)/libnnuedata.so: tools/nnuedata.c $(SRCS) $(HDRS) | $(BUILD)
+$(BUILD)/libnnuedata.so: tools/nnuedata.c $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fPIC -shared -o $@ tools/nnuedata.c \
-		$(filter-out src/main.c,$(SRCS)) $(LDLIBS)
+		$(filter-out src/main.c,$(SRCS)) $(NETOBJ) $(LDLIBS)
 
 # Clang PGO: instrumented build, a training run with and without a net
-# (tools/pgo_script.py says why it needs one), merged profile, final build. A
-# net that does not load stops the build. Its own output name, so a benchmark of
+# (tools/pgo_script.py says why it needs one), merged profile, final build.
+# An error in its output stops the build. Its own output name, so a benchmark of
 # build/trapdoor is never silently the PGO binary. The bench signature must equal
 # the release one.
 pgo: no-src | $(BUILD)
 	rm -f $(BUILD)/*.profraw $(BUILD)/trapdoor.profdata
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-generate \
-		-o $(BUILD)/trapdoor-instr $(SRCS) $(LDLIBS)
-	$(PYTHON) tools/pgo_script.py $(BUILD) > $(BUILD)/pgo.uci
+		-o $(BUILD)/trapdoor-instr $(SRCS) $(NETOBJ) $(LDLIBS)
+	$(PYTHON) tools/pgo_script.py > $(BUILD)/pgo.uci
 	LLVM_PROFILE_FILE=$(BUILD)/pgo-%p.profraw $(BUILD)/trapdoor-instr < $(BUILD)/pgo.uci > $(BUILD)/pgo.out
 	@! grep -E "info string (error|unknown command)" $(BUILD)/pgo.out
 	$(PROFDATA) merge -output=$(BUILD)/trapdoor.profdata $(BUILD)/*.profraw
 	$(CC) $(WARN) $(OPT) $(NATIVE) -fprofile-instr-use=$(BUILD)/trapdoor.profdata \
-		-o $(BUILD)/trapdoor-pgo $(SRCS) $(LDLIBS)
+		-o $(BUILD)/trapdoor-pgo $(SRCS) $(NETOBJ) $(LDLIBS)
 	rm -f $(BUILD)/trapdoor-instr $(BUILD)/*.profraw
 
 # Gates (docs/testing.md): oracle suite, FEN input checks, perft, divide
 # parity with the oracle, 10,000-game fuzz with the debug (asserts) and
 # sanitize builds alongside release, bench signature on all three builds,
 # match runner scoring checked game by game against the oracle.
-# the net in use, the only one in git
-NET := nets/v12k200_df2c80e038b1.nnue
 TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
 
 # The AVX2 code of src/nnue.c, which no other build on an arm64 Mac compiles. Rosetta
 # runs it, so this checks results and not speed.
 test-avx2: no-src $(BUILD)/trapdoor | $(BUILD)
 	@if [ "$$(uname -sm)" = "Darwin arm64" ] && arch -x86_64 /usr/bin/true 2>/dev/null; then \
-		$(CC) -arch x86_64 -mavx2 -mbmi -mbmi2 -mpopcnt $(WARN) $(OPT) -o $(BUILD)/trapdoor-avx2 $(SRCS) $(LDLIBS) && \
+		$(CC) -arch x86_64 -mavx2 -mbmi -mbmi2 -mpopcnt $(WARN) $(OPT) -o $(BUILD)/trapdoor-avx2 $(SRCS) $(NETOBJ) $(LDLIBS) && \
 		$(PYTHON) tests/test_nnue.py $(BUILD)/trapdoor-avx2 $(BUILD)/trapdoor && \
 		$(PYTHON) tests/test_bench.py $(BUILD)/trapdoor-avx2; \
 	else echo "avx2: skipped, this needs an arm64 Mac with Rosetta"; fi
@@ -143,7 +145,7 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
-	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt EvalFile=$(NET) --may-miss 3
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt 'EvalFile=<builtin>' --may-miss 3
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
@@ -179,7 +181,7 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
-	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt EvalFile=$(NET) --may-miss 3
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt 'EvalFile=<builtin>' --may-miss 3
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain

@@ -28,7 +28,7 @@ import types
 
 import numpy as np
 
-from engine import ROOT
+from engine import HAND, ROOT
 from test_nnue import INPUTS, KING_BUCKET, Net, evals, write
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -80,8 +80,9 @@ def main():
         data = os.path.join(tmp, "data")
         os.mkdir(data)
         shard = os.path.join(data, "shard_00000.tdd")
-        subprocess.run([engine, f"datagen {shard} {GAMES} {SEED} {NODES} openings"], check=True,
-                       stdout=subprocess.DEVNULL, timeout=300)
+        # the hand-written eval: its games have doomed kings
+        subprocess.run([engine], input=f"{HAND}\ndatagen {shard} {GAMES} {SEED} {NODES} openings\n",
+                       text=True, check=True, stdout=subprocess.DEVNULL, timeout=300)
         raw = open(shard, "rb").read()
         for n, change in ((1, lambda r: r[:4] + (r[4] ^ 1,) + r[5:] if not r[10] or r[11] else r),
                           (2, lambda r: r[:3] + (r[3] + 1,) + r[4:] if abs(r[3]) < 31000 and r[10]

@@ -684,10 +684,11 @@ static void set_option(char *args)
         else if (!strcmp(val, "greedy")) player = PLAYER_GREEDY;
         else printf("info string error Player is search, random or greedy\n");
     } else if (!strcasecmp(name, "EvalFile")) {
-        /* the path of a net; nothing or <empty> = the hand-written eval */
+        /* the path of a net, or <builtin>; nothing or <empty> = the hand-written eval */
         if (!*val || !strcmp(val, "<empty>"))
             nnue_unload();
-        else if (!nnue_load(val, why, sizeof why))
+        else if (!(strcmp(val, NN_BUILTIN) ? nnue_load(val, why, sizeof why)
+                                           : nnue_load_builtin(why, sizeof why)))
             printf("info string error EvalFile %s\n", why);
         search_clear();   /* what it stored came from the other eval */
     } else if (!search_set_option(name, val)) {
@@ -876,7 +877,7 @@ int uci_command(char *line)
         printf("option name Threads type spin default 1 min 1 max %d\n", SEARCH_MAX_THREADS);
         printf("option name Player type combo default search var search var random var greedy\n");
         printf("option name RandomSeed type spin default 0 min 0 max 2147483647\n");
-        printf("option name EvalFile type string default <empty>\n");
+        printf("option name EvalFile type string default " NN_BUILTIN "\n");
         search_print_options();
         printf("uciok\n");
     } else if (!strcmp(cmd, "isready")) {

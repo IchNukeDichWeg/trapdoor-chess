@@ -11,19 +11,22 @@ move's view and the mirrored move list, and every 389th ply the same
 depth-4 search score from a clean state. At every ply gen_noisy must also
 give exactly the captures and promotions of gen_legal, and has_legal must
 say whether there is a move. Release plays 10,000 games, the
-slower debug and sanitize builds 2,000.
+slower debug and sanitize builds 2,000. This is the hand-written eval;
+tests/test_nnue.py does the same with a net.
 """
 
 import os
 import subprocess
 import sys
 
+from engine import HAND
+
 
 def main():
     fails = 0
     for path in sys.argv[1:]:
         games = 10000 if os.path.basename(path) == "trapdoor" else 2000
-        out = subprocess.run([path, f"symtest {games} 1"], capture_output=True,
+        out = subprocess.run([path], input=f"{HAND}\nsymtest {games} 1\n", capture_output=True,
                              text=True, timeout=600)
         lines = out.stdout.splitlines()
         last = lines[-1] if lines else ""

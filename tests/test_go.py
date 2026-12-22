@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from engine import Engine
+from engine import HAND, Engine
 
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 MATED = "8/8/8/8/2k5/1q6/1K6/8 w - - 0 20"
@@ -28,13 +28,13 @@ def check(ok, what):
 
 
 def feed(path, text):
-    """stdout of the engine for this input, "" if it is not done in 120 s
+    """stdout of the engine for this input, with the hand-written eval; "" if it is not done in 120 s
 
     The thread-checked build needs 12 s for the slowest input on a busy Mac, and 20 s
     were once too few beside a match.
     """
     try:
-        return subprocess.run([path], input=text, capture_output=True, text=True, timeout=120).stdout
+        return subprocess.run([path], input=f"{HAND}\n{text}", capture_output=True, text=True, timeout=120).stdout
     except subprocess.TimeoutExpired:
         print(f"  {os.path.basename(path)}: no end after 120 s")
         return ""

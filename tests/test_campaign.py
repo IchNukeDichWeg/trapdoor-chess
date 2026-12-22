@@ -93,10 +93,12 @@ def main():
         "Win": "CONFIRMED", "Lose": "REJECTED", "Flat": "NULL", "Default": "SKIPPED",
         "NeedsLost": "SKIPPED", "NeedsMet": "CONFIRMED"}, f"{got} {why}")
     on = {"TTHist": "true"}
-    check("both sides get the base, only A the test", sides == [
+    check("both sides get the base, only A the test", [tuple({k: v for k, v in s.items() if k != "EvalFile"} for s in pair) for pair in sides] == [
         (on, {}), ({**on, "SingNeg": "true"}, on), ({**on, "NullMinCD": "3"}, on),
         ({**on, "TTEval": "true"}, on)], sides)
     reasons = {r["test"]: r["reason"] for r in results("s.json") if "reason" in r}
+    check("without a net both sides play the hand-written eval",
+          all(s["EvalFile"] == "<empty>" for pair in sides for s in pair))
     check("reasons of the skipped tests", reasons == {
         "Default": "already the default", "NeedsLost": "needs SingNeg"}, reasons)
     check("a finished campaign plays nothing", run("s.json")[0] == [])

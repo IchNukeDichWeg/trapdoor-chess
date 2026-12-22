@@ -10,6 +10,8 @@ TimeHard 2 and the scaling options off, a move uses at least its plan
 import subprocess
 import sys
 
+from engine import HAND
+
 MID = "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R {} KQkq - 4 {}"
 LATE = "8/1pk2pp1/2p1p3/3pP3/1P1P4/2P2KP1/5P2/8 {} - - 4 {}"
 FENS = [(MID.format(s, 4), s, 1.0) for s in "wb"] + [(MID.format(s, 10), s, 1.3) for s in "wb"] + \
@@ -22,7 +24,7 @@ CLOCKS = [  # wtime, btime, winc, binc, movestogo
 
 
 def main():
-    script = "".join(f"setoption name {o}\n" for o in (
+    script = HAND + "\n" + "".join(f"setoption name {o}\n" for o in (
         f"NodesTime value {PER_MS}", "TimeNodes value false", "TimeStable value false",
         "TimeScore value false", "TimeDrop value 30", "TimeMoves value 22", "TimeHard value 2", "TimeNext value 100"))
     plans = []

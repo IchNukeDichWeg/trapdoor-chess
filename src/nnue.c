@@ -145,16 +145,22 @@ static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
     return 1;
 }
 
-int nnue_load(const char *path, char *err, int errlen)
+/* bytes of the weights in a file with this H */
+static size_t body_size(size_t H)
+{
+    return (NN_INPUTS + 1 + NN_COUNTS) * H * sizeof(int16_t) +
+           NN_STACKS * (NN_L1 * (2 * H + 4) + NN_L2 * (2 * NN_L1 + 4) + 2 * NN_L2 + 4);
+}
+
+/* file: the whole net file, len bytes; name is for the error text */
+static int load(const uint8_t *file, size_t len, const char *name, char *err, int errlen)
 {
     NNHeader h;
-    uint8_t *data = NULL;
     const char *why = NULL;
     nnue_unload();
-    FILE *f = fopen(path, "rb");
-    if (!f)
-        return snprintf(err, errlen, "cannot open %s", path), 0;
-    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(h.magic, NN_MAGIC, 8))
+    if (len >= sizeof h)
+        memcpy(&h, file, sizeof h);
+    if (len < sizeof h || memcmp(h.magic, NN_MAGIC, 8))
         why = "not a net file";
     else if (h.feature_set != NN_FEATURE_SET || h.inputs != NN_INPUTS || h.stacks != NN_STACKS ||
              h.l1 != NN_L1 || h.l2 != NN_L2 || !h.h || h.h > NN_MAX_H || h.h % BLOCK ||
@@ -164,14 +170,13 @@ int nnue_load(const char *path, char *err, int errlen)
         const int H = net_h = (int)h.h;
         scale = h.scale;
         size_t row = (size_t)H * sizeof(int16_t);
-        size_t stack = NN_L1 * (2 * (size_t)H + 4) + NN_L2 * (2 * NN_L1 + 4) + 2 * NN_L2 + 4;
-        size_t size = (NN_INPUTS + 1 + NN_COUNTS) * row + NN_STACKS * stack;
-        data = malloc(size + 1);
+        const uint8_t *data = file + sizeof h;
+        size_t size = body_size(h.h);
         ft = aligned_alloc(64, NN_INPUTS * row);
         count_row = aligned_alloc(64, NN_COUNTS * row);
-        if (!data || !ft || !count_row)
+        if (!ft || !count_row)
             why = "no memory for the net";
-        else if (fread(data, 1, size + 1, f) != size)
+        else if (len - sizeof h != size)
             why = "the file has the wrong size";
         else {
             uint64_t hash = 0xCBF29CE484222325ULL;
@@ -198,17 +203,36 @@ int nnue_load(const char *path, char *err, int errlen)
                 why = "weights out of range";
         }
     }
-    free(data);
-    fclose(f);
     if (why) {
         nnue_unload();
-        return snprintf(err, errlen, "%s: %s", path, why), 0;
+        return snprintf(err, errlen, "%s: %s", name, why), 0;
     }
     for (int i = 0; i < NN_KEPT_SIZE; i++)
         atomic_store_explicit(&nnue_kept[i], 0, memory_order_relaxed);
     net_id++;
     nnue_loaded = 1;
     return 1;
+}
+
+int nnue_load(const char *path, char *err, int errlen)
+{
+    nnue_unload();
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return snprintf(err, errlen, "cannot open %s", path), 0;
+    size_t most = sizeof(NNHeader) + body_size(NN_MAX_H) + 1;   /* a longer file is wrong anyway */
+    uint8_t *file = malloc(most);
+    int ok = file ? load(file, fread(file, 1, most, f), path, err, errlen)
+                  : (snprintf(err, errlen, "%s: no memory for the net", path), 0);
+    free(file);
+    fclose(f);
+    return ok;
+}
+
+int nnue_load_builtin(char *err, int errlen)
+{
+    extern const uint8_t net_builtin[], net_builtin_end[];   /* net.S */
+    return load(net_builtin, (size_t)(net_builtin_end - net_builtin), NN_BUILTIN, err, errlen);
 }
 
 /* makes st empty, with nothing in it from the net before. The countdown is

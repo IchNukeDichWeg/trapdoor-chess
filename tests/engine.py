@@ -14,6 +14,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "oracle"))
 
 
+# The engine starts with its built-in net. The suites that look at the search or
+# the rules use the hand-written eval: their positions and planted bugs were chosen
+# with it, and it is faster on the slow builds.
+HAND = "setoption name EvalFile value <empty>"
+
 TIMEOUT = 120   # seconds without a reply line before the engine counts as hung
 
 
@@ -21,6 +26,7 @@ class Engine:
     def __init__(self, path):
         self.proc = subprocess.Popen([path], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.send(HAND)
 
     def send(self, line):
         self.proc.stdin.write(line + "\n")

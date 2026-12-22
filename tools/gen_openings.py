@@ -43,7 +43,7 @@ class Judge:
                                               text=True, bufsize=1)
             self.procs.append(p)
             p.stdin.write("setoption name Hash value 1\n"
-                          + (f"setoption name EvalFile value {self.net}\n" if self.net else ""))
+                          + f"setoption name EvalFile value {self.net or '<empty>'}\n")
         p.stdin.write(f"ucinewgame\nposition fen {fen}\ngo nodes {self.nodes}\n")
         score = None
         for line in p.stdout:
@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--min-plies", type=int, default=2)
     ap.add_argument("--max-plies", type=int, default=6)
     ap.add_argument("--engine", help="judge the openings with this engine")
-    ap.add_argument("--net", help="its EvalFile")
+    ap.add_argument("--net", help="its EvalFile (default: the hand-written eval)")
     ap.add_argument("--nodes", type=int, default=20000)
     ap.add_argument("--max-cp", type=int, default=200)
     ap.add_argument("--workers", type=int, default=0, help="engines at a time, 0 = half the cores")

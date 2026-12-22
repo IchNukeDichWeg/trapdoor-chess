@@ -30,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 
-from engine import ROOT
+from engine import HAND, ROOT
 
 KING_BUCKET = {   # (dropped, rank from the king's side, file a-d) -> bucket
     **{(0, r, f): 0 if r == 0 and f < 3 else 1 if r == 0 else 2 if r == 1 and f < 3 else 3
@@ -212,7 +212,7 @@ def main():
                              + show]))
         check(both == fresh[0] + fresh[1] and fresh[0] != fresh[1],
               "a second net scores and searches as in a fresh engine")
-        hand = ask(e, [x for f in some for x in (f"position fen {f}", "eval")])
+        hand = ask(e, [HAND] + [x for f in some for x in (f"position fen {f}", "eval")])
         check(strip(ask(e, [f"setoption name evalfile value {first}"] + show)) == fresh[0],
               "the option name in small letters")
         check(ask(e, [f"setoption name EvalFile value {first}", "setoption name EvalFile value"]
@@ -221,7 +221,7 @@ def main():
         # White's king on e1 is walled in by its own pieces with one move left
         doomed = "8/5pk1/8/8/8/8/3PPP2/3QKB2 w - - 0 12"
         start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        hand = ask(e, [f"position fen {start}", "eval"])
+        hand = ask(e, [HAND, f"position fen {start}", "eval"])
         check(evals(e, path, [doomed]) == [-15000], "a doomed king is lost with a net too")
         body, h = nets[0][2], 32
         flipped = bytearray(body)
@@ -282,8 +282,22 @@ def main():
         out = ask(e, [f"setoption name EvalFile value {nets[0][1]}",
                       "setoption name EvalFile value <empty>", f"position fen {start}", "eval",
                       "bench"])
-        sig = open(os.path.join(ROOT, "tests", "bench_signature.txt")).read().split()[0]
+        sig = open(os.path.join(ROOT, "tests", "bench_hand_signature.txt")).read().split()[0]
         check(out[:1] == hand and f"Nodes searched: {sig}" in out, "<empty> is the hand-written eval again")
+
+        # the net in the engine is the file in nets/, and what it starts with
+        net = re.search(r"^NET\s*:=\s*(\S+)", open(os.path.join(ROOT, "Makefile")).read(), re.M)[1]
+        see = [f"position fen {start}", "eval", "bench"]
+        no_speed = lambda out: [l for l in out if not l.startswith(("nps", "time"))]
+        want = no_speed(ask(e, [f"setoption name EvalFile value {os.path.join(ROOT, net)}"] + see))
+        check(len(want) == 2 and want[:1] != hand, f"{net} loads: {want}")
+        for b in engines:
+            check(no_speed(ask(b, see)) == want, f"{os.path.basename(b)} starts with {net}")
+        check(no_speed(ask(e, [f"setoption name EvalFile value {first}",
+                               "setoption name EvalFile value <builtin>"] + see)) == want,
+              "<builtin> is the built-in net again")
+        check("option name EvalFile type string default <builtin>" in ask(e, ["uci"]),
+              "uci names <builtin> as the default")
     print(f"nnue: {'FAILED' if fails else 'all passed'}")
     sys.exit(1 if fails else 0)
 

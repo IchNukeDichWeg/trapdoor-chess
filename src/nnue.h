@@ -107,6 +107,8 @@ typedef struct {
 } NNState;
 
 int nnue_load(const char *path, char *err, int errlen);   /* 1 = ok, else no net */
+#define NN_BUILTIN "<builtin>"                             /* its name in EvalFile */
+int nnue_load_builtin(char *err, int errlen);              /* the net in the engine itself */
 void nnue_unload(void);
 /* Both kings must be on the board. ply (0 to NN_MAX_PLY - 1) only helps to find
  * a sum to start from, so any value gives the same score. */
