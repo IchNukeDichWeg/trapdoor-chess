@@ -325,7 +325,7 @@ different number of pieces (72 of 188,492 positions disagreed).
 
 ## Training data and the tuner (M5)
 
-`datagen PATH GAMES SEED NODES [decided] [openings]` plays self-play games
+`datagen PATH GAMES SEED NODES [decided] [openings] [balanced] [forced]` plays self-play games
 into one file: 6-10
 random moves from the start position, then a search of NODES nodes per
 move. The rules end the game. The one extra is the referee's draw for bare
@@ -358,7 +358,7 @@ The rates are low, because in such a short run some workers finish early.
 With all workers busy to the end, 10,000 nodes with the net gave 4,060
 positions per second over 70 seconds. No game was a copy of another one.
 
-Two options are off by default and change nothing else in a game:
+Four options are off by default. The first three leave the rest of a game as it is:
 
 - `--stop-decided` (`decided` in the engine) ends a game when both sides have
   seen 1,000 cp or more for the same side over 6 plies in a row after the
@@ -383,6 +383,17 @@ side.
 
 The fit on 120,000 games (6.2M usable positions) is `EVAL_WEIGHTS_TUNED` in
 `src/eval_weights.h`. The UCI option `TunedEval` switches between the two
+- `--balanced` (`balanced`) drops three of four games whose first search sees more
+  than 300 cp for one side. In `data/v2` that was 36 % of 12,200 games, and the better
+  side scored 97.8 % in them, so they say little about the phase before the
+  drop, where the net is weakest. Every fourth stays, because the net must
+  know big advantages too.
+- `--skip-forced` (`forced`) plays the only legal move out of a check without a search:
+  1.2 % of the searches of `data/v2`. Training leaves positions in check out, so no
+  sample is lost. The skipped search no longer fills the hash table, so the moves
+  after it can differ.
+
+Nobody has trained a net on data from the last two yet (22.12.2026).
 tables. It is on since the SPRT against the hand weights on 19.12.2026, and
 a fixed run of 1,000 pairs at 50,000 nodes per move gave +128.95 +/- 12.25
 Elo (docs/results.md). The tuner still starts from the hand weights.

@@ -28,8 +28,10 @@ number alone choose the random opening moves, so both would play from the same
 openings. --same-seed allows it.
 
 --stop-decided ends most games once the winner is clear, and --score-openings
-searches the random opening positions of some games (src/datagen.c). A second run
-in the same directory is refused while the first one is going.
+searches the random opening positions of some games (src/datagen.c). --balanced drops
+three of four games in which the random opening already gave one side more than 300 cp.
+--skip-forced plays an only move out of check without a search. A second run in the
+same directory is refused while the first one is going.
 """
 
 import argparse
@@ -74,12 +76,23 @@ def bench(engine, net):
     return int(out.split("Nodes searched:")[1].split()[0])
 
 
-def knows_options(engine):
+def knows_options(engine, words):
     """Engines from before 20.12.2026 skip the options without a word, and
     their bench is the same. 0 games is an error that shows what they know."""
     out = subprocess.run([engine, "datagen none 0 1 1"], capture_output=True, text=True,
                          timeout=120).stdout
-    return "[decided] [openings]" in out
+    return all(f"[{w}]" in out for w in words)
+
+
+# option of this script, its key in meta.json, the word of the datagen command
+OPTIONS = [("--stop-decided", "stop_decided", "decided"),
+           ("--score-openings", "score_openings", "openings"),
+           ("--balanced", "balanced", "balanced"),
+           ("--skip-forced", "skip_forced", "forced")]
+
+
+def words_of(a):
+    return [word for _, key, word in OPTIONS if getattr(a, key)]
 
 
 class Run:
@@ -122,8 +135,7 @@ class Run:
                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
             self.procs.add(p)
         seed = self.a.seed * 1000000 + shard
-        words = "".join(f" {w}" for w, on in (("decided", self.a.stop_decided),
-                                              ("openings", self.a.score_openings)) if on)
+        words = "".join(f" {w}" for w in words_of(self.a))
         use = eval_line(self.engine, self.net if self.net_hash else None)
         p.stdin.write(f"{use}setoption name Hash value {HASH_MB}\n"
                       f"datagen {part} {GAMES_PER_SHARD} {seed} {self.a.nodes}{words}\nquit\n")
@@ -167,8 +179,8 @@ def main():
     ap.add_argument("--accept-engine", action="store_true",
                     help="go on with another binary that has the same bench")
     ap.add_argument("--net", help="a .nnue file; without it the hand-written eval plays")
-    ap.add_argument("--stop-decided", action="store_true")
-    ap.add_argument("--score-openings", action="store_true")
+    for option, _, _ in OPTIONS:
+        ap.add_argument(option, action="store_true")
     a = ap.parse_args()
     a.engine = os.path.abspath(a.engine)
     if " " in a.dir:
@@ -190,8 +202,8 @@ def main():
             engine = f.read()
     except OSError as e:
         sys.exit(f"--engine: {e}")
-    if (a.stop_decided or a.score_openings) and not knows_options(a.engine):
-        sys.exit(f"{a.engine} is older than --stop-decided and --score-openings")
+    if words_of(a) and not knows_options(a.engine, words_of(a)):
+        sys.exit(f"{a.engine} is older than " + " or ".join(o for o, k, _ in OPTIONS if getattr(a, k)))
     net = None
     if a.net is not None:       # an empty name is an error too, not "no net"
         try:
@@ -201,7 +213,7 @@ def main():
             sys.exit(f"--net: {e}")
     meta = {"format": 1, "nodes": a.nodes, "seed": a.seed, "hash_mb": HASH_MB,
             "games_per_shard": GAMES_PER_SHARD, "bench": bench(a.engine, a.net),
-            "stop_decided": a.stop_decided, "score_openings": a.score_openings,
+            **{key: getattr(a, key) for _, key, _ in OPTIONS},
             "engine": hashlib.sha256(engine).hexdigest(),
             "net": None if net is None else hashlib.sha256(net).hexdigest()}
     if file_hash(a.engine) != meta["engine"]:   # the bench belongs to another build
@@ -233,9 +245,9 @@ def main():
 
     if os.path.exists(mpath):
         try:
-            # v1 and v2 are older than these keys
-            old = {"engine": meta["engine"], "net": None, "stop_decided": False,
-                   "score_openings": False, **json.load(open(mpath))}
+            # v1 and v2 are older than some of these keys
+            old = {"engine": meta["engine"], "net": None, **{key: False for _, key, _ in OPTIONS},
+                   **json.load(open(mpath))}
         except ValueError:
             sys.exit(f"{mpath} is damaged")
         if a.accept_engine:

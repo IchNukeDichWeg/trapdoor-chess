@@ -1,6 +1,6 @@
 /* datagen.c -- the datagen command: self-play games into one data file.
  *
- *   datagen PATH GAMES SEED NODES [decided] [openings]
+ *   datagen PATH GAMES SEED NODES [decided] [openings] [balanced] [forced]
  *
  * Every game starts from the start position with 6-10 random legal moves and
  * then both sides search NODES nodes per move. Only the rules end a game,
@@ -15,11 +15,18 @@
  * searched too. The move stays random; the record gets the score. Without
  * this no search ever starts with a countdown above 18. It makes real data for
  * 19 and 20; above that too few different positions exist for a net.
- * Neither option changes the moves or scores of the rest of a game.
+ * Neither of these two changes the moves or scores of the rest of a game.
+ * balanced: a game whose first search sees more than BALANCED_CP for a side is
+ * dropped and the next one starts; one in KEPT_LOPSIDED stays, so the data still
+ * shows big advantages. The games that stay are those of a run without the word.
+ * forced: in check with one legal move there is nothing to search. The move is
+ * played with the score of the position before, seen from the other side, and
+ * depth 1. The trainer leaves positions in check out anyway. The searches after it
+ * find other entries in the hash table, so the rest of the game can differ.
  *
  * A game depends only on SEED and its number, counting the games an opening
- * ended early (the hash and the histories are cleared before each), so the
- * same arguments and Hash give the same file.
+ * ended early and those balanced dropped (the hash and the histories are cleared
+ * before each), so the same arguments and Hash give the same file.
  * Lines: "datagen game G positions P" after every game, and "datagen done G
  * games P positions" at the end; a run without the last line is incomplete.
  * tools/datagen.py runs this on many cores. */
@@ -43,6 +50,13 @@
 #define DECIDED_PLIES 6
 #define FULL_GAMES 5
 #define SCORED_OPENINGS 4
+/* The first search saw more than this in 36 % of 12,200 games of data/v2, and the
+ * better side then scored 97.8 % (22.12.2026, I-13 in docs/hunt.md). */
+#define BALANCED_CP 300
+#define KEPT_LOPSIDED 4
+
+enum { DECIDED = 1, OPENINGS = 2, BALANCED = 4, FORCED = 8 };
+static const char *const WORDS[] = {"decided", "openings", "balanced", "forced"};
 
 static uint64_t next_random(uint64_t *state)   /* splitmix64 */
 {
@@ -69,10 +83,11 @@ static int noisy(const Pos *p, Move m)
 }
 
 /* One game into pos[] and rec[]. Returns the number of records, or 0 when
- * the random opening already ended the game (or it ran out of plies). */
-static int play(uint64_t *rng, uint64_t nodes, int decided, int openings, Pos *pos, Record *rec,
-                int *result)
+ * the random opening already ended the game, it ran out of plies, or balanced
+ * dropped it. words: the options, a sum of the enum above. */
+static int play(uint64_t *rng, uint64_t nodes, int words, Pos *pos, Record *rec, int *result)
 {
+    int decided = words & DECIDED, openings = words & OPENINGS;
     char err[128];
     int run = 0;                     /* plies in a row; the sign is the side */
     uint64_t own = *rng ^ 0x5851F42D4C957F2DULL;   /* the options leave *rng alone */
@@ -80,6 +95,7 @@ static int play(uint64_t *rng, uint64_t nodes, int decided, int openings, Pos *p
         decided = 0;
     if (next_random(&own) % SCORED_OPENINGS)
         openings = 0;
+    int balanced = next_random(&own) % KEPT_LOPSIDED && words & BALANCED;
     int term, n = 0, opening = MIN_RANDOM + (int)(next_random(rng) % (MAX_RANDOM - MIN_RANDOM + 1));
     Limits lim = {.nodes = nodes, .wtime = -1, .btime = -1};
     pos_set_fen(&pos[0], START_FEN, err, sizeof err);
@@ -107,10 +123,19 @@ static int play(uint64_t *rng, uint64_t nodes, int decided, int openings, Pos *p
         } else {
             if (n == opening && openings)
                 search_clear();   /* the game goes on as without the option */
-            SearchResult s = search_run(pos, n, &lim, 0);
-            r->move = s.best;
-            r->score = (int16_t)s.score;
-            r->depth = (uint8_t)(s.depth < 1 ? 1 : s.depth);
+            Move ml[MAX_MOVES];
+            if (words & FORCED && n > opening && pos[n].checkers && gen_legal(&pos[n], ml) == 1) {
+                r->move = ml[0];
+                r->score = (int16_t)-rec[n - 1].score;
+                r->depth = 1;
+            } else {
+                SearchResult s = search_run(pos, n, &lim, 0);
+                r->move = s.best;
+                r->score = (int16_t)s.score;
+                r->depth = (uint8_t)(s.depth < 1 ? 1 : s.depth);
+            }
+            if (balanced && n == opening && abs(r->score) > BALANCED_CP)
+                return 0;
         }
         if (decided && n >= opening && !pos[n].countdown) {
             int white = pos[n].side == WHITE ? r->score : -r->score;
@@ -131,21 +156,23 @@ void cmd_datagen(char *args)
     char path[1024];
     long long games, nodes;
     unsigned long long seed;
-    int used = 0, decided = 0, openings = 0;
+    int used = 0, words = 0;
     int ok = sscanf(args, "%1023s %lld %llu %lld%n", path, &games, &seed, &nodes, &used) == 4 &&
              games >= 1 && games <= 0xFFFFFFFFLL && nodes >= 1;
     char *save = 0;
     for (char *w = ok ? strtok_r(args + used, " \t\r\n", &save) : 0; w;
          w = strtok_r(0, " \t\r\n", &save)) {
-        if (!strcmp(w, "decided"))
-            decided = 1;
-        else if (!strcmp(w, "openings"))
-            openings = 1;
-        else
+        int i = 0;
+        while (i < 4 && strcmp(w, WORDS[i]))
+            i++;
+        if (i == 4)
             ok = 0;
+        else
+            words |= 1 << i;
     }
     if (!ok) {
-        printf("info string error datagen needs PATH GAMES SEED NODES [decided] [openings]\n");
+        printf("info string error datagen needs PATH GAMES SEED NODES [decided] [openings] "
+               "[balanced] [forced]\n");
         return;
     }
     FILE *f = fopen(path, "wbx");   /* never overwrite data */
@@ -167,9 +194,9 @@ void cmd_datagen(char *args)
     base = next_random(&base);
     for (long long k = 0; g < games; k++) {
         uint64_t rng = base + (uint64_t)k * 0xD1342543DE82EF95ULL;
-        int result, n = play(&rng, (uint64_t)nodes, decided, openings, pos, rec, &result);
+        int result, n = play(&rng, (uint64_t)nodes, words, pos, rec, &result);
         if (!n)
-            continue;   /* decided inside the random opening */
+            continue;   /* over inside the random opening, or dropped */
         for (int i = 0; i < n; i++) {
             int side = REC_SIDE(&rec[i]);
             int res = result == RES_DRAW ? 1 : (result == RES_WHITE) == (side == WHITE) ? 2 : 0;

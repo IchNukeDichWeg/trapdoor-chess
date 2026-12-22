@@ -10,13 +10,17 @@ records carry. Also: 6-10 random opening moves per game, the same arguments
 give the same bytes (also after another search), another seed gives other
 games, and an existing file is never overwritten.
 
-The two options must not change anything else, so their games are compared
-with the games of the plain file:
+The options must not change anything else, so their games are compared with the
+games of the plain file:
   decided   a game is the start of the plain game. It stops at the 6th ply in a
             row with 1,000 cp or more for one side after the drop, never
             elsewhere, and that side has won; some games go on to the end;
   openings  only opening records of some games differ. Their score and the
-            capture flag equal those of `go` on the same positions.
+            capture flag equal those of `go` on the same positions;
+  balanced  the games are those of the plain file in the same order, and every
+            missing one starts with more than 300 cp for a side; some of those stay;
+  forced    a game is the plain game up to the first only move out of check. Such a
+            record has depth 1 and the score of the one before, turned round.
 
 The last part runs tools/datagen.py on the first build with a random net:
 the shard must have the bytes the engine writes with that net loaded, and
@@ -190,6 +194,33 @@ def options(path, tmp, plain):
     yield "both options together", both == [o[:len(d)] if len(d) == len(o) else
         [a[:7] + (a[7] & ~6 | b[7] & 6,) + a[8:] for a, b in zip(o, d)]
         for o, d in zip(games, read(os.path.join(tmp, "decided")))]
+
+    same = lambda g: [r[:2] + r[3:] for r in g]       # without the number of the game
+    games, k, dropped, kept, bad = make("balanced", "balanced"), 0, 0, 0, 0
+    for p in plain:
+        far = abs(next(r for r in p if r[10])[3]) > 300
+        if k < len(games) and same(games[k]) == same(p):
+            k += 1
+            kept += far
+        else:
+            dropped += 1
+            bad += not far
+    yield f"balanced: {dropped} games dropped, {bad} of them wrong, {kept} lopsided ones kept", \
+        not bad and dropped > kept > 0 and len(games) == GAMES
+
+    games, bad, forced = make("forced", "forced"), 0, 0
+    for p, f in zip(plain, games):
+        bad += check_game(f) is not None
+        g, only = td.Game(), []
+        for i, r in enumerate(f):
+            if i and r[10] and f[i - 1][10] and g.pos.in_check() and len(list(g.pos.legal_moves())) == 1:
+                only.append(i)
+                bad += r[10] != 1 or r[3] != -f[i - 1][3]
+            g.push_uci(td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63) + " nbrq"[r[4] >> 12].strip())
+        n = only[0] if only else len(p)
+        bad += list(map(strip, f[:n])) != list(map(strip, p[:n]))
+        forced += len(only)
+    yield f"forced: {forced} only moves out of check, {bad} wrong", not bad and forced > 10
     yield "an unknown option is refused", str(make("other", "dcided")).startswith("info string error")
 
 
@@ -250,7 +281,7 @@ def driver(engine, tmp):
     rc_plain, (plain, _) = start("plain", None)
     old = os.path.join(tmp, "plain", "meta.json")       # as data/v1 has it
     short = {k: v for k, v in json.load(open(old)).items()
-             if k not in ("engine", "net", "stop_decided", "score_openings")}
+             if k not in ("engine", "net", "stop_decided", "score_openings", "balanced", "skip_forced")}
     with open(old, "w") as f:
         json.dump(short, f)
     shutil.copytree(os.path.join(tmp, "with"), os.path.join(tmp, "rebuilt"))
@@ -276,6 +307,10 @@ def driver(engine, tmp):
         f.write(f"#!/bin/sh\nif [ $# -gt 0 ]; then \"{engine}\" \"$@\" | sed 's/ .decided. .openings.//'\n"
                 f"else sed '/^datagen/s/ decided//;/^datagen/s/ openings//' | \"{engine}\"; fi\n")
     os.chmod(deaf, 0o755)
+    half = os.path.join(tmp, "half")    # the one of 20.12.2026 knows two of them
+    with open(half, "w") as f:
+        f.write(f"#!/bin/sh\n\"{engine}\" \"$@\" | sed 's/ .balanced. .forced.//'\n")
+    os.chmod(half, 0o755)
     changes = shutil.copy(nets[0], os.path.join(tmp, "changes.nnue"))
     refused = "use another directory"
     checks = {
@@ -321,6 +356,12 @@ def driver(engine, tmp):
             == (0, [by_hand(None, 0, "decided"), None]),
         "--score-openings": start("score", None, words=["--score-openings", "--same-seed"])
             == (0, [by_hand(None, 0, "openings"), None]),
+        "--balanced": start("level", None, words=["--balanced", "--same-seed"])
+            == (0, [by_hand(None, 0, "balanced"), None]),
+        "--skip-forced": start("skip", None, words=["--skip-forced", "--same-seed"])
+            == (0, [by_hand(None, 0, "forced"), None]),
+        "an engine that knows only the older options is refused":
+            start("by_half", None, engine=half, words=["--stop-decided", "--balanced"], says="is older than"),
         "an engine that ignores the options is refused":
             all(start("by_deaf", None, engine=deaf, words=[w], says="is older than")
                 for w in ("--stop-decided", "--score-openings"))

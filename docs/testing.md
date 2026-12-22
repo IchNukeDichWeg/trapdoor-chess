@@ -153,6 +153,10 @@ taken from the random move. This run also showed that "bare kings play on" was
 no longer caught, because no test game had such an end since the openings got
 longer. The suite now replays a second file that has five of them.
 `tests/test_texel.py` runs the tuner's self-test,
+
+`balanced` may only leave out games that start with more than 300 cp for a side, and
+some of those must stay. With `forced` a game is the plain one up to the first
+only move out of a check, and such a record has the turned score of the one before.
 which compares the trace with the eval on every position and has to find
 hidden weights again, and feeds it six damaged files, which it must refuse.
 
