@@ -1,6 +1,6 @@
 """tools/gen_tactics.py -- the drop tactics suite (gate 4.5), proved by the oracle.
 
-    python3 tools/gen_tactics.py tests/fixtures/tactics.epd --games 3000 --seed 1
+    python3 tools/gen_tactics.py tests/fixtures/tactics.json --games 300 --seed 1 --max-nodes 20000
 
 Positions 1-4 plies before the drop come from seeded random games (80 % of
 moves toward the centre, as in the fuzz). For each, the oracle searches

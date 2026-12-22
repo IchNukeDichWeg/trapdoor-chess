@@ -6,7 +6,8 @@
  *
  * M4 features, each behind a UCI option (OPTS below, with its verdict).
  * An option is on only if its SPRT accepted it; with all of them off (and
- * QsDropAll on, PruneGuardCD 2) the search is node-identical to the M3 core.
+ * QsDropAll on, TunedEval off, PruneGuardCD 2) the search was node-identical to
+ * the M3 core up to m6b (bench 4,231,203); 4,231,923 since the staged move list.
  * Starting values come from Pygin's csearch.c and are not re-tuned here.
  * Drop rules for all of them (PROMPT 5.2):
  *   - no null move at countdown 1-4: a null move also takes a ply off the
@@ -18,10 +19,8 @@
  * Drop awareness:
  *   - A king that fell is terminal at that ply (pos->result), checked
  *     before mate and stalemate, the same order as the rules.
- *   - Quiescence searches every move, not only captures, when the next move
- *     (QsDropAll, off by default since its SPRT)
- *     triggers the drop (countdown 1): any move crosses it, and the rim
- *     pieces and kings it removes decide the line.
+ *   - With QsDropAll (off since its SPRT) quiescence searches every move, not
+ *     only captures, when the next one triggers the drop (countdown 1).
  *   - Before the drop a quiet move from a rim square to an inner square
  *     gets an ordering bonus that grows as the countdown shrinks.
  *   - Repetition uses rkey, which ignores the countdown (rule: threefold

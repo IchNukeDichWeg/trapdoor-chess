@@ -324,8 +324,7 @@ static int parse_depth(const char *s)
     return (int)d;
 }
 
-/* M2 placeholder until the search lands (M3): a reproducible random legal
- * move, chosen from the position's TT key, the game length and RandomSeed,
+/* Player random: a reproducible random legal move, chosen from the position's TT key, the game length and RandomSeed,
  * so the match runner has two engines to play. */
 static uint64_t mix(uint64_t x)
 {

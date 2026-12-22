@@ -1,8 +1,10 @@
 # Correctness gates
 
 `make test` builds release, debug (asserts on), sanitize (address and
-undefined-behaviour sanitizers) and race (thread sanitizer) and runs every suite below. It must pass
-before every commit. About 65 s on an Apple M5 Pro (18 cores). `make
+undefined-behaviour sanitizers), race (thread sanitizer), plain (no vector code) and the
+two tools in C, and runs every suite below. It must pass
+before every commit. With the suites side by side it took 2 min 12 s on an Apple M5
+Pro (18 cores, 22.12.2026, builds included). `make
 test-full` runs everything in `make test`, plus the oracle's `--full` mode,
 full-depth perft and divide on the debug build, and 50,000 fuzz games.
 

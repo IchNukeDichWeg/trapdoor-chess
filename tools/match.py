@@ -1,7 +1,8 @@
 """tools/match.py -- engine-vs-engine matches refereed by the oracle.
 
     python3 tools/match.py ENGINE_A ENGINE_B --openings OPENINGS.epd \\
-        --pairs 1000 --go "go nodes 5000" --workers 0 [--sprt 0 4] [--json out.json]
+        --pairs 1000 --go "go nodes 5000" --workers 0 [--sprt 0 4] [--json out.json] \\
+        [--a-opt Name=Value] [--b-opt Name=Value] [--state FILE]
 
 Every opening is played twice with colours swapped (a pair). The referee is
 the oracle's Game (oracle/trapdoor.py), so no result can come from engine
@@ -11,7 +12,7 @@ crash, or no reply within --timeout seconds loses the game for that engine.
 Adjudication on top of the oracle's rules (the drop, mate, stalemate,
 threefold, 50-move): after the drop, bare kings or king and one minor piece
 against a bare king is a draw ("Insufficient material"; chess.com's rule is
-unverified, PLAN.md says to score it as a draw). Before the drop it is not,
+unverified, the private plan of the project says to score it as a draw). Before the drop it is not,
 because a king can still fall. A game longer than --max-plies is a draw.
 
 Scoring: W/D/L from A's side, the pentanomial count of the pairs (LL, LD,

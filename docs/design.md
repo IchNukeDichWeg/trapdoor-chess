@@ -78,19 +78,21 @@ makes every legal move, so the fuzz checks every child position too.
 ## Search (M3)
 
 `src/search.c`: iterative deepening, PVS alpha-beta, quiescence, a TT
-keyed with the countdown (16-byte entries, depth-preferred replacement,
-mate scores stored relative to the node), mate-distance pruning, and move
+keyed with the countdown (16-byte entries; another position always replaces
+the one in its slot, the same position only with an exact score or from the same or a greater depth; mate
+scores stored relative to the node), mate-distance pruning, and move
 ordering by TT move, MVV-LVA, killers, history and a rescue bonus.
-No pruning or reductions yet: M4 adds them one toggle at a time, each with
-its own SPRT.
+M3 had no pruning and no reductions. M4 added them one toggle at a time, each with
+its own SPRT (next section). "PROMPT" and its section numbers, here and in the
+source, mean the project's private specification, which is not in this repository.
 
 How the search handles the drop:
 
 - A king that fell is terminal at that ply, checked before mate and
   stalemate, in the same order as the rules. Both kings falling is a draw.
-- Quiescence searches every move, not just captures, when the next move
-  triggers the drop (countdown 1): any move crosses it, and what the drop
-  removes decides the line.
+- With `QsDropAll` quiescence searches every move, not just captures, when the
+  next move triggers the drop (countdown 1). M3 did that; the option lost its
+  match and is off.
 - Before the drop, a quiet move from a rim square to an inner square gets an
   ordering bonus that grows as the countdown shrinks.
 - Repetition uses the repetition key, which leaves out the countdown, as
@@ -131,8 +133,9 @@ Every feature from PROMPT 5.2 has its own UCI option (`uci` lists them).
 The defaults follow the campaign of 18.12.2026 (docs/results.md): on
 unless REJECTED or NULL. CheckExt, Improving and ProbCut are off,
 NullMinCD stays 5, PruneGuardCD is 1, and QsDropAll is off. With every
-option off, QsDropAll on and PruneGuardCD 2, the search is the M3 core,
-node for node. Starting values come from Pygin's
+option off (`TunedEval` too), QsDropAll on and PruneGuardCD 2, the search was the
+M3 core node for node up to m6b (`bench` 4,231,203). The staged move list made it
+4,231,923. Starting values come from Pygin's
 `csearch.c` and are not tuned here. The engine answers an option name it
 does not know with `info string error unknown option`, and the match runner
 stops on that, because a misspelt name would leave two identical engines
@@ -162,6 +165,20 @@ playing and the test would read as NULL.
 | `Singular` | extend the TT move when every other move fails below TT score - 2 x depth; multicut | depth >= 6 |
 | `PruneGuardCD` | no RFP, futility, LMP, SEE pruning, ProbCut, delta or QsSEE while the countdown is 1 to this | 1 (started at 2) |
 | `QsDropAll` | quiescence searches every move at countdown 1 (the M3 behaviour) | off since the campaign |
+
+Round M9 adds these, all off until their match (`tools/campaign.py`, TESTS_M9):
+
+| Option | What it does |
+|---|---|
+| `ThreatHist` | quiet history split by whether the enemy attacks the from and the to square |
+| `DeadDraw` | king and minor piece against king scores 0 after the drop, and two knights get a leaf score of 0 |
+| `BadCaptLast` | captures that lose material by SEE come after the quiet moves |
+| `LMRCapt` | late captures are reduced too |
+| `QsCorr` | the stand-pat score of quiescence uses the correction history |
+| `CorrKing` | a score that means a lost king does not teach the correction history |
+| `ClockEval` | the eval shrinks as the 50-move clock runs |
+| `MarginPct` | all pruning margins of RFP and futility in percent (100) |
+| `TTBucket` | four hash table slots per key, entries of older searches go first |
 
 How they meet the drop:
 

@@ -37,7 +37,10 @@ it is in. Node-identical speedups must keep the bench signature.
 |------|----------|
 | `src/` | the engine, C11 |
 | `oracle/` | the reference move generator in pure Python and its tests |
-| `tools/` | referee, match runner, SPRT, datagen driver, tuner, trainer (Python) |
+| `tools/` | referee and match runner (`match.py`), match rounds (`campaign.py`), SPRT, speed comparison (`speed.py`), datagen driver, trainer, browser page (`play.py`), `freeze.sh`; the tuner is C (`texel.c`) |
+| `openings/` | opening files of the matches |
+| `campaigns/` | the results of every match round |
+| `engines/` | frozen engines of the milestones, made by `tools/freeze.sh` (not in git) |
 | `tests/` | correctness suites that check the engine against the oracle |
 | `nets/` | NNUE weights |
 | `docs/` | rules, design notes, test gates, measured results |
@@ -64,13 +67,12 @@ python3 -m pip install -r requirements.txt
 make test
 ```
 
-`make test` builds the release, debug and sanitize engines and runs every
+`make test` builds the engine in six variants and runs every
 correctness suite: the oracle's own tests, FEN input checks, perft, perft
 divides against the oracle on 266 positions around the drop, 10,000 random
 games played through the oracle and all three builds side by side, the
 bench signature, and the net code against a second implementation. It must
-pass before each commit. It takes about 75 s on an Apple M5 Pro with the
-suites side by side.
+pass before each commit.
 `docs/testing.md` lists what each suite checks and which planted bugs it
 catches.
 
@@ -83,6 +85,11 @@ Build targets:
 | `make debug` | `build/trapdoor-debug`, asserts on |
 | `make sanitize` | `build/trapdoor-sanitize`, address and undefined-behaviour sanitizers |
 | `make race` | `build/trapdoor-race`, thread sanitizer |
+| `make plain` | `build/trapdoor-plain`, without the vector code of the net |
+| `make texel` | `build/texel`, the tuner of the hand-written eval |
+| `make nnuedata` | `build/libnnuedata.so`, training positions for `tools/train.py` |
+| `make test-full` | everything in `make test`, deeper on the debug build, with 50,000 fuzz games |
+| `make clean` | removes `build/` |
 | `make pgo` | `build/trapdoor-pgo`, profile-guided, trained on `bench` and on searches with a net of random weights |
 
 ## Using it
@@ -128,11 +135,11 @@ make nnuedata
 ```
 
 ```bash
-python3 tools/train.py pack data/v1 data/v1.pack
+python3 tools/train.py pack data/v1 data/v2 data/v12.pack
 ```
 
 ```bash
-python3 tools/train.py run data/v1.pack --name v1
+python3 tools/train.py run data/v12.pack --name v12k200
 ```
 
 The net lands in `nets/`, with its hash in the name, and the UCI option

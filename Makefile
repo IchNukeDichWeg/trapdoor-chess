@@ -9,7 +9,7 @@
 #   make pgo        profile-guided build (bench and a net) -> build/trapdoor-pgo (clang only)
 #   make texel      the eval tuner (tools/texel.c)         -> build/texel
 #   make nnuedata   training positions for tools/train.py   -> build/libnnuedata.so
-#   make test       every correctness suite; run before each commit (~90 s)
+#   make test       every correctness suite; run before each commit
 #                   (add each new suite under tests/ to this target)
 #   make test-full  everything in test, deeper on the debug build, 50,000 fuzz games
 #

@@ -7,10 +7,10 @@ generalized sequential probability ratio test via empirical likelihood, per
 Michel Van den Bergh's GSPRT write-up -- the method Fishtest also uses).
 Until 22.12.2026 the normalized model took the deviation of the sample, which is
 right only for a small Elo difference: 0/0/0/0/300 had an LLR of 0. It now belongs
-to the fitted distribution (t_value_mle below). It lets a match.py run STOP EARLY the moment a change is provably good or provably
-bad, instead of always playing the full game budget. On a 223-worker server
-that is most of the CPU/money saving -- an obvious winner (or loser) is decided
-in a fraction of the games; only genuinely borderline changes run to the cap.
+to the fitted distribution (t_value_mle below).
+
+It lets a match.py run stop as soon as a change is shown to be good or bad; only
+borderline changes run to the cap.
 
 WHAT IT COMPUTES
 ----------------
@@ -35,10 +35,6 @@ ELO MODELS (the same two offered by Fishtest's sprt_calc calculator)
   pentanomial pair distribution, so the bound self-corrects for draw rate.
   This is the scale of the sprt_calc "Normalized" model AND of its elo-0/elo-1
   fields -- so `--elo1 2` here means exactly what it means on that page.
-  (match.py's printed "Normalized Elo" is on THIS scale as of FB-54,
-  2026-07-26. It used to omit the sqrt(2) and read a factor 1.414 larger;
-  every "norm" figure quoted from before that date needs dividing by 1.414
-  to compare with a new one.)
 * "logistic": classic BayesElo-style, elo -> score = 1/(1 + 10^(-elo/400)).
 
 The statistics (GSPRT via empirical likelihood) are the published method
