@@ -225,7 +225,7 @@ def driver(engine, tmp):
         os.chmod(path, 0o755)
         return path
 
-    def start(name, net, games=200, engine=engine, says="", words=()):
+    def start(name, net, games=200, engine=engine, says="", words=("--same-seed",)):
         out = os.path.join(tmp, name)
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "datagen.py"), out,
                             "--games", str(games), "--nodes", "60", "--engine", engine,
@@ -304,6 +304,9 @@ def driver(engine, tmp):
                   "changed during the run"),
         "a damaged net is refused": start("bad", nets[2], says="wrong size")
             and not os.path.exists(os.path.join(tmp, "bad")),
+        "the seed of a directory beside it is refused":
+            start("twin", None, words=[], says="the same openings")
+            and not os.path.exists(os.path.join(tmp, "twin")),
         "a net that does not exist is refused": start("none", nets[2] + "x", says="--net:"),
         "an empty net name is refused": start("none", "", says="--net:"),
         "a net file that changes during the run has no effect":
@@ -314,9 +317,9 @@ def driver(engine, tmp):
                   "changed during the run"),
         "the same net goes on, also from another place":
             start("with", moved, 400) == (0, [with_net, by_hand(nets[0], 1)]),
-        "--stop-decided": start("stop", None, words=["--stop-decided"])
+        "--stop-decided": start("stop", None, words=["--stop-decided", "--same-seed"])
             == (0, [by_hand(None, 0, "decided"), None]),
-        "--score-openings": start("score", None, words=["--score-openings"])
+        "--score-openings": start("score", None, words=["--score-openings", "--same-seed"])
             == (0, [by_hand(None, 0, "openings"), None]),
         "an engine that ignores the options is refused":
             all(start("by_deaf", None, engine=deaf, words=[w], says="is older than")

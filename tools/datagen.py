@@ -1,8 +1,8 @@
 """tools/datagen.py -- self-play data on many cores.
 
     python3 tools/datagen.py data/m5 --games 150000 --nodes 5000
-    python3 tools/datagen.py data/v1 --until 14:00 --nodes 20000
-    python3 tools/datagen.py data/v2 --until 07:00 --nodes 20000 --net nets/NAME.nnue
+    python3 tools/datagen.py data/v1 --until 14:00 --nodes 20000 --seed 3
+    python3 tools/datagen.py data/v2 --until 07:00 --nodes 20000 --seed 2 --net nets/NAME.nnue
 
 Writes DIR/shard_00000.tdd, shard_00001.tdd, ... with GAMES_PER_SHARD games
 each (format: src/data.h). Every shard has its own seed, made from --seed
@@ -22,6 +22,10 @@ the same bench go on, for the same source built by another compiler.
 The engine is copied to DIR/engine and --net to DIR/net.nnue, and only the copies
 run: every shard starts a new engine, so a `make` or a changed net during the run
 would otherwise mix two of them. The copies are checked before every shard.
+
+A new directory must not repeat the --seed of one beside it: seed, shard and game
+number alone choose the random opening moves, so both would play from the same
+openings. --same-seed allows it.
 
 --stop-decided ends most games once the winner is clear, and --score-openings
 searches the random opening positions of some games (src/datagen.c). A second run
@@ -148,6 +152,8 @@ def main():
     ap.add_argument("--until", metavar="HH:MM")
     ap.add_argument("--nodes", type=int, default=5000)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--same-seed", action="store_true",
+                    help="allow the seed of another directory beside this one")
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
     ap.add_argument("--accept-engine", action="store_true",
@@ -192,6 +198,16 @@ def main():
             "net": None if net is None else hashlib.sha256(net).hexdigest()}
     if file_hash(a.engine) != meta["engine"]:   # the bench belongs to another build
         sys.exit(f"{a.engine} changed while it was checked; start again")
+    if not a.same_seed and not os.path.exists(os.path.join(a.dir, "meta.json")):
+        here = os.path.abspath(a.dir)
+        for other in sorted(glob.glob(os.path.join(glob.escape(os.path.dirname(here)), "*", "meta.json"))):
+            try:
+                same = json.load(open(other)).get("seed") == a.seed
+            except (OSError, ValueError, AttributeError):
+                continue
+            if same:
+                sys.exit(f"{os.path.dirname(other)} has --seed {a.seed} too, so the same openings: "
+                         "use another one, or --same-seed")
     os.makedirs(a.dir, exist_ok=True)
     lock = open(os.path.join(a.dir, "lock"), "w")
     try:
