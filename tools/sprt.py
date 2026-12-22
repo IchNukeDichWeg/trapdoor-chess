@@ -85,22 +85,11 @@ def _mean_var(pdf):
     return mean, var
 
 
-def _mle_tilt(pdf, s):
-    """Constrained MLE: the distribution q_i = p_i / (1 + lam*(v_i - s)) whose
-    mean is exactly s, closest in likelihood to the observed pdf. Returns the
-    list of q_i. `lam` is the unique root of g(lam)=sum p_i u_i/(1+lam u_i)=0,
-    monotone-decreasing on the feasible interval -> bisection is exact and
-    can't diverge (unlike a Newton step near the poles)."""
-    a = [v for v, _ in pdf]
-    p = [pr for _, pr in pdf]
-    u = [ai - s for ai in a]
-    umax = max(u)
-    umin = min(u)
-    # feasible lam keeps every (1 + lam*u_i) > 0; s in (0,1) guarantees
-    # umax>0 (from value 1) and umin<0 (from value 0), so the bracket exists.
+def _tilt(p, u):
+    """q_i = p_i / (1 + lam*u_i) with sum q_i*u_i = 0; u needs both signs."""
     tiny = 1e-12
-    lo = -1.0 / umax + tiny        # g(lo+) -> +inf
-    hi = -1.0 / umin - tiny        # g(hi-) -> -inf
+    lo = -1.0 / max(u) + tiny      # g(lo+) -> +inf
+    hi = -1.0 / min(u) - tiny      # g(hi-) -> -inf
 
     def g(lam):
         return sum(pi * ui / (1.0 + lam * ui) for pi, ui in zip(p, u))
@@ -115,19 +104,32 @@ def _mle_tilt(pdf, s):
     return [pi / (1.0 + lam * ui) for pi, ui in zip(p, u)]
 
 
+def _mle_tilt(pdf, s):
+    """Constrained MLE: the distribution q_i = p_i / (1 + lam*(v_i - s)) whose
+    mean is exactly s, closest in likelihood to the observed pdf. Returns the
+    list of q_i. `lam` is the unique root of g(lam)=sum p_i u_i/(1+lam u_i)=0,
+    monotone-decreasing on the feasible interval -> bisection is exact and
+    can't diverge (unlike a Newton step near the poles)."""
+    # feasible lam keeps every (1 + lam*u_i) > 0; s in (0,1) guarantees one u
+    # above 0 (from value 1) and one below (from value 0), so the bracket exists.
+    return _tilt([pr for _, pr in pdf], [v - s for v, _ in pdf])
+
+
 def t_value_mle(pdf, t):
     """The distribution closest to the observed pdf with mean - 0.5 = t * its own
-    standard deviation. Fixed point: tilt to a mean, take the deviation of the
-    result, repeat. t is small (0.016 at 4 Elo), so it settles in a few steps."""
-    sigma = math.sqrt(_mean_var(pdf)[1])
-    for _ in range(100):
-        mean = min(1.0 - 1e-9, max(1e-9, 0.5 + t * sigma))
-        q = _mle_tilt(pdf, mean)
-        new = math.sqrt(_mean_var([(v, x) for (v, _), x in zip(pdf, q)])[1])
-        if abs(new - sigma) < 1e-13:
+    standard deviation, and that mean. As Fishtest's MLE_t_value: the constraint is
+    linearized at the last distribution, deviation included, until it settles.
+    It starts from equal shares, because a sample with one full cell has no
+    deviation to start from."""
+    q = [1.0 / len(pdf)] * len(pdf)
+    for _ in range(200):
+        mean, var = _mean_var([(v, x) for (v, _), x in zip(pdf, q)])
+        sd = math.sqrt(var)
+        u = [v - 0.5 - t * sd * (1.0 + ((mean - v) / sd) ** 2) / 2.0 for v, _ in pdf]
+        old, q = q, _tilt([pr for _, pr in pdf], u)
+        if max(abs(a - b) for a, b in zip(old, q)) < 1e-12:
             break
-        sigma = new
-    return q, mean
+    return q, sum(v * x for (v, _), x in zip(pdf, q))
 
 
 def llr_normalized(counts, elo0, elo1):
@@ -246,7 +248,7 @@ def _selftest():
     for c, want in (([0, 0, 0, 0, 300], 4.8), ([0, 3, 99, 96, 102], 3.400), ([2, 5, 199, 191, 603], 13.401),
                     ([15, 319, 2180, 402, 30], 2.944)):
         got = evaluate(c, elo0=0, elo1=4)["llr"]
-        assert abs(got - want) < (0.06 if want == 4.8 else 0.01), (c, got, want)
+        assert abs(got - want) < (0.06 if want == 4.8 else 0.001), (c, got, want)
         # the same match seen from the other side, with the hypotheses turned round
         back = evaluate(c[::-1], elo0=0, elo1=-4)["llr"]
         assert abs(got - back) < 1e-6, (c, got, back)
