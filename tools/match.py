@@ -41,6 +41,10 @@ refused. With a real clock the workers must stay the same too: they are part of 
 instrument.
 
 Ctrl-C stops the match and prints the result so far (exit code 130).
+
+Every pair starts its engines anew, so the match plays temporary copies of both
+engines, and of the files their options name: a `make` during the match would
+otherwise mix two versions in one result.
 """
 
 import argparse
@@ -51,9 +55,11 @@ import json
 import math
 import multiprocessing as mp
 import os
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -373,6 +379,20 @@ def main():
             setattr(a, side, (getattr(a, side) or []) + [f"NodesTime={a.nodes_time}"])
     if a.clock:   # a long think is no hang; the clock decides first
         a.timeout = max(a.timeout, a.clock[0] + 10)
+
+    # deleted when this process ends; `tmp` must live until then
+    tmp = tempfile.TemporaryDirectory(prefix="trapdoor_match_")
+
+    def frozen(path):   # the base name stays: it is part of the --state header
+        try:
+            return shutil.copy2(path, tempfile.mkdtemp(dir=tmp.name))
+        except OSError as e:
+            sys.exit(f"match: {e}")
+
+    a.engine_a, a.engine_b = frozen(a.engine_a), frozen(a.engine_b)
+    for side in ("a_opt", "b_opt"):
+        setattr(a, side, [f"{k}={frozen(v) if os.path.isfile(v) else v}"
+                          for k, v in parse_opts(getattr(a, side))])
 
     openings = [l.strip() for l in open(a.openings) if l.strip()]
     if a.pairs > len(openings):

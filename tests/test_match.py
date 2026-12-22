@@ -13,7 +13,8 @@
 3. --state: a match stopped by Ctrl-C prints its result, leaves no engine
    behind, and after a resume (with a torn last line too) has the games of an
    unbroken match; another match, a broken file or a second run is refused.
-4. The adjudication and the Elo formula on hand-made cases, so the replay in
+4. An engine and a net replaced during a match change nothing.
+5. The adjudication and the Elo formula on hand-made cases, so the replay in
    1. does not only check match.py against itself.
 """
 
@@ -32,6 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "oracle"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 from match import insufficient, elo_from_pairs  # noqa: E402
+from test_nnue import Net, write  # noqa: E402
 
 PY = sys.executable
 MATCH = os.path.join(ROOT, "tools", "match.py")
@@ -158,8 +160,8 @@ def main():
     check("--nodes-time gives the same games twice", same and ends <= ENDINGS, str(ends))
 
     # --state: Ctrl-C (to the whole process group, as a terminal sends it),
-    # then resume. The engine is a copy, so that its processes can be counted.
-    mine = os.path.join(tmp, "state_engine")
+    # then resume. The engine has its own name, so that its processes can be counted.
+    mine = os.path.join(tmp, f"state_engine_{os.getpid()}")
     shutil.copy(engine, mine)
     st = os.path.join(tmp, "state.jsonl")
     extra = ["--clock", "0.5+0.01", "--nodes-time", "200", "--sprt", "0", "4", "--workers", "4"]
@@ -169,7 +171,7 @@ def main():
         return open(st, "rb").read().count(b"\n") - 1 if os.path.exists(st) else -1
 
     def engines():
-        return subprocess.run(["pgrep", "-f", re.escape(mine) + "$"], capture_output=True, text=True).stdout.split()
+        return subprocess.run(["pgrep", "-f", "/" + re.escape(os.path.basename(mine)) + "$"], capture_output=True, text=True).stdout.split()
 
     # 2,000 pairs: it cannot end before the Ctrl-C, on any machine. A shell script
     # starts its background jobs with Ctrl-C ignored, hence the reset.
@@ -226,6 +228,29 @@ def main():
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     check("a broken state file is refused", r.returncode == 1 and "not pair 1" in r.stderr
           and open(st, "rb").read() == holed, r.stderr[-120:])
+
+    # the engine and its net replaced while the match runs: every pair starts the
+    # engines anew, and must still get the files of the start
+    live, net = os.path.join(tmp, "live"), os.path.join(tmp, "live.nnue")
+    shutil.copy(engine, live)
+    write(net, Net(32, 7).body(), 32)
+    st = os.path.join(tmp, "live.jsonl")
+    p = subprocess.Popen([PY, MATCH, live, live, "--openings", OPENINGS, "--pairs", "60",
+                          "--go", "go nodes 5000", "--workers", "2", "--state", st,
+                          "--a-opt", f"EvalFile={net}", "--b-opt", f"EvalFile={net}"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    end = time.time() + 60
+    while saved() < 1 and p.poll() is None and time.time() < end:
+        time.sleep(0.01)
+    shutil.copy(FAKE, live + ".new")
+    os.replace(live + ".new", live)
+    with open(net, "wb") as f:
+        f.write(b"no net")
+    at = saved()
+    out = p.communicate(timeout=300)[0]
+    check("files replaced during a match have no effect",
+          p.returncode == 0 and 1 <= at < 50 and "0 / 0 / 60 / 0 / 0" in out,
+          f"replaced after {at} pairs; {out[-200:] if p.returncode else ''}")
 
     # insufficient material: only after the drop, only K v K and K+minor v K
     for fen, want in (("8/2k5/8/8/8/8/3K4/8 w - - 0 20", True),
