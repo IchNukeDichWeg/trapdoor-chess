@@ -159,6 +159,7 @@ TESTS_M9 = [
     ("LMRCapt", {"LMRCapt": "true"}, ["LMR"]),
     ("QsCorr", {"QsCorr": "true"}, ["CorrHist"]),
     ("MarginPct=125", {"MarginPct": "125"}, []),
+    ("MarginPct=80", {"MarginPct": "80"}, []),     # added 22.12.2026, after 125 was rejected (I-08)
     ("ClockEval", {"ClockEval": "true"}, []),
     ("PruneGuardCD=2", {"PruneGuardCD": "2"}, []),
     ("TTBucket", {"TTBucket": "true"}, []),
