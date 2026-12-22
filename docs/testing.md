@@ -318,9 +318,10 @@ the committed record of the frozen builds.
 | m6net | 479c4d8 (first engine that can load a net) | 129,793 |
 | m6b | e6a6b5a (M6b done) | 129,793 |
 | m6c | 2759fea (move list in stages) | 122,079 |
+| v1.0 | 5c8bde4 (first release, starts with its net) | 78,928 |
 
-The engines in this table start with the hand-written eval, newer ones with their
-built-in net. To compare only the search, give both sides the same net with
+The engines before v1.0 start with the hand-written eval, v1.0 and later ones with
+their built-in net. To compare only the search, give both sides the same net with
 `--a-opt EvalFile=...` and `--b-opt EvalFile=...` (`--opt` in `tools/speed.py`). m3 to
 m5b have no such option.
 
