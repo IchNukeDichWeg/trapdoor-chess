@@ -19,7 +19,8 @@
  *                 piece tapered by the countdown.
  *   king lost     a king that cannot be rescued in time is a lost game:
  *                 +-KING_LOST_SCORE, and 0 if both kings are doomed (both
- *                 kings falling is a draw).
+ *                 kings falling is a draw). Exact at countdown 1; earlier the
+ *                 doomed side sometimes still forces that draw.
  *   slack         a king on the rim that can still escape, by the moves
  *                 left to spare (0, 1, 2)
  *   tempo         the side to move, one value per phase

@@ -320,6 +320,7 @@ def check(build):
     # both builds: the second must write the bytes of the first
     res["data"] = (run([PY, f"{T}/test_datagen.py", rel, dbg])[0] != 0 or
                    run([PY, f"{T}/test_texel.py", rel, os.path.join(build, "texel")])[0] != 0)
+    res["data"] = res["data"] or run([PY, f"{T}/test_records.py", rel])[0] != 0
     res["net"] = (run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0 or
                   run([PY, f"{T}/test_traindata.py", rel,
                        os.path.join(build, "libnnuedata.so")])[0] != 0)

@@ -43,7 +43,7 @@ else
   PROFDATA := llvm-profdata
 endif
 
-.PHONY: all release portable debug sanitize race plain pgo texel nnuedata test test-full clean no-src
+.PHONY: all release portable debug sanitize race plain pgo texel nnuedata test test-full test-avx2 clean no-src
 
 all: release
 
@@ -113,7 +113,18 @@ pgo: no-src | $(BUILD)
 # parity with the oracle, 10,000-game fuzz with the debug (asserts) and
 # sanitize builds alongside release, bench signature on all three builds,
 # match runner scoring checked game by game against the oracle.
+# the net in use; nets/ is not in git
+NET := nets/v12k200_df2c80e038b1.nnue
 TEST_BUILDS := $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-sanitize
+
+# The AVX2 code of src/nnue.c, which no other build on an arm64 Mac compiles. Rosetta
+# runs it, so this checks results and not speed.
+test-avx2: no-src $(BUILD)/trapdoor | $(BUILD)
+	@if [ "$$(uname -sm)" = "Darwin arm64" ] && arch -x86_64 /usr/bin/true 2>/dev/null; then \
+		$(CC) -arch x86_64 -mavx2 -mbmi -mbmi2 -mpopcnt $(WARN) $(OPT) -o $(BUILD)/trapdoor-avx2 $(SRCS) $(LDLIBS) && \
+		$(PYTHON) tests/test_nnue.py $(BUILD)/trapdoor-avx2 $(BUILD)/trapdoor && \
+		$(PYTHON) tests/test_bench.py $(BUILD)/trapdoor-avx2; \
+	else echo "avx2: skipped, this needs an arm64 Mac with Rosetta"; fi
 
 test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) oracle/test_trapdoor.py
@@ -132,10 +143,15 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt EvalFile=$(NET) --may-miss 3
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
+	$(PYTHON) tests/test_records.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_netfile.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_runner.py $(BUILD)/trapdoor
+	$(MAKE) test-avx2
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_mate.py $(BUILD)/trapdoor
@@ -162,10 +178,15 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_symmetry.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor-sanitize
+	$(PYTHON) tests/test_tactics.py $(BUILD)/trapdoor --opt EvalFile=$(NET) --may-miss 3
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
 	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
+	$(PYTHON) tests/test_records.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_netfile.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_runner.py $(BUILD)/trapdoor
+	$(MAKE) test-avx2
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_mate.py $(BUILD)/trapdoor

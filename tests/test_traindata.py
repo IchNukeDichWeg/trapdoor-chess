@@ -77,7 +77,7 @@ def main():
         data = os.path.join(tmp, "data")
         os.mkdir(data)
         shard = os.path.join(data, "shard_00000.tdd")
-        subprocess.run([engine, f"datagen {shard} {GAMES} 7 {NODES} openings"], check=True,
+        subprocess.run([engine, f"datagen {shard} {GAMES} 9 {NODES} openings"], check=True,
                        stdout=subprocess.DEVNULL, timeout=300)
         raw = open(shard, "rb").read()
         for n, change in ((1, lambda r: r[:4] + (r[4] ^ 1,) + r[5:] if not r[10] or r[11] else r),
@@ -141,7 +141,7 @@ def main():
                     at[which] += 1
                 else:
                     missing += 1
-        check(at == [len(left[0]), len(left[1])] and missing == counts["doomed king"] <= doomable,
+        check(at == [len(left[0]), len(left[1])] and 0 < missing == counts["doomed king"] <= doomable,
               f"{len(got)} positions kept in order, {missing} with a doomed king left out "
               f"(at most {doomable})")
         check(0 < sum(sides) < GAMES, f"whole games on both sides of the split: {sum(sides)} "

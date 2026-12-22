@@ -374,8 +374,10 @@ little too good; the gate was the match, which this does not touch.
 and the arithmetic. The option `EvalFile` loads a net, and `<empty>`, the
 default, is the hand-written eval. A net then scores everything, quiescence
 included, with one exception: at countdown 1-3 a king that cannot leave the
-rim in time still scores +-15000 from the hand-written rule, because that is
-a fact and not a judgement.
+rim in time still scores +-15000 from the hand-written rule. At countdown 1
+that is a fact. At 2 and 3 the doomed side can often still take the other king down
+with it, a draw, when that one stands on the rim too: 106 of 134 such positions
+from `data/v2` were not lost, against 2 of 39 with the other king inside. A search that reaches the drop sees the truth.
 
 ```
 (11 king buckets x 768 -> H) x 2 -> 16 -> 32 -> 1, the last three layers 8 times
