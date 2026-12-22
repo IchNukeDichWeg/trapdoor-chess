@@ -33,13 +33,17 @@ class Engine:
     """One UCI engine process; every call holds the lock."""
 
     def __init__(self, path, net):
-        self.proc = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     text=True, bufsize=1, cwd=ROOT)
+        self.path, self.net = path, net
         self.lock = threading.Lock()
+        self.start()
+
+    def start(self):
+        self.proc = subprocess.Popen([self.path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     text=True, bufsize=1, cwd=ROOT)
         self.send("uci")
         self.wait("uciok")
-        if net:
-            self.send(f"setoption name EvalFile value {net}")
+        if self.net:
+            self.send(f"setoption name EvalFile value {self.net}")
         self.send("isready")
         for line in self.wait("readyok"):
             if line.startswith("info string error"):
@@ -62,14 +66,23 @@ class Engine:
 
     def think(self, start_fen, moves, go, new_game):
         """bestmove plus the last info line's depth, score (side to move), nodes, pv."""
-        with self.lock:
+        def ask():
             if new_game:
                 self.send("ucinewgame")
             self.send("isready")
             self.wait("readyok")
             self.send(f"position fen {start_fen}" + (" moves " + " ".join(moves) if moves else ""))
             self.send(go)
-            lines = self.wait("bestmove")
+            return self.wait("bestmove")
+
+        with self.lock:
+            try:
+                lines = ask()
+            except (OSError, RuntimeError):     # the engine died: a new one, once
+                self.proc.kill()
+                self.proc.wait()
+                self.start()
+                lines = ask()
         info = {}
         for line in lines:
             m = re.match(r"info depth (\d+) score (cp|mate) (-?\d+) nodes (\d+).*? pv (.*)", line)
@@ -239,7 +252,7 @@ def make_handler(session):
                     else:
                         return self.reply(404, "{}")
                     self.reply(200, json.dumps(session.state()))
-            except (ValueError, RuntimeError) as e:
+            except (ValueError, RuntimeError, OSError) as e:
                 self.reply(400, json.dumps({"error": str(e)}))
 
     return Handler
@@ -256,6 +269,8 @@ def main():
     ap.add_argument("--net", default=net,
                     help=f"NNUE file (default nets/{NET}, else the newest in nets/; none = hand eval)")
     args = ap.parse_args()
+    args.engine = os.path.abspath(args.engine)
+    args.net = None if args.net in ("", "none", None) else os.path.abspath(args.net)
     if not os.path.exists(args.engine):
         raise SystemExit(f"{args.engine} is missing: run make release first")
     session = Session(Engine(args.engine, args.net))
