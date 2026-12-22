@@ -35,7 +35,8 @@ else
   NATIVE := -march=native
 endif
 
-WARN    := -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter
+# gnu11 and not c11: glibc hides clock_gettime, nanosleep and strdup from c11
+WARN    := -std=gnu11 -Wall -Wextra -Wshadow -Wno-unused-parameter
 OPT     := -O3 -DNDEBUG -flto
 LDLIBS  := -lpthread -lm
 
