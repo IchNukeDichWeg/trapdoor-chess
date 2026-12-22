@@ -320,3 +320,9 @@ same fixed-depth searches. It alternates them on one core and counts nodes
 per CPU second, and it says when the node counts differ. The same engine
 against itself measures within 0.3 % on the idle M5 Pro (19.12.2026, depth
 10 to 13). It takes about 45 s with the defaults.
+
+The 11 bench positions spend nearly all their nodes on full boards before the
+drop. `--fens tests/fixtures/speed_fens.txt --nodes 50000` searches 60 positions
+from self-play games instead, 47 of them after the drop. A change that helps
+the second part of the game shows only there. The two results are not
+comparable with each other.

@@ -408,7 +408,8 @@ point costs time, never the score.
 **Kept scores.** A table of 2^18 entries (2 MB) holds finished scores by
 position and countdown. With `v12k200_df2c80e038b1` it answers 18 % of the
 evaluations in the searches of `tools/speed.py`. The search prefetches the
-entry as soon as a move is made. The 18 % is from before `QsTT`. Storing the
+entry as soon as a move is made. The 18 % is from before `QsTT`; since then the
+audit of 22.12.2026 counted 17 % there and 33 to 40 % on 60 game positions. Storing the
 eval in the hash table too, or making this table larger, does not pay
 (docs/results.md, 21.12.2026).
 

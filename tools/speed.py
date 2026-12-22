@@ -1,10 +1,13 @@
 """tools/speed.py -- is engine B faster than engine A? Same searches, CPU time.
 
     python3 tools/speed.py ENGINE_A ENGINE_B [--depth 13] [--rounds 12] [--opt Name=Value ...]
+    python3 tools/speed.py ENGINE_A ENGINE_B --fens tests/fixtures/speed_fens.txt --nodes 50000
 
-One run of an engine searches the bench positions of src/uci.c (both sides
-of the drop) to a fixed depth over UCI, from a clean hash each, so frozen
-engines can be measured too. The runs alternate A B B A, one at a time. The
+One run of an engine searches the bench positions of src/uci.c (all but the
+start position) to a fixed depth over UCI, from a clean hash each, so frozen
+engines can be measured too. Nearly all of these nodes are full boards before the
+drop. For a change to the net or to the part of the game after the drop use the
+second form: 60 positions from self-play games, the same nodes for each. The runs alternate A B B A, one at a time. The
 speed is nodes per CPU second (user time of the process, so waiting for a
 core does not count), and the result is the median of the per-round ratios
 with a 95 % interval from a bootstrap over the rounds.
@@ -70,6 +73,8 @@ def main():
     ap.add_argument("engine_a")
     ap.add_argument("engine_b")
     ap.add_argument("--depth", type=int, default=13)
+    ap.add_argument("--nodes", type=int, help="this many nodes per position instead of --depth")
+    ap.add_argument("--fens", help="a file with one FEN per line instead of the bench positions")
     ap.add_argument("--rounds", type=int, default=12)
     ap.add_argument("--opt", action="append", default=[], help="Name=Value for both engines")
     a = ap.parse_args()
@@ -77,8 +82,10 @@ def main():
     for o in a.opt:
         name, _, value = o.partition("=")
         script += f"setoption name {name} value {value}\n"
-    for fen in bench_fens():
-        script += f"ucinewgame\nposition fen {fen}\ngo depth {a.depth}\n"
+    fens = [l.strip() for l in open(a.fens) if l.strip()] if a.fens else bench_fens()
+    limit = f"nodes {a.nodes}" if a.nodes else f"depth {a.depth}"
+    for fen in fens:
+        script += f"ucinewgame\nposition fen {fen}\ngo {limit}\n"
     # no quit: it would stop the last search
 
     runs = {"A": [], "B": []}
@@ -107,7 +114,7 @@ def main():
     print("node counts: " + ("identical" if same else "DIFFERENT, not the same search"))
     print(f"B / A speed: {(statistics.median(ratios) - 1) * 100:+.2f} % "
           f"(95 %: {(boot[100] - 1) * 100:+.2f} to {(boot[3899] - 1) * 100:+.2f}), "
-          f"{a.rounds} rounds, depth {a.depth}, {time.time() - t0:.0f} s")
+          f"{a.rounds} rounds, {len(fens)} positions, {limit}, {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

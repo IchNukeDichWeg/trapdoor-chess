@@ -121,7 +121,7 @@ and symtest over 3,000 games finds 0 failures.
 ## Speed, M5b gate (19.12.2026)
 
 Apple M5 Pro, one thread, `tools/speed.py` at depth 13 (3,794,061 nodes on
-12 positions). Every step searches the same nodes as m5. The steps were
+11 positions). Every step searches the same nodes as m5. The steps were
 measured one by one with 8 rounds, the total with 12.
 
 | Step | Nodes per CPU second | 95 % interval |
@@ -217,7 +217,7 @@ v2k200 has 11.106 and the net it beats by 72 Elo has 9.179.
 ## Speed of the net, M6b gate (20.12.2026)
 
 Apple M5 Pro, one thread, `tools/speed.py` at depth 13 with
-`v12k200_df2c80e038b1` (5,284,641 nodes on 12 positions). Every step searches
+`v12k200_df2c80e038b1` (5,284,641 nodes on 11 positions). Every step searches
 the same nodes as m6net. 8 rounds per step, 12 for the total.
 
 | Step | Nodes per CPU second | 95 % interval |
