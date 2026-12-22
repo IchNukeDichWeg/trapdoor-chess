@@ -88,7 +88,7 @@ extern int nnue_loaded;        /* 1 = eval() uses the net */
 typedef struct {
     _Alignas(64) int16_t v[NN_MAX_H];
     _Alignas(64) uint8_t board[64];          /* the pieces v is the sum of */
-} NNCached;
+} NNCached;   /* after the drop v also holds the countdown row, as in NNSlot */
 
 /* The sums of the last position the net had to work out at every ply. A score
  * from the table nnue_kept leaves the slot as it was. */

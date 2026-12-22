@@ -39,8 +39,8 @@ inner squares never leaves it and the 8x8 magic tables need no change.
 
 **The drop.** When `pos_make` takes the countdown from 1 to 0 it removes
 every rim piece, clears castling and sets the result if a king fell (both
-kings: draw). The repetition key is then recomputed from scratch, once per
-line. Legality of the move that triggers the drop is judged before it, on
+kings: draw). The repetition key loses the removed pieces and the castling
+rights in the same step. Legality of the move that triggers the drop is judged before it, on
 the 8x8 board (rule 8), because the generator runs on the parent position.
 
 **Promotion.** The last rank depends on the phase: rank 8 / rank 1 before

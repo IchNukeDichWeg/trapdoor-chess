@@ -28,7 +28,7 @@ void tt_resize(int mb);
 /* how many threads search, 1 to SEARCH_MAX_THREADS. Only one thread gives the same
  * search every time. 0 = no memory, nothing changed. */
 #define SEARCH_MAX_THREADS 128
-/* for a thread that searches: a frame of search() is about 8 kB, and the
+/* for a thread that searches: a frame of search() is about 4 kB, and the
  * default stack of a thread on macOS only 512 kB */
 #define SEARCH_STACK (16 << 20)
 int search_threads(int n);
