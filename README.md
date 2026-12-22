@@ -164,3 +164,7 @@ next one.
 
 Every measured result goes into `docs/results.md`, with the date, the
 machine, the instrument and the numbers.
+
+## License
+
+MIT, see `LICENSE`. It covers the code and the net.
