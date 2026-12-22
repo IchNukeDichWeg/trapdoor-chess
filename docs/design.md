@@ -23,7 +23,7 @@ missing king is a decided game), the side not to move in check, fullmove
 outside 1-9999, a halfmove clock outside 0-9999, pawns on rank 1 or 8, more
 pieces than promotions can make, an e.p. square that does not follow a
 double step, and malformed fields. The engine's invariants rest on this: the
-move list stays far below `MAX_MOVES` (512; the known maximum for a legal
+move list stays below `MAX_MOVES` (256; the known maximum for a legal
 position is 218) and the countdown stays within 0-24. The oracle accepts
 some of these FENs; the engine does not have to agree with it on them.
 Castling rights whose king or rook is not on its home square are dropped,

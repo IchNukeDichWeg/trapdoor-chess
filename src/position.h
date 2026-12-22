@@ -25,7 +25,7 @@ typedef uint16_t Move;   /* from | to << 6 | promo << 12, promo = KNIGHT..QUEEN 
 #define MOVE_PROMO(m) ((m) >> 12)
 #define MAKE_MOVE(f, t, p) ((Move)((f) | ((t) << 6) | ((p) << 12)))
 
-#define MAX_MOVES 512   /* the known maximum for a legal position is 218 */
+#define MAX_MOVES 256   /* the known maximum for a legal position is 218 */
 #define EMPTY 12          /* board[] code for an empty square; else c * 6 + pt */
 #define DROP_MOVE 12      /* the floor drops after Black's move with this number */
 #define START_COUNTDOWN 24

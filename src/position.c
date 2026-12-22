@@ -335,7 +335,8 @@ int pos_set_fen(Pos *p, const char *fen, char *err, int errlen)
     /* material: one king per side before the drop (at most one after it,
      * where a missing king is a decided game), pawns off the back ranks,
      * and no more pieces than promotions can make. This also bounds the
-     * move list well under MAX_MOVES (the known maximum is 218). */
+     * move list under MAX_MOVES (the known maximum is 218), and the captures
+     * under 128: at most 16 pieces with 8 each. */
     for (int col = 0; col < 2; col++) {
         const Bitboard *b = p->pcs[col];
         int kings = popcount(b[KING]);

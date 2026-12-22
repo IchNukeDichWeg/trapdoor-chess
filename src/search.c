@@ -1103,7 +1103,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         stage = GEN_NOISY;
     int best = -INF, old_alpha = alpha, searched = 0, nquiet = 0;
     Move best_move = 0;
-    Move quiets[MAX_MOVES], caps[MAX_MOVES];
+    Move quiets[MAX_MOVES], caps[128];   /* 16 pieces take at most 8 pieces each */
     int nq = 0, nc = 0, quiets_cut = 0;
     Checks checks;
     int prunes = ply && !pv_node && !in_check && !guard;
