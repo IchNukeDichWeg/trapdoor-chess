@@ -17,8 +17,9 @@ are in `docs/results.md`.
 | M7 | Opening book, time management, Lazy SMP scaling | in progress: Lazy SMP works (option `Threads`), 4 threads beat 1 by +71.95 +/- 22.48 Elo at 50 ms per move. Time management: `stop` and `go infinite`, more time where the move is unclear, +25.02 +/- 7.07 Elo on a node clock and +13.38 +/- 5.51 with a real clock (5+0.05). The book is open |
 | M8 | Search round two: eleven new search options and the M4 rejects again, each screened on a node clock | done 21.12.2026: futility up to depth 6 (`FutDepth`) passed, +6.66 +/- 3.46 Elo; then TT use in quiescence, double singular extension and history pruning together, +9.20 +/- 4.17 on top, and +6.27 +/- 3.00 with a real clock (5+0.05), since TT use in quiescence costs 11 % speed (all SPRT stopped at the bound); razoring rejected; the other nine NULL and off |
 | M9 | The ideas of the audit (`docs/hunt.md`), one match each on a node clock | first part done 22.12.2026: `ThreatHist` (quiet move history split by attacked squares), `BadCaptLast` (losing captures after the quiet moves), `QsCorr` (correction history in quiescence too) and `MarginPct=80` (pruning margins 20 % narrower) passed. Together with `DeadDraw` (material nobody can win with scores 0) they beat the old defaults with a real clock (5+0.05) by +9.31 +/- 4.33 Elo (all SPRT stopped at the bound) and are on. `LMRCapt`, `ClockEval` and `MarginPct=65` were NULL, `MarginPct=125` was rejected. Six ideas and a new net (`v12fac`, stopped at +1.96 +/- 3.05 after 6,285 pairs) have no verdict |
+| M10 | The six ideas M9 left open and `RepRoot`, on top of the M9 defaults (`tools/campaign.py --campaign m10`) | ready, not started. Eight more ideas for the drop failed a cheap screen on 22.12.2026 and play no match |
 
-M5b, M6b, M8 and M9 are not in the original prompt. M5b comes before M6 because
+M5b, M6b and M8 to M10 are not in the original prompt. M5b comes before M6 because
 the net needs a lot of self-play, and faster search means more games per
 hour. M6b speeds up the net itself, which is the most expensive part once
 it is in. Node-identical speedups must keep the bench signature.

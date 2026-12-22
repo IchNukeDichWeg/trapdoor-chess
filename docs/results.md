@@ -553,5 +553,37 @@ defaults are not measured with the hand-written eval.
 
 `PruneGuardCD=2`, `TTBucket`, `CorrKing`, `LMRStat`, `SingNeg` and `TTHist` have not been
 decided in this round. They need a new round, because the base engine has changed:
-`--campaign m10`, without `TTBucket`, which plays a match of its own with a 1 MB hash.
-With 64 MB the table hardly fills in these games.
+`--campaign m10`, where `TTBucket` plays with a 1 MB hash on both sides. With 64 MB the
+table hardly fills in these games.
+
+## Ideas for the drop, screened without a match (22.12.2026)
+
+I-17 of `docs/hunt.md` lists seven ideas for the last plies before the drop, and B-04 a
+milder score for a king that is lost by rule. The audit had no evidence for any of
+them, so they had to pass a cheap screen before they could play a match. A prototype
+of 4142394 had each one as an option. 2,400 positions of `data/v2`, 300 at each countdown from
+2 to 9, went through the engine once per option with 30,000 nodes. Where the moves
+differed, a search of 1,000,000 nodes after each move judged them. The gain is in win rate
+x 1000 (a score of 200 cp counts as 909) against the unmodified engine over all
+positions, with one standard error. `PushKeep` acts after the drop, so it had 600 positions of
+its own, each with a pawn that can go to the rank before promotion.
+
+| Option | What it does | Other move | Gain |
+|---|---|---|---|
+| twice the nodes | for comparison | 14.3 % | +2.23 +/- 0.82 |
+| `MarginPct=85` | for comparison, a change that should do nothing | 17.4 % | -0.71 +/- 0.91 |
+| `SeeDrop` 2 / 4 | SEE counts nothing on a rim square | 7.8 / 11.9 % | +0.28 +/- 0.50 / +0.96 +/- 0.76 |
+| `QsRescue` 2 / 4 | quiescence also tries quiet moves from the rim inwards | 17.5 / 18.4 % | -0.82 +/- 0.93 / +0.25 +/- 0.78 |
+| `DropLeaf` 1 / 2 | full plies in place of quiescence | 18.1 / 21.3 % | -0.99 +/- 1.06 / -0.22 +/- 1.08 |
+| `RimCorr` | a second correction history for the rim pieces | 15.7 % | -0.82 +/- 0.88 |
+| `LMRCD` 2 / 4 / 9 | one ply less reduction | 13.8 / 17.5 / 21.9 % | -1.15 +/- 0.83 / -1.31 +/- 0.95 / -2.20 +/- 1.05 |
+| `CheckCD` 2 / 4 / 9 | extend a check to a king on the rim | 0.8 / 4.6 / 6.6 % | -0.29 +/- 0.27 / +0.02 +/- 0.54 / -0.25 +/- 0.62 |
+| `DoomedBoth` 150 / 1000 | the score (cp) of a doomed king at countdown 2 with the other king on the rim | 1.7 / 0.3 % | +0.28 +/- 0.46 / +0.05 +/- 0.05 |
+| `PushKeep`, after the drop | no pruning of a pawn push to the rank before promotion | 22.2 % | +1.02 +/- 1.35 |
+| twice the nodes, after the drop | for comparison | 13.3 % | +3.43 +/- 1.61 |
+
+The numbers after an option are the countdown from which it acts, or the score. An idea needed two
+standard errors for a match. Twice the nodes got there in both sets, so the screen
+can see a gain, but none of the ideas did. `DoomedBoth` also cost three of the drop
+tactics with the net and two without it. All eight are closed and their code is not in the
+engine. The judge is the engine itself, so an idea it misjudges in both places would not show.
