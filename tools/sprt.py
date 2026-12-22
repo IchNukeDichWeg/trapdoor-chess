@@ -5,9 +5,9 @@ sprt.py -- Sequential Probability Ratio Test for paired-game engine matches.
 An independent implementation of the published GSPRT statistics (the
 generalized sequential probability ratio test via empirical likelihood, per
 Michel Van den Bergh's GSPRT write-up -- the method Fishtest also uses).
-It is an approximation of Fishtest's exact MLE, not a copy: within 0.3% of it
-on realistic ptnml samples (FI-30: +3.4752 vs +3.4756), but up to ~23% off on
-degenerate ones such as [0,3,200,30,0]. It lets a match.py run STOP EARLY the moment a change is provably good or provably
+Until 22.12.2026 the normalized model took the deviation of the sample, which is
+right only for a small Elo difference: 0/0/0/0/300 had an LLR of 0. It now belongs
+to the fitted distribution (t_value_mle below). It lets a match.py run STOP EARLY the moment a change is provably good or provably
 bad, instead of always playing the full game budget. On a 223-worker server
 that is most of the CPU/money saving -- an obvious winner (or loser) is decided
 in a fraction of the games; only genuinely borderline changes run to the cap.
@@ -115,6 +115,30 @@ def _mle_tilt(pdf, s):
     return [pi / (1.0 + lam * ui) for pi, ui in zip(p, u)]
 
 
+def t_value_mle(pdf, t):
+    """The distribution closest to the observed pdf with mean - 0.5 = t * its own
+    standard deviation. Fixed point: tilt to a mean, take the deviation of the
+    result, repeat. t is small (0.016 at 4 Elo), so it settles in a few steps."""
+    sigma = math.sqrt(_mean_var(pdf)[1])
+    for _ in range(100):
+        mean = min(1.0 - 1e-9, max(1e-9, 0.5 + t * sigma))
+        q = _mle_tilt(pdf, mean)
+        new = math.sqrt(_mean_var([(v, x) for (v, _), x in zip(pdf, q)])[1])
+        if abs(new - sigma) < 1e-13:
+            break
+        sigma = new
+    return q, mean
+
+
+def llr_normalized(counts, elo0, elo1):
+    """(LLR, mean under H0, mean under H1) with both hypotheses in normalized Elo"""
+    n, pdf = _pdf(counts)
+    scale = math.sqrt(2.0) * math.log(10.0) / 800.0
+    q0, s0 = t_value_mle(pdf, elo0 * scale)
+    q1, s1 = t_value_mle(pdf, elo1 * scale)
+    return n * sum(pr * math.log(b / a) for (_, pr), a, b in zip(pdf, q0, q1)), s0, s1
+
+
 def llr(counts, s0, s1):
     """Exact GSPRT log-likelihood ratio of the whole sample for
     H1(mean=s1) vs H0(mean=s0). >0 favours H1."""
@@ -153,12 +177,12 @@ def evaluate(counts, elo0=0.0, elo1=2.0, model="normalized",
     """Return a dict with the current LLR, bounds and decision.
     decision is 'H1' (accept, ship), 'H0' (reject) or 'continue'."""
     _, pdf = _pdf(counts)
-    s0 = _score_from_elo(elo0, model, pdf)
-    s1 = _score_from_elo(elo1, model, pdf)
     lo, hi = bounds(alpha, beta)
-    if s0 == s1:                    # degenerate (no variance): undecided
-        L = 0.0
+    if model == "normalized":
+        L, s0, s1 = llr_normalized(counts, elo0, elo1)
     else:
+        s0 = _score_from_elo(elo0, model, pdf)
+        s1 = _score_from_elo(elo1, model, pdf)
         L = llr(counts, s0, s1)
     decision = "H1" if L >= hi else "H0" if L <= lo else "continue"
     return {"llr": L, "lower": lo, "upper": hi, "decision": decision,
@@ -216,6 +240,21 @@ def _selftest():
     # 6) logistic model sanity: a 0.55 mean-score sample favours H1 over H0=0
     r = evaluate([100, 800, 2000, 1200, 900], elo0=0, elo1=5, model="logistic")
     assert r["llr"] > 0, r
+
+    # 7) one-sided samples, where the deviation of the sample is no help: the
+    #    exact values of the audit (21.12.2026, docs/hunt.md B-06)
+    for c, want in (([0, 0, 0, 0, 300], 4.8), ([0, 3, 99, 96, 102], 3.400), ([2, 5, 199, 191, 603], 13.401),
+                    ([15, 319, 2180, 402, 30], 2.944)):
+        got = evaluate(c, elo0=0, elo1=4)["llr"]
+        assert abs(got - want) < (0.06 if want == 4.8 else 0.01), (c, got, want)
+        # the same match seen from the other side, with the hypotheses turned round
+        back = evaluate(c[::-1], elo0=0, elo1=-4)["llr"]
+        assert abs(got - back) < 1e-6, (c, got, back)
+    # 8) the fitted distribution has the mean its own deviation asks for
+    _, pdf = _pdf([0, 3, 99, 96, 102])
+    q, mean = t_value_mle(pdf, 0.05)
+    m, var = _mean_var([(v, x) for (v, _), x in zip(pdf, q)])
+    assert abs(sum(q) - 1) < 1e-9 and abs(m - mean) < 1e-9 and abs(m - 0.5 - 0.05 * math.sqrt(var)) < 1e-9
 
     print("sprt self-test: all checks passed")
 
