@@ -1,0 +1,24 @@
+# Milestones
+
+How the engine got here, one row per milestone. The matches and their settings
+are in `docs/results.md`.
+
+| Milestone | What | State |
+|-----------|------|-------|
+| M0 | Project setup, oracle, `make test` | done |
+| M1 | Board, legal move generation, drop, keys, perft over UCI | done |
+| M2 | Referee, match runner, SPRT, opening EPD | done 17.12.2026 |
+| M3 | Search core and drop-aware hand-written eval | done 17.12.2026 |
+| M4 | Full search feature set, each toggle measured | done 18.12.2026 |
+| M5 | Texel-tuned eval | done 19.12.2026 |
+| M5b | Speed: search, move generation and TT (not the eval, which NNUE replaces), so self-play makes more games per hour. Gate: a pinned NPS bench gain, and a timed SPRT win over M5 | done 19.12.2026 |
+| M6 | NNUE, iterated | in progress: the second net beats M5b by +234.12 +/- 13.38 Elo at 100 ms per move, so the gate is passed. More rounds follow until one brings less than 20 Elo (`docs/plan_m6.md`) |
+| M6b | NNUE speed: lazy accumulator updates, tuned NEON/AVX2 inference, PGO around the net. Gate: a pinned NPS bench gain, and a timed SPRT win over M6 | done 20.12.2026: +45.42 % nodes per CPU second with the same search, +25.58 +/- 5.99 Elo at 100 ms per move. The net ships with the engine since 22.12.2026; the PGO build is not in use yet |
+| M7 | Opening book, time management, Lazy SMP scaling | in progress: Lazy SMP works (option `Threads`), 4 threads beat 1 by +71.95 +/- 22.48 Elo at 50 ms per move. Time management: `stop` and `go infinite`, more time where the move is unclear, +25.02 +/- 7.07 Elo on a node clock and +13.38 +/- 5.51 with a real clock (5+0.05). The book is open |
+| M8 | Search round two: eleven new search options and the M4 rejects again, each screened on a node clock | done 21.12.2026: futility up to depth 6 (`FutDepth`) passed, +6.66 +/- 3.46 Elo; then TT use in quiescence, double singular extension and history pruning together, +9.20 +/- 4.17 on top, and +6.27 +/- 3.00 with a real clock (5+0.05), since TT use in quiescence costs 11 % speed (all SPRT stopped at the bound); razoring rejected; the other nine NULL and off |
+| M9 | The ideas of the audit (`docs/hunt.md`), one match each on a node clock | first part done 22.12.2026: `ThreatHist` (quiet move history split by attacked squares), `BadCaptLast` (losing captures after the quiet moves), `QsCorr` (correction history in quiescence too) and `MarginPct=80` (pruning margins 20 % narrower) passed. Together with `DeadDraw` (material nobody can win with scores 0) they beat the old defaults with a real clock (5+0.05) by +9.31 +/- 4.33 Elo (all SPRT stopped at the bound) and are on. `LMRCapt`, `ClockEval` and `MarginPct=65` were NULL, `MarginPct=125` was rejected. Six ideas and a new net (`v12fac`, stopped at +1.96 +/- 3.05 after 6,285 pairs) have no verdict |
+
+M5b, M6b, M8 and M9 are not in the original prompt. M5b comes before M6 because
+the net needs a lot of self-play, and faster search means more games per
+hour. M6b speeds up the net itself, which is the most expensive part once
+it is in. Node-identical speedups must keep the bench signature.
