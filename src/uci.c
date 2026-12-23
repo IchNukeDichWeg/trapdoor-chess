@@ -804,7 +804,8 @@ static void *reader(void *unused)
 {
     (void)unused;
     static char line[1 << 16];
-    while (fgets(line, sizeof line, stdin)) {
+    int quit = 0;
+    while (!quit && fgets(line, sizeof line, stdin)) {
         size_t n = strlen(line);
         if (strspn(line, " \t\r\n") == n)
             continue;
@@ -824,13 +825,16 @@ static void *reader(void *unused)
             else
                 ring_push(&in.owed, &in.others_read);
         } else {
-            if (is_cmd(line, "quit"))
+            quit = is_cmd(line, "quit");
+            if (quit)
                 stop_upto(in.gos);
             else if (in.infinite > in.done)   /* a command after go infinite ends it */
                 stop_upto(in.infinite);
             queue(line);
         }
         pthread_mutex_unlock(&in.lock);
+        /* the loop ends with quit: on Linux exit() waits for the lock of stdin, and a read holds
+         * it until the other side closes the pipe, so the engine would not end */
     }
     pthread_mutex_lock(&in.lock);
     if (in.infinite > in.done)   /* nobody is left to send stop */
