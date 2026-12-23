@@ -421,7 +421,7 @@ INLINE void update_h(const int H, int16_t *out, int16_t *also, const int16_t *in
     change(H, out, also, in, add, na, sub, ns);
 }
 
-static void update_fast(int16_t *out, int16_t *also, const int16_t *in, const uint8_t *from, const uint8_t *to,
+static inline __attribute__((always_inline)) void update_fast(int16_t *out, int16_t *also, const int16_t *in, const uint8_t *from, const uint8_t *to,
                         Bitboard d, int c, View w)
 {
     update_h(FAST_H, out, also, in, from, to, d, c, w);

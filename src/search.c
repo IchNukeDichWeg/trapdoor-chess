@@ -817,7 +817,7 @@ static inline int tiebreak(Move m, int side)
 
 /* sc[i] = the ordering score * TIE_RANGE + the tiebreak, so no two are equal
  * and pick() compares one number */
-static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+static inline __attribute__((always_inline)) void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
                         Move ttm, int ply, Bitboard thr)
 {
     for (int i = 0; i < n; i++) {
@@ -859,7 +859,7 @@ static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *
 
 /* score_moves for a list of quiet moves without the TT move: the same scores, with
  * nothing for the CPU to guess per move */
-static void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+static inline __attribute__((always_inline)) void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
                          int ply, Bitboard thr)
 {
     static const int16_t none[768];
