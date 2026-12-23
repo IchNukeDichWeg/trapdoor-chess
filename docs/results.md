@@ -588,28 +588,30 @@ can see a gain, but none of the ideas did. `DoomedBoth` also cost three of the d
 tactics with the net and two without it. All eight are closed and their code is not in the
 engine. The judge is the engine itself, so an idea it misjudges in both places would not show.
 
-## The win, draw and loss model (22.12.2026)
+## The win, draw and loss model (23.12.2026)
 
-`tools/wdl.py` fitted `UCI_ShowWDL` on games of v1.0 against itself, 10,000 nodes per
-move (`tools/datagen.py --seed 77`): 332,978 searched positions of 4,968 games. One game in
-five stayed out of the fit. Those games against the model:
+`tools/wdl.py` fitted `UCI_ShowWDL` on games of v1.1 against itself, 10,000 nodes per
+move (`tools/datagen.py --seed 77`): 1,369,313 searched positions of 19,865 games. One game
+in five stayed out of the fit. Those games against the model:
 
 | Score of the side to move | Win before the drop, model / games | Draw | Loss | Win after the drop, model / games | Draw | Loss |
 |---|---|---|---|---|---|---|
-| under -400 | 0.0 / 0.0 % | 0.4 / 0.4 | 99.6 / 99.6 | 0.0 / 0.0 % | 3.5 / 4.4 | 96.5 / 95.6 |
-| -400 to -200 | 0.7 / 1.0 | 8.7 / 8.3 | 90.6 / 90.7 | 0.1 / 0.5 | 36.5 / 37.9 | 63.3 / 61.7 |
-| -200 to -100 | 3.5 / 7.1 | 33.4 / 30.5 | 63.1 / 62.4 | 0.7 / 2.1 | 72.4 / 69.8 | 26.8 / 28.0 |
-| -100 to -30 | 9.7 / 12.9 | 54.5 / 54.9 | 35.8 / 32.1 | 2.4 / 2.1 | 85.8 / 86.4 | 11.8 / 11.5 |
-| -30 to 30 | 18.1 / 18.5 | 63.6 / 62.2 | 18.3 / 19.3 | 4.5 / 3.1 | 91.0 / 93.4 | 4.5 / 3.5 |
-| 30 to 100 | 35.7 / 32.9 | 54.5 / 52.1 | 9.8 / 15.0 | 11.4 / 10.8 | 86.3 / 87.3 | 2.3 / 1.9 |
-| 100 to 200 | 62.6 / 57.6 | 33.7 / 34.6 | 3.7 / 7.9 | 26.5 / 26.5 | 72.7 / 71.2 | 0.8 / 2.3 |
-| 200 to 400 | 90.4 / 90.5 | 8.9 / 8.5 | 0.7 / 1.0 | 63.3 / 60.5 | 36.6 / 38.9 | 0.1 / 0.5 |
-| over 400 | 99.5 / 99.6 | 0.4 / 0.4 | 0.0 / 0.0 | 96.5 / 95.5 | 3.5 / 4.5 | 0.0 / 0.0 |
+| under -400 | 0.1 / 0.2 % | 1.1 / 1.1 | 98.8 / 98.7 | 0.0 / 0.0 % | 3.2 / 3.3 | 96.8 / 96.7 |
+| -400 to -200 | 1.3 / 1.4 % | 17.0 / 15.3 | 81.6 / 83.3 | 0.4 / 0.3 % | 53.3 / 46.6 | 46.3 / 53.1 |
+| -200 to -100 | 5.1 / 4.0 % | 43.0 / 41.0 | 51.9 / 54.9 | 1.3 / 1.1 % | 80.3 / 76.1 | 18.4 / 22.7 |
+| -100 to -30 | 10.9 / 9.5 % | 57.8 / 55.4 | 31.3 / 35.0 | 2.7 / 0.9 % | 88.7 / 91.3 | 8.7 / 7.7 |
+| -30 to 30 | 17.9 / 14.7 % | 64.0 / 68.7 | 18.1 / 16.6 | 4.1 / 1.4 % | 91.8 / 97.1 | 4.1 / 1.5 |
+| 30 to 100 | 31.0 / 32.7 % | 58.0 / 56.8 | 11.0 / 10.5 | 8.6 / 7.0 % | 88.7 / 92.0 | 2.7 / 1.0 |
+| 100 to 200 | 52.0 / 52.8 % | 42.9 / 42.6 | 5.2 / 4.5 | 18.1 / 20.5 % | 80.6 / 78.3 | 1.3 / 1.1 |
+| 200 to 400 | 81.3 / 81.1 % | 17.3 / 17.1 | 1.4 / 1.7 | 46.1 / 51.8 % | 53.6 / 47.8 | 0.4 / 0.4 |
+| over 400 | 98.8 / 98.6 % | 1.2 / 1.1 | 0.1 / 0.2 | 96.8 / 96.5 % | 3.1 / 3.5 | 0.0 / 0.0 |
 
-Before the drop the model gives the worse side too few wins (3.5 % against 7.1 % at -200
-to -100). After the drop the fit also holds by the number of pieces, from three pieces
-up; with one or two there were too few games between 300 and 700 cp to tell. The numbers hold for two equal engines at this speed. A longer think
-or a weaker opponent changes the chances, but not the score.
+After the drop the model gives too few draws near an equal score: at -30 to 30 it says
+91.8 %, and 97.1 % of the games were drawn. From -100 down to -400 it gives too many: at
+-400 to -200 it says 53.3 %, and 46.6 % were drawn. Before the drop the largest
+difference is 4.7 points, for the draws at -30 to 30. The fit replaces the one of
+22.12.2026, which belonged to the net of v1.0. The numbers hold for two equal engines at
+this speed. A longer think or a weaker opponent changes the chances, but not the score.
 
 ## The promotion rule, and 57 human games (23.12.2026)
 

@@ -1588,12 +1588,12 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
 }
 
 /* The chances of a win, a draw and a loss in permille, for the side to move. The fit
- * of tools/wdl.py on 4,968 games of v1.0 (22.12.2026, docs/results.md): a win is
+ * of tools/wdl.py on 19,865 games of v1.1 (23.12.2026, docs/results.md): a win is
  * 1 / (1 + exp((a - score) / b)), a loss the same for -score, and a draw the rest.
  * a is the score that wins every second game. a and b depend on the countdown and,
  * after the drop, on the number of pieces. They belong to the built-in net. */
-static const double WDL_BEFORE[6] = {135.4, -122.9, 109.0, 59.7, 28.6, 24.1};
-static const double WDL_AFTER[6] = {767.0, -1887.4, 1399.1, 131.9, -209.3, 164.3};
+static const double WDL_BEFORE[6] = {205.1, -283.5, 248.0, 89.7, 0.2, 35.4};
+static const double WDL_AFTER[6] = {914.8, -2121.4, 1549.0, 208.2, -443.4, 409.2};
 void wdl(const Pos *p, int score, int *w, int *d, int *l)
 {
     int men = popcount(p->all) - 2;
