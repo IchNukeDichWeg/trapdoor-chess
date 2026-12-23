@@ -19,7 +19,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-torch=1 tests=1
+torch=1 tests=1 bad=
 for a in "$@"; do
     case $a in
         --no-torch) torch=0 ;;
@@ -105,8 +105,9 @@ echo "  build/trapdoor is the $best build"
 
 if [ $tests = 1 ]; then
     say "4/5 tests"
-    "$py" tools/run_tests.py --make "CC='$cc' PYTHON=$py"
-    "$py" tools/box_selftest.py
+    # a failure is told at the end; the rates do not depend on it
+    "$py" tools/run_tests.py --make "CC='$cc' PYTHON=$py" || bad="tests failed, see above and build/tests"
+    "$py" tools/box_selftest.py || bad="$bad box_selftest.py failed"
     cmp -s "build/$best.engine" build/trapdoor || { echo "box_setup: the tests replaced build/trapdoor" >&2; exit 1; }
 else
     say "4/5 tests skipped"
@@ -114,4 +115,5 @@ fi
 
 say "5/5 rates"
 "$py" tools/box_rates.py
+[ -z "$bad" ] || { say "NOT READY: $bad"; exit 1; }
 say "ready. Next: $py tools/box_plan.py --until 'DD.MM HH:MM'"

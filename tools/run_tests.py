@@ -41,7 +41,7 @@ def main():
     cmds = [l.strip() for l in text.splitlines()
             if re.match(r"(\S*python\S* |for b in )", l.strip())]
     if any("Darwin arm64" in l for l in text.splitlines()):
-        cmds.append(" ".join(["make", "--no-print-directory", *extra, "test-avx2"]))
+        cmds.append(shlex.join(["make", "--no-print-directory", *extra, "test-avx2"]))
     # it would take every core for itself
     cmds = [c.replace("tests/fuzz.py ", f"tests/fuzz.py --workers {jobs} ") for c in cmds]
     if len(cmds) < 20:
