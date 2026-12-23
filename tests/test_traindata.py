@@ -171,7 +171,8 @@ def main():
         args.score_k = [100.0 + 50 * g for g in range(train.GROUPS)]
         own = train.Batches(lib, raw, args).make(np.arange(len(got)))[4]
         group = np.empty(len(got), dtype=np.int32)
-        lib.nd_groups(raw.ctypes.data, np.arange(len(got)).ctypes.data, len(got), group.ctypes.data)
+        idx = np.arange(len(got))   # by name: a temporary array is freed before the call reads it
+        lib.nd_groups(raw.ctypes.data, idx.ctypes.data, len(got), group.ctypes.data)
         for i, (occ, pcs, score, cd, depth, side, res, only) in enumerate(got):
             board = board_of(occ, pcs)
             for half, have in ((side, us[i]), (1 - side, them[i])):
@@ -201,7 +202,8 @@ def main():
         sc = rng.normal(0, 300, len(fake)).astype("<i2")
         fake[:, 24:26] = sc.view(np.uint8).reshape(-1, 2)
         fake = np.ascontiguousarray(fake)
-        lib.nd_groups(fake.ctypes.data, np.arange(len(fake)).ctypes.data, len(fake),
+        idx = np.arange(len(fake))
+        lib.nd_groups(fake.ctypes.data, idx.ctypes.data, len(fake),
                       (g := np.empty(len(fake), dtype=np.int32)).ctypes.data)
         fake[:, 29] = 2 * (rng.random(len(fake)) < 1 / (1 + np.exp(-sc / (100 + 50 * g))))
         fits = train.fit_k(lib, fake.ravel(), K)
