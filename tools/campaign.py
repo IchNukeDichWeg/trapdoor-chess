@@ -45,7 +45,7 @@ campaigns/m9_search.json.
 
 The M10 round (--campaign m10) uses the instrument of M9 for the tests that round did not
 reach (M9 stopped early, because its confirmed options became the defaults and that is
-another engine) and for RepRoot. "both" in an instrument names options that one test sets
+another engine), for RepRoot and for five ideas from other engines (LMRCut and after). "both" in an instrument names options that one test sets
 on both sides. State: campaigns/m10_search.json.
 
 A test whose options already are the engine's defaults is SKIPPED: both sides
@@ -190,6 +190,11 @@ TESTS_M10 = [
     ("PruneGuardCD=2", {"PruneGuardCD": "2"}, []),
     ("RepRoot", {"RepRoot": "true"}, []),
     ("TTBucket", {"TTBucket": "true"}, []),
+    ("LMRCut", {"LMRCut": "true"}, ["LMR"]),
+    ("CorrPiece", {"CorrPiece": "true"}, ["CorrHist"]),
+    ("CorrCont", {"CorrCont": "true"}, ["CorrHist"]),
+    ("LMRTTCapt", {"LMRTTCapt": "true"}, ["LMR"]),
+    ("LMRDeep", {"LMRDeep": "true"}, ["LMR"]),
 ]
 
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
