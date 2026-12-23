@@ -610,3 +610,42 @@ Before the drop the model gives the worse side too few wins (3.5 % against 7.1 %
 to -100). After the drop the fit also holds by the number of pieces, from three pieces
 up; with one or two there were too few games between 300 and 700 cp to tell. The numbers hold for two equal engines at this speed. A longer think
 or a weaker opponent changes the chances, but not the score.
+
+## The promotion rule, and 57 human games (23.12.2026)
+
+Up to version 1.0 the engine and the reference rules held that a pawn standing on the
+new last rank at the drop is stuck. chess.com lets it promote where it stands, before a
+normal move in the same turn (`docs/rules.md`, rows 10 and 15 to 18). All match
+results above were played with the old rule. In 7,741 self-play games of data/v2 a
+White pawn stood on rank 7 at the drop in 0.06 % of the games and a Black pawn on
+rank 2 in 0.13 %, so those Elo numbers should hardly change. People get such pawns
+more often: it decided 1 of the 57 games below.
+
+57 finished chess.com games of the variant (1,848 half-moves) were replayed with
+version 1.0. Every one is legal under the new rules and ends as chess.com recorded it.
+Each position was searched with the node counts below. A position counts as near equal
+if its score is within 0.80, and as wrong if the score then moved by 1.20 or more within
+8 half-moves although the losing side played the engine's own first choice.
+
+| Nodes per position | Near equal | Wrong |
+|---|---|---|
+| 5,000 | 383 | 9 |
+| 40,000 | 333 | 4 |
+| 300,000 | 388 | 1 |
+
+The one left at 300,000 nodes moved by 1.32, at move 2. The judge is the same engine a
+few plies later, so a mistake that the net makes in all these positions stays hidden.
+
+The search is the same where no pawn can reach that rank: `bench` stays at 78,928 with
+the net. With the hand-written eval it goes from 120,726 to 120,903, all of it from the
+one bench position with a White pawn on d7, and of the 600 small boards of
+`tests/test_bench.py` 9 give another result with the hand-written eval and 11 with the
+net. In all of them a pawn is near its last rank shortly before the drop. With the rule switched off in the source the
+engine searches 454 opening positions of the 57 games to depth 9 and to depth 10 with
+the same node counts as version 1.0. The new code costs 3 % more instructions per node
+(`tools/speed.py --depth 11`, Apple M5 Pro, busy machine, so the time is not reliable:
+-1.87 %, 95 % interval -3.06 to +1.41).
+
+An engine with the old rule cannot read the new moves, so version 1.0 cannot play a
+match against a newer one. The baseline is the first engine with this fix, which has
+the search and the net of version 1.0.
