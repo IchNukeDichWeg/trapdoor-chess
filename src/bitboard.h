@@ -7,6 +7,9 @@
  * board mask instead. */
 #pragma once
 #include <stdint.h>
+#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)   /* slow pext */
+#include <immintrin.h>
+#endif
 
 typedef uint64_t Bitboard;
 
@@ -48,13 +51,21 @@ extern Magic ROOK_M[64], BISHOP_M[64];
 static inline Bitboard rook_att(int sq, Bitboard occ)
 {
     const Magic *m = &ROOK_M[sq];
+#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)   /* slow pext */
+    return m->att[_pext_u64(occ, m->mask)];
+#else
     return m->att[(occ & m->mask) * m->magic >> m->shift];
+#endif
 }
 
 static inline Bitboard bishop_att(int sq, Bitboard occ)
 {
     const Magic *m = &BISHOP_M[sq];
+#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)   /* slow pext */
+    return m->att[_pext_u64(occ, m->mask)];
+#else
     return m->att[(occ & m->mask) * m->magic >> m->shift];
+#endif
 }
 
 void bb_init(void);

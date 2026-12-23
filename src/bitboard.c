@@ -129,7 +129,11 @@ static void fill_table(int sq, Bitboard mask, uint64_t magic, int bits,
 {
     Bitboard sub = 0;
     do {
+#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)   /* slow pext */
+        uint64_t idx = _pext_u64(sub, mask);
+#else
         uint64_t idx = (sub * magic) >> (64 - bits);
+#endif
         Bitboard att = ray_att(sq, sub, d);
         /* att is never empty on 8x8, so 0 marks a free slot */
         if (table[idx] && table[idx] != att) {
