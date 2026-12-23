@@ -623,7 +623,7 @@ White pawn stood on rank 7 at the drop in 0.06 % of the games and a Black pawn o
 rank 2 in 0.13 %, so those Elo numbers should hardly change. People get such pawns
 more often: it decided 1 of the 57 games below.
 
-57 finished chess.com games of the variant (1,848 half-moves) were replayed with
+57 finished chess.com games of the variant (1,864 half-moves) were replayed with
 version 1.0. Every one is legal under the new rules and ends as chess.com recorded it.
 Each position was searched with the node counts below. A position counts as near equal
 if its score is within 0.80, and as wrong if the score then moved by 1.20 or more within
