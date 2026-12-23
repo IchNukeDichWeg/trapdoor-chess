@@ -159,10 +159,10 @@ class Plan:
 
     def search(self, hours, after):
         """the campaign fills the time in which the nets train on the GPU, and has its own hours at the end"""
-        extra = "" if not self.smoke else (f" --state {self.runs}/search.json --only LMRStat,SingNeg"
-                                             f" $([ -e {self.runs}/search.json ] || echo --max-pairs 20)")
+        extra = "" if not self.smoke else (f" --state {self.runs}/m10.json --only LMRStat,SingNeg"
+                                             f" $([ -e {self.runs}/m10.json ] || echo --max-pairs 20)")
         cmd = f"{{py}} tools/campaign.py --campaign {CAMPAIGN} --workers {{cpus}}{extra}"
-        self.state = f"campaigns/{CAMPAIGN}_search.json" if not self.smoke else f"{self.runs}/search.json"
+        self.state = f"campaigns/{CAMPAIGN}_search.json" if not self.smoke else f"{self.runs}/m10.json"
         if self.trainer == "gpu":
             self.add("search", cmd, None, "the campaign, whenever the CPUs would wait", filler=True)
         self.add("search-rest", cmd, hours, "the campaign, what is left of it", cut_ok=True, after=[after])
