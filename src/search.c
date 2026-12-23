@@ -1463,6 +1463,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     (nquiet >= lmp_limit(depth) || futile <= alpha))
     for (int i = 0;; i++) {
         Move m;
+        int good_capt = 0;
         if (stage == GEN_TT) {
             assert(is_legal(p, ttm));
             m = ml[0] = ttm;
@@ -1483,6 +1484,9 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                 sc[i] -= (int64_t)20000000 * TIE_RANGE;
                 m = pick(ml, sc, n, i);
             }
+            /* every capture still at the front passed the loop above */
+            good_capt = opt_bad_capt && !guard && !in_check && stage == GEN_QUIET && m &&
+                        sc[i] >= (int64_t)QUIETS_FROM * TIE_RANGE && !MOVE_PROMO(m);
             if (stage == GEN_QUIET && (!m || sc[i] < (int64_t)QUIETS_FROM * TIE_RANGE)) {
                 int k = drop_move(ml + n, gen_quiet(p, ml + n), ttm);
                 /* what the pruning below would take out is not scored */
@@ -1514,7 +1518,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                 if (!quiet_checks(p, &checks, m))
                     continue;
             }
+            /* a quiet move whose squares nothing attacks cannot lose material, so
+             * see_ge (threshold <= 0) holds; the same for a capture that
+             * passed see_ge(p, m, 0) above */
             if (opt_see_prune && depth <= 6 &&
+                !(quiet ? opt_threat_hist && have_thr &&
+                              !((thr >> MOVE_FROM(m) | thr >> MOVE_TO(m)) & 1)
+                        : good_capt) &&
                 !see_ge(p, m, quiet ? -opt_see_quiet * depth * depth : -opt_see_capt * depth))
                 continue;
         }
