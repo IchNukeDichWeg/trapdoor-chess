@@ -125,7 +125,7 @@ corner is worth something else when the corner is about to go.
 | `tests/` | the test suites |
 | `tools/` | match runner, SPRT, data generation, trainer, browser page |
 | `openings/`, `campaigns/` | openings and results of the matches |
-| `docs/` | [rules](docs/rules.md), [design](docs/design.md), [tests](docs/testing.md), [results](docs/results.md), [milestones](docs/milestones.md), [releases](docs/releasing.md), [audit](docs/hunt.md) |
+| `docs/` | [rules](docs/rules.md), [design](docs/design.md), [tests](docs/testing.md), [results](docs/results.md), [milestones](docs/milestones.md), [releases](docs/releasing.md), [rented box](docs/box.md), [audit](docs/hunt.md) |
 
 ## Development
 
