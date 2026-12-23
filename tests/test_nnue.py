@@ -191,6 +191,19 @@ def main():
                     [(f, w, g) for f, w, g in zip(some, want, got) if w != g][:1]
                 check(not bad, f"{os.path.basename(e)} H {net.h}: {len(some)} evals"
                                + (f": {bad}" if bad else " equal the reference"))
+        # AVX2 adds two groups of the first small layer in 16 bits if their weights allow it:
+        # the largest sum that fits (258) and the smallest that does not, with the inputs at 127
+        for i, eight in enumerate(([64, 65, 65, 64] * 2, [65, 65, 64, 64, 65, 64, 65, 64])):
+            net, path = Net(32, 5), os.path.join(tmp, f"two{i}.nnue")
+            net.bias, net.ft = [700] * 32, [[v // 8 for v in row] for row in net.ft]
+            for s in net.stacks:
+                s["w1"] = [eight * 8 for _ in range(L1)]
+                s["b1"] = [500 * k - 127 * sum(eight * 8) for k in range(L1)]
+            write(path, net.body(), 32)
+            some = fens[::8] + fens[-3:]
+            want = [net.evaluate(f, True) for f in some]
+            for e in engines:
+                check(evals(e, path, some) == want, f"{os.path.basename(e)}: pairs of groups that sum to {258 + i}")
         path = nets[1][1]
         benches = set()
         for e in engines:

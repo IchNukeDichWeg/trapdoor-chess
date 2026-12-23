@@ -57,6 +57,7 @@ typedef struct {
 #endif
     ALIGN int16_t w3[NN_L2];
     int32_t b1[NN_L1], b2[NN_L2], b3;
+    int two;            /* two groups of w1 can be added in 16 bits (take_stack) */
 } Stack;
 static Stack stacks[NN_STACKS];
 
@@ -129,6 +130,14 @@ static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
         memcpy(s->w1_rows + (size_t)i * 2 * H, w1, 2 * (size_t)H);
 #endif
     }
+    /* u is at most 127, so the four weights that meet in one 16-bit lane of two
+     * groups must sum to 32767 / 127 = 258 or less */
+    s->two = 1;
+    for (int g = 0; g < 2 * H / 4; g += 2)
+        for (int i = 0; i < NN_L1; i++)
+            for (int p = 0; p < 4; p += 2)
+                s->two &= abs(s->w1[g][i][p]) + abs(s->w1[g][i][p + 1]) +
+                          abs(s->w1[g + 1][i][p]) + abs(s->w1[g + 1][i][p + 1]) <= 32767 / 127;
     if (!take(at, end, s->b1, sizeof s->b1))
         return 0;
     /* the dot products are far below 2^30 and the sum is clamped to
@@ -540,6 +549,8 @@ INLINE void activate(const int H, const int16_t *v, const int16_t *cd, uint8_t *
  * to be broadcast, so half as many loads as with four inputs at a time. */
 INLINE void layer1(const int H, const uint8_t *u, const Stack *st, int32_t *out)
 {
+    const int two = st->two;
+    (void)two;
 #if !USE_AVX512
     const int8_t (*w)[NN_L1][4] = st->w1;
 #endif
@@ -596,6 +607,23 @@ INLINE void layer1(const int H, const uint8_t *u, const Stack *st, int32_t *out)
     __m256i a[4][2];
     for (int k = 0; k < 4; k++)
         a[k][0] = a[k][1] = _mm256_setzero_si256();
+#ifndef __AVXVNNI__
+    if (two)
+        for (int g = 0; g < 2 * H / 4; g += 8)
+            for (int k = 0; k < 4; k++) {
+                int32_t four, next;
+                memcpy(&four, u + 4 * (g + 2 * k), 4);
+                memcpy(&next, u + 4 * (g + 2 * k + 1), 4);
+                __m256i x = _mm256_set1_epi32(four), z = _mm256_set1_epi32(next);
+                for (int i = 0; i < 2; i++) {
+                    __m256i t = _mm256_add_epi16(
+                        _mm256_maddubs_epi16(x, _mm256_load_si256((const __m256i *)w[g + 2 * k][8 * i])),
+                        _mm256_maddubs_epi16(z, _mm256_load_si256((const __m256i *)w[g + 2 * k + 1][8 * i])));
+                    a[k][i] = _mm256_add_epi32(a[k][i], _mm256_madd_epi16(t, ones));
+                }
+            }
+    else
+#endif
     for (int g = 0; g < 2 * H / 4; g += 4)
         for (int k = 0; k < 4; k++) {
             int32_t four;
