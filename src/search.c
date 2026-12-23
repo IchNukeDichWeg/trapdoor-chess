@@ -107,6 +107,9 @@ static int opt_lmr_tt_capt;  /* quiet moves are reduced a ply more when the TT m
 static int opt_lmr_deep = 1; /* a reduced move that beats the best score by far is searched a ply deeper, by little less deep */
 static int opt_corr_piece;   /* a correction history of each side's pieces */
 static int opt_corr_cont;    /* and one of the last two moves */
+/* Second audit (docs/hunt2.md): these passed on the node clock, SPRT [0,4] (docs/results.md) */
+static int opt_fail_low_move = 1;  /* a node that fails low leaves the old move in the hash table, and
+                                    * the correction history learns there also after a capture */
 /* numbers for tools/spsa.py; the defaults are the values from before they were options */
 static int opt_lmr_base = 75, opt_lmr_div = 170;   /* in hundredths */
 static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_sing_margin = 20,
@@ -162,6 +165,7 @@ static const struct {
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs and -0.14 in M10, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "CONFIRMED (M9)"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
+    {"FailLowMove", &opt_fail_low_move, 0, 1, "CONFIRMED (second audit)"},
     {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
     {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
     {"CorrKing", &opt_corr_king, 0, 1, "NULL -0.83 (M10), off; acts only with CorrHist"},
@@ -1623,9 +1627,11 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             return 0;
         if (s > best) {
             best = s;
-            best_move = m;
+            if (!opt_fail_low_move)
+                best_move = m;
             if (s > alpha) {
                 alpha = s;
+                best_move = m;
                 S->pv[ply][ply] = m;
                 memcpy(&S->pv[ply][ply + 1], &S->pv[ply + 1][ply + 1],
                        (S->pvlen[ply + 1] - ply - 1) * sizeof(Move));

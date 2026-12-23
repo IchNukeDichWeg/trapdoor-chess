@@ -250,6 +250,14 @@ splits the quiet history into four planes: is the square a move leaves attacked
 by the other side, and is the square it goes to. The attack map is made once
 per node, and only where the quiet history is read or written.
 
+## Second audit (23.12.2026)
+
+These options came from docs/hunt2.md and passed their matches (docs/results.md), so they are on:
+
+| Option | What it does | Value |
+|---|---|---|
+| `FailLowMove` | a node that fails low stores no best move, so the hash table keeps the one it has | |
+
 ## Threads (20.12.2026)
 
 `Threads` (1 by default) sets how many threads search. The method is Lazy SMP:
