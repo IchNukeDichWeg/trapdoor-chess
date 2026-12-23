@@ -6,7 +6,7 @@
  *   - promotion is to the last rank of the current board: rank 8 / rank 1
  *     before the drop, rank 7 / rank 2 after it, and it is mandatory. A pawn
  *     already on that rank at the drop has no target left. It can promote in
- *     place, before the move of the same turn (add_in_place);
+ *     place, and the new piece makes the move of that turn (add_in_place);
  *   - castling only while countdown > 0 (the drop also clears the rights).
  * Legality of the move that triggers the drop is judged here, on the 8x8
  * board before the drop; pos_make applies the drop afterwards. */
@@ -185,24 +185,19 @@ static int moves_from(const Pos *p, Move *ml, int s, int pt, int kind)
     return n;
 }
 
-/* Adds to the n moves in ml those that start with a promotion in place. It changes
- * no occupied square, so every other piece keeps exactly the moves it had, and the
- * pawn itself had none. full: all of them, for ml[MAX_MOVES]. Else those of
- * gen_search, at most room. */
+/* Adds to the n moves in ml those that start with a promotion in place. The new piece
+ * has to make the move of the turn itself. full: all four pieces, else those of
+ * gen_search. */
 static __attribute__((noinline)) int add_in_place(const Pos *p, Move *ml, int n, int kind,
-                                                  int full, int room)
+                                                  int full)
 {
     static const int PIECES[] = {QUEEN, KNIGHT, ROOK, BISHOP};
-    int base = n, end = n + room;
     for (Bitboard b = pos_in_place(p, p->side); b;) {
         int s = pop_lsb(&b);
         for (int i = 0; i < (full ? 4 : 2); i++) {
-            Move own[64], pre = MAKE_IN_PLACE(s, PIECES[i]);
-            int k = moves_from(p, own, s, PIECES[i], kind);
-            for (int j = 0; j < k && n < end; j++)
-                ml[n++] = own[j] | pre;
-            for (int j = 0; j < base && n < end && (full || !i); j++)
-                ml[n++] = ml[j] | pre;
+            int end = n + moves_from(p, ml + n, s, PIECES[i], kind);
+            while (n < end)
+                ml[n++] |= MAKE_IN_PLACE(s, PIECES[i]);
         }
     }
     return n;
@@ -212,20 +207,15 @@ int gen_legal(const Pos *p, Move *ml)
 {
     int n = gen(p, ml, ALL);
     if (pos_in_place(p, p->side) && p->result == RES_NONE)
-        n = add_in_place(p, ml, n, ALL, 1, MAX_MOVES - n);
+        n = add_in_place(p, ml, n, ALL, 1);
     return n;
 }
-
-/* LIST_MOVES holds BASE_MOVES and both of these */
-#define ROOM_NOISY 128
-#define ROOM_QUIET 256
-_Static_assert(BASE_MOVES + ROOM_NOISY + ROOM_QUIET <= LIST_MOVES, "the list of a node");
 
 int gen_noisy(const Pos *p, Move *ml)
 {
     int n = gen(p, ml, NOISY);
     if (__builtin_expect(pos_in_place(p, p->side) && p->result == RES_NONE, 0))
-        n = add_in_place(p, ml, n, NOISY, 0, ROOM_NOISY);
+        n = add_in_place(p, ml, n, NOISY, 0);
     return n;
 }
 
@@ -233,7 +223,7 @@ int gen_quiet(const Pos *p, Move *ml)
 {
     int n = gen(p, ml, QUIET);
     if (__builtin_expect(pos_in_place(p, p->side) && p->result == RES_NONE, 0))
-        n = add_in_place(p, ml, n, QUIET, 0, ROOM_QUIET);
+        n = add_in_place(p, ml, n, QUIET, 0);
     return n;
 }
 

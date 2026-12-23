@@ -614,8 +614,8 @@ or a weaker opponent changes the chances, but not the score.
 ## The promotion rule, and 57 human games (23.12.2026)
 
 Up to version 1.0 the engine and the reference rules held that a pawn standing on the
-new last rank at the drop is stuck. chess.com lets it promote where it stands, before a
-normal move in the same turn (`docs/rules.md`, rows 10 and 15 to 18). All match
+new last rank at the drop is stuck. chess.com lets it promote where it stands, and the new
+piece moves in the same turn (`docs/rules.md`, rows 10 and 15 to 18). All match
 results above were played with the old rule. In 7,741 self-play games of data/v2 a
 White pawn stood on rank 7 at the drop in 0.06 % of the games and a Black pawn on
 rank 2 in 0.13 %, so those Elo numbers should hardly change. People get such pawns
@@ -654,7 +654,11 @@ the search and the net of version 1.0.
 
 2x Xeon Gold 6330, 112 threads at 2.0 GHz without turbo, Ubuntu 26.04, no GPU. The
 engine is 9a01a54 (bench 78,928), built with clang and PGO. All games follow the
-corrected promotion rule.
+promotion rule of 1295681, which was still too wide: after a promotion in place any
+piece could move, on chess.com only the new one can. Both sides of every match had the
+same rule. In the self-play data of the box (4,337,600 games) 12,160 games have a
+promotion in place, and in 5,261 of them, 0.12 % of all games, another piece moved after
+it. So the Elo numbers should hardly change. That is reasoning, not a measurement.
 
 ### Two rounds of data and nets
 

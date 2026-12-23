@@ -46,19 +46,17 @@ the 8x8 board (rule 8), because the generator runs on the parent position.
 **Promotion.** The last rank depends on the phase: rank 8 / rank 1 before
 the drop, rank 7 / rank 2 after it. A pawn standing on that rank when the
 floor drops cannot move, because its targets are on the rim and the mask
-removes them. It can promote where it stands, and its owner then makes a
-normal move in the same turn (rules 10 and 15 to 18).
+removes them. It can promote where it stands, and the new piece then makes
+the move of that turn (rules 10 and 15 to 18).
 
 **Promotion in place.** The two parts are one move, so the sides still
 alternate and the search, the repetition count and the training data need no
 second kind of ply. `Move` has 32 bits: the usual 15, and from bit 16 the
-file, piece and colour of the pawn that promotes first. The promotion
-changes no occupied square, so every other piece has the same legal moves as
-without it, and only the new piece's own moves are added. In a turn with such
-a pawn the full list can be about five times as long (`MAX_MOVES` 4096), so
-the search uses shorter ones (`LIST_MOVES` 640) that leave out rook and
-bishop, and the knight unless it moves at once: the queen does all a rook or
-a bishop can, except avoid a stalemate. The eval counts such a pawn as a
+file, piece and colour of the pawn that promotes first. The new piece makes
+the move, so the from square is the pawn's. `gen_legal` gives all four pieces,
+and the list stays below `MAX_MOVES` (512). The list of the search leaves out
+rook and bishop: the queen does all they can, except avoid a stalemate. The
+eval counts such a pawn as a
 queen. If the opponent could promote and take the king on the next turn, the
 search treats the position like a check: no static eval, no pruning, all moves
 in the first quiescence ply.

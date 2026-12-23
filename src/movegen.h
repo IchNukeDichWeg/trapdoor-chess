@@ -6,14 +6,10 @@
  * whose result is already set (a king is gone) has none. */
 int gen_legal(const Pos *p, Move *ml);
 
-/* The same for the search, with a list of LIST_MOVES. It differs only where a pawn
- * can promote in place. Then it leaves out the rook and the bishop, whose moves the
- * queen has too, and the knight unless it moves at once. So the search misses a rook
- * or bishop taken to avoid a stalemate, and a knight that guards a square while another
- * piece mates; the queen wins those positions too, a move or so later. With more than one such pawn it may also stop
- * early, the pawns on the lower files first, but never leaves out a move without a
- * promotion in place. It is empty only when gen_legal is. */
-#define LIST_MOVES 640
+/* The same for the search. It differs only where a pawn can promote in place: there it
+ * leaves out the rook and the bishop, whose moves the queen has too. So the search misses
+ * one of them taken to avoid a stalemate; the queen wins those positions too, a move or
+ * so later. It is empty only when gen_legal is. */
 int gen_search(const Pos *p, Move *ml);
 /* the moves of gen_search that capture or promote by moving; what a promotion in
  * place is worth is in the eval already */

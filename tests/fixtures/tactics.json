@@ -1,5 +1,5 @@
 {
-"oracle_sha256": "9f497013aad127ca76339feff6e66aacc36004fec3c8275911596f522bab6df4",
+"oracle_sha256": "c8267d176c29b6960667f4e30a3d38c3c7985ad56fbbaf4546db0847d53115a2",
 "generator": "gen_tactics.py --games 300 --seed 1 --max-nodes 20000",
 "positions": [
 {

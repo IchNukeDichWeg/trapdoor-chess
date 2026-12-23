@@ -216,10 +216,10 @@ no helper starts; the helpers share the main thread's net sums; the node limit
 counts the main thread only; the helpers do not stop; they know no game before
 the root; a helper's unfinished depth counts.
 
-The seven bugs for the promotion in place (23.12.2026) ran against the short suites
+The eight bugs for the promotion in place (23.12.2026) ran against the short suites
 (divide, exact, symmetry, mate, bench and 300 fuzz games), all caught: no such
-promotion, the own king left in check, forgotten in the test for any legal move, a
-taken king that does not end the game, the hash move without its promotion, a king
+promotion, another piece that moves after it, the own king left in check,
+forgotten in the test for any legal move, a taken king that does not end the game, the hash move without its promotion, a king
 in danger that the search does not see (by the bench only), and the pawn that steps
 onto the rim.
 

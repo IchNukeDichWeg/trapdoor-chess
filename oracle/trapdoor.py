@@ -24,13 +24,15 @@ promotion plus its "Shrinking Board" rule with parameter 12.
   7. Promotion moves to the new last rank: rank 7 for White, rank 2 for
      Black, and it is mandatory (Q/R/B/N). A pawn standing on that rank when
      the floor drops stays there as a pawn, but it can promote IN PLACE: on
-     its owner's turn it becomes a Q/R/B/N on its own square, and the owner
-     then makes a normal move in the same turn. At most one pawn per turn. It
-     is never forced, and a later turn is fine too. It may be done in check.
-     If the new piece attacks the enemy king, it can take the king at once
-     ("King captured"), but not while the own king stays in check. Checked on
+     its owner's turn it becomes a Q/R/B/N on its own square, and THE NEW PIECE
+     then makes the move of that turn. No other piece can, so a piece without
+     a legal move of its own cannot be chosen. It is never forced, and a later
+     turn is fine too. In check the new piece itself has to end the check. If
+     it attacks the enemy king, it can take the king at once ("King
+     captured"), but not while the own king stays in check. Checked on
      23.12.2026, after a game was lost to it; before that this file said that
-     such a pawn is frozen.
+     such a pawn is frozen, and for half a day that any piece may move after
+     the promotion.
   8. Pawns on rank 2 / 7 keep the double step after the drop (d2-d4 is legal).
   9. En passant across the drop works: 12...d7-d5 allows 13.exd6.
  10. Castling is impossible after the drop (kings and rooks start on the rim).
@@ -377,12 +379,14 @@ class Position:
             return []
         out = []
         us = self.turn
-        turns = [(self, 0)]
+        turns = [(self, 0, None)]
         if self.dropped:
             for s in _bits(self.bb[us][PAWN] & PROMO_MASK[us][1]):
-                turns += [(self._promoted(s, pr), s | pr << 6) for pr in (QUEEN, ROOK, BISHOP, KNIGHT)]
-        for pos, prefix in turns:
+                turns += [(self._promoted(s, pr), s | pr << 6, s) for pr in (QUEEN, ROOK, BISHOP, KNIGHT)]
+        for pos, prefix, only in turns:   # only: the square of the new piece, which has to move
             for m in pos.pseudo_moves():
+                if only is not None and m & 63 != only:
+                    continue
                 child = pos._make(m)
                 if child.in_check(us):
                     continue

@@ -23,9 +23,8 @@
 
 /* One turn: from | to << 6 | promo << 12, promo = KNIGHT..QUEEN. After the drop
  * a pawn on its own last rank (rank 7 for White, rank 2 for Black) may promote in
- * place before the move of the same turn. The 7 bits from bit 16 on say so: file |
- * piece << 3 | black << 6, else 0. from and to are always the move after it, and
- * from is the pawn's square when the new piece is what moves. */
+ * place, and the new piece makes the move of that turn. The 7 bits from bit 16 on say
+ * so: file | piece << 3 | black << 6, else 0. from is the pawn's square then. */
 typedef uint32_t Move;
 #define MOVE_FROM(m) ((m) & 63)
 #define MOVE_TO(m) (((m) >> 6) & 63)
@@ -36,12 +35,12 @@ typedef uint32_t Move;
 #define IN_PLACE_PT(m) ((m) >> 19 & 7)
 #define MAKE_IN_PLACE(sq, pt) ((Move)(((sq) & 7) | (pt) << 3 | ((sq) < 32) << 6) << 16)
 
-/* A legal chess position has at most 218 moves. With a pawn on the last rank each
- * of them exists again for every pawn and piece, up to 6 x 4 more times on the
- * 36 squares; two such pawns are already rare. */
+/* A legal chess position has at most 218 moves. Each of up to 6 pawns that can promote
+ * in place adds at most 38 (queen 15, rook 10, bishop 5, knight 4 from the last rank,
+ * rounded up). */
 #define BASE_MOVES 256
-#define MAX_MOVES 4096
-#define MOVE_TEXT 12      /* b2b2qc3c2q and the 0 byte, rounded up */
+#define MAX_MOVES 512
+#define MOVE_TEXT 12      /* b2b2qb2e2 and the 0 byte, rounded up */
 #define EMPTY 12          /* board[] code for an empty square; else c * 6 + pt */
 #define DROP_MOVE 12      /* the floor drops after Black's move with this number */
 #define START_COUNTDOWN 24
@@ -121,7 +120,7 @@ static inline Bitboard pos_in_place(const Pos *p, int c)
 }
 
 /* What the piece pc on sq is worth after the drop: a pawn that can promote in place
- * costs its owner no move, so it counts as the queen it will be. */
+ * already moves like the queen it will be, so it counts as one. */
 static inline int pos_worth(int pc, int sq)
 {
     return pc == PAWN && sq >> 3 == 6 ? QUEEN : pc == 6 + PAWN && sq >> 3 == 1 ? 6 + QUEEN : pc;

@@ -335,7 +335,7 @@ typedef struct {
     int multi;                 /* lines asked for, at most one per root move */
     int nlines, nskip;         /* lines found; the root leaves out the moves of the first nskip */
     Move hint;                 /* the root move to try first while nskip > 0 */
-    Line lines[LIST_MOVES];    /* best first, used only with multi > 1 */
+    Line lines[MAX_MOVES];    /* best first, used only with multi > 1 */
 } Search;
 
 static Search main_thread;
@@ -491,7 +491,7 @@ static int is_capture(const Pos *p, Move m)
     if (p->board[to] != EMPTY)
         return 1;
     return to == p->ep && p->board[from] % 6 == PAWN && (from & 7) != (to & 7) &&
-           !(IN_PLACE(m) && IN_PLACE_SQ(m) == from);   /* a new piece on its way past */
+           !IN_PLACE(m);   /* a new piece on its way past */
 }
 
 /* the type of the piece on sq as a victim, a pawn on an e.p. square's empty one: a
@@ -529,8 +529,7 @@ static int see_ge(const Pos *p, Move m, int thr)
 {
     int from = MOVE_FROM(m), to = MOVE_TO(m);
     Bitboard occ = p->all ^ (1ULL << from);
-    int gain = 0, cur = IN_PLACE(m) && IN_PLACE_SQ(m) == from ? (int)IN_PLACE_PT(m)
-                                                               : p->board[from] % 6;
+    int gain = 0, cur = IN_PLACE(m) ? (int)IN_PLACE_PT(m) : p->board[from] % 6;
     if (p->board[to] != EMPTY) {
         gain = SEE_V[victim_type(p, to)];
     } else if (is_capture(p, m)) {   /* e.p.: the captured pawn leaves too */
@@ -816,9 +815,6 @@ static inline int tiebreak(Move m, int side)
  * the underpromotions that take nothing below it */
 #define QUIETS_FROM 8500000
 
-/* The queen first, then the same moves without it: a promotion in place is free. */
-#define IN_PLACE_BONUS 100000
-
 /* sc[i] = the ordering score * TIE_RANGE + the tiebreak, so no two are equal
  * and pick() compares one number */
 static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
@@ -835,7 +831,6 @@ static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *
             v = 10000000 + PIECE_VALUE[victim] * 16 - pc % 6 + (MOVE_PROMO(m) == QUEEN) * 9000000;
             if (victim == KING)
                 v = 1 << 29;
-            v += IN_PLACE(m) != 0;   /* the queen now rather than later */
             if (opt_capt_hist)
                 v += S->capt_hist[pc][to][victim] / 8;
         } else if (MOVE_PROMO(m) == QUEEN) {
@@ -854,8 +849,6 @@ static void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *
             }
             if (MOVE_PROMO(m))
                 v -= 1000000;   /* underpromotions last */
-            if (IN_PLACE(m))
-                v += IN_PLACE_BONUS;
             /* rescue: rim square to inner square, more urgent near the drop */
             if (p->countdown && ((RIM >> from) & 1) && ((INNER >> to) & 1))
                 v += (START_COUNTDOWN + 1 - p->countdown) * 1000;
@@ -886,9 +879,6 @@ static void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t 
         v = m == k0 ? 8000000 : v;
         sc[i] = (int64_t)v * TIE_RANGE + tiebreak(m, p->side);
     }
-    if (__builtin_expect(pos_in_place(p, p->side) != 0, 0))
-        for (int i = 0; i < n; i++)
-            sc[i] += IN_PLACE(ml[i]) ? (int64_t)IN_PLACE_BONUS * TIE_RANGE : 0;
 }
 
 #ifndef NDEBUG
@@ -973,7 +963,7 @@ static int quiet_checks(const Pos *p, const Checks *c, Move m)
 const char *search_check(const Pos *p, const Move *ml, int n)
 {
     Search *S = &main_thread;
-    int64_t a[LIST_MOVES], b[LIST_MOVES];
+    int64_t a[MAX_MOVES], b[MAX_MOVES];
     if (!n)
         return NULL;
     Checks c = checks_of(p);
@@ -1048,8 +1038,8 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply, int fi
         return 0;
     if (ply >= MAX_PLY - 1)
         return eval_clock(S, p, ply);
-    Move ml[LIST_MOVES];
-    int64_t sc[LIST_MOVES];
+    Move ml[MAX_MOVES];
+    int64_t sc[MAX_MOVES];
     /* in check, or the next move drops the floor: every move counts */
     int hit = first && king_hit(p);
     int all = p->checkers || hit || (p->countdown == 1 && opt_qs_drop_all);
@@ -1234,8 +1224,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
     }
 
-    Move ml[LIST_MOVES];
-    int64_t sc[LIST_MOVES];
+    Move ml[MAX_MOVES];
+    int64_t sc[MAX_MOVES];
     int n = 0;
     /* A TT move is legal, because the key holds the whole position, so there
      * is no mate or stalemate. The list waits until the pruning below has not
@@ -1420,7 +1410,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
         if (m == excluded || (part && is_skipped(S, m)))
             continue;
-        /* a promotion in place is never pruned here, and has no history of its own */
+        /* a promotion in place is pruned by SEE only, and has no history of its own */
         int quiet = !is_capture(p, m) && !MOVE_PROMO(m) && !IN_PLACE(m);
         Pos c;
 
@@ -1746,7 +1736,7 @@ static void keep_line(const Search *S, Line *l, int d, int score)
  * S->found. After a stop the missing lines come from an earlier depth. */
 static void other_lines(Search *S, int d)
 {
-    Line old[LIST_MOVES], *l = S->lines;
+    Line old[MAX_MOVES], *l = S->lines;
     int nold = S->nlines, k = 1;
     memcpy(old, l, (size_t)nold * sizeof *old);
     keep_line(S, &l[0], d, S->found.score);
@@ -1934,7 +1924,7 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
     }
     S->nroot = S->nkeys;
 
-    Move ml[LIST_MOVES];
+    Move ml[MAX_MOVES];
     int nm = gen_search(root, ml);
     if (!nm || root->result != RES_NONE)
         return r;
@@ -1985,7 +1975,7 @@ static int plain(Search *S, const Pos *p, int depth, int ply)
         return terminal_score(p, ply);
     if (depth <= 0)
         return qsearch(S, p, -INF, INF, ply, 1);
-    Move ml[LIST_MOVES];
+    Move ml[MAX_MOVES];
     int n = gen_search(p, ml), best = -INF;
     if (!n)
         return p->checkers ? -MATE + ply : 0;

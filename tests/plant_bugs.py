@@ -35,6 +35,12 @@ BUGS = [
      "KNIGHT_ATT[s] & target", "KNIGHT_ATT[s] & ~own & checkmask"),
     ("no promotion in place", "movegen.c",
      "    if (pos_in_place(p, p->side) && p->result == RES_NONE)\n", "    if (0)\n"),
+    ("the other pieces may move after a promotion in place", "movegen.c",
+     "            while (n < end)\n                ml[n++] |= MAKE_IN_PLACE(s, PIECES[i]);\n",
+     "            while (n < end)\n                ml[n++] |= MAKE_IN_PLACE(s, PIECES[i]);\n"
+     "            Move o[MAX_MOVES];\n            int k = gen(p, o, kind);\n"
+     "            for (int j = 0; j < k && n < MAX_MOVES; j++)\n"
+     "                ml[n++] = o[j] | MAKE_IN_PLACE(s, PIECES[i]);\n"),
     ("a promotion in place leaves the own king in check", "movegen.c",
      "if (!kbb || !(pos_attackers(p, lsb(kbb), them, occ) & ~tb))", "if (1)"),
     ("has_legal forgets the promotion in place", "movegen.c",

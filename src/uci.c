@@ -492,21 +492,19 @@ static int has_move(const Move *ml, int n, Move m)
 
 static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
 {
-    Move q[LIST_MOVES], r[LIST_MOVES];
+    Move q[MAX_MOVES], r[MAX_MOVES];
     int nq = gen_noisy(p, q), nr = gen_quiet(p, r), want = 0;
-    /* What the search leaves out: a rook or a bishop, and a knight that does not move
-     * at once. With two pawns that can promote in place the list may also be full. */
-    int in_place = popcount(pos_in_place(p, p->side)), left_out = 0;
+    int left_out = 0;   /* a pawn that becomes a rook or a bishop in place */
     for (int i = 0; i < na; i++) {
         int from = MOVE_FROM(a[i]), to = MOVE_TO(a[i]), found = 0, pt = IN_PLACE_PT(a[i]);
-        int moves_new = IN_PLACE(a[i]) && IN_PLACE_SQ(a[i]) == from;
-        if (pt && (pt == ROOK || pt == BISHOP || (pt == KNIGHT && !moves_new) ||
-                   (in_place > 1 && !has_move(q, nq, a[i]) && !has_move(r, nr, a[i])))) {
+        if (IN_PLACE(a[i]) && IN_PLACE_SQ(a[i]) != from)
+            return snprintf(why, whylen, "another piece moves after a promotion in place"), 1;
+        if (IN_PLACE(a[i]) && (pt == ROOK || pt == BISHOP)) {
             left_out++;
             continue;
         }
         if (p->board[to] == EMPTY && !MOVE_PROMO(a[i]) &&
-            !(to == p->ep && p->board[from] % 6 == PAWN && !moves_new)) {
+            !(to == p->ep && p->board[from] % 6 == PAWN && !IN_PLACE(a[i]))) {
             for (int j = 0; j < nr && !found; j++)
                 found = r[j] == a[i];
             if (!found)
@@ -523,7 +521,7 @@ static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
         return snprintf(why, whylen, "gen_noisy gives %d moves, not %d", nq, want), 1;
     if (nr != na - want - left_out)
         return snprintf(why, whylen, "gen_quiet gives %d moves, not %d", nr, na - want - left_out), 1;
-    Move all[LIST_MOVES];
+    Move all[MAX_MOVES];
     int n = gen_search(p, all);
     for (int i = 0; i < n; i++)
         if (!has_move(q, nq, all[i]) && !has_move(r, nr, all[i]))

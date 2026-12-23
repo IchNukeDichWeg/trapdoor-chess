@@ -210,8 +210,8 @@ INLINE int eval_core(const Pos *p, const EvalWeights *w, int *tr, int *fixed)
     return s;
 }
 
-/* A pawn on its last rank after the drop becomes a queen on its owner's turn and
- * costs no move, so both evals see the queen. If it can be taken first, the search
+/* A pawn on its last rank after the drop can move like a queen on its owner's turn and
+ * is one from then on, so both evals see the queen. If it can be taken first, the search
  * sees that, as with any other piece. Returns p, or *q with those queens; its key
  * is another one, because nnue_kept must not mix the two. */
 static inline const Pos *with_queens(const Pos *p, Pos *q)

@@ -75,7 +75,8 @@ class Oracle:
         if self.result is not None:
             return {}
         out = self._moves_on(self.board, "")
-        # one pawn that stood on the new last rank at the drop may promote in place first
+        # one pawn that stood on the new last rank at the drop may promote in place;
+        # the new piece itself has to make the move
         if self.dropped:
             for s in self.board.pieces(chess.PAWN, self.board.turn):
                 if chess.square_rank(s) != self.last_rank(self.board.turn):
@@ -83,12 +84,14 @@ class Oracle:
                 for pr in PROMO_PIECES:
                     b = self.board.copy(stack=False)
                     b.set_piece_at(s, chess.Piece(pr, b.turn))
-                    out.update(self._moves_on(b, chess.square_name(s) * 2 + chess.piece_symbol(pr)))
+                    out.update(self._moves_on(b, chess.square_name(s) * 2 + chess.piece_symbol(pr), s))
         return out
 
-    def _moves_on(self, b, prefix):
+    def _moves_on(self, b, prefix, only=None):
         out = {}
         for m in b.legal_moves:
+            if only is not None and m.from_square != only:
+                continue
             if self.dropped and m.to_square not in INNER_SQS:
                 continue
             is_pawn = b.piece_type_at(m.from_square) == chess.PAWN
@@ -277,23 +280,27 @@ F = "8/8/2K5/8/8/2p5/5k2/8 b - - 0 12"
 check("black c2 without promotion rejected", legal(F, ["f2e3", "c6d6"], "c3c2"), False)
 check("black c2=Q accepted", legal(F, ["f2e3", "c6d6"], "c3c2q"), True)
 # a pawn on rank 7 at the drop stays a pawn and promotes in place, on its owner's
-# turn and before the move of that turn (all of this played on chess.com, 23.12.2026)
+# turn, and only the new piece can move then (all of this played on chess.com, 23.12.2026)
 F = "8/3k4/2P5/8/8/8/3K4/8 w - - 0 12"
 g = play(F, ["c6c7", "d7e6"])
 check("rank-7 pawn survives as a pawn", g.pos.piece_at(td.parse_sq("c7")), (td.WHITE, td.PAWN))
 us = [td.move_uci(m) for m in g.pos.legal_moves()]
 check("rank-7 pawn does not move itself", [u for u in us if u[:2] == "c7" and u[2:4] != "c7"], [])
 check("it need not promote", "d2d3" in us, True)
-check("king moves after each promotion", [f"c7c7{x}d2d3" in us for x in "qrbn"], [True] * 4)
+check("no king move after the promotion", [u for u in us if len(u) > 5 and u[5:7] != "c7"], [])
+check("each piece can be chosen", sorted({u[4] for u in us if len(u) > 5}), list("bnqr"))
 check("the new queen can move at once", "c7c7qc7c3" in us, True)
 check("the new rook does not move like a queen", "c7c7rc7d6" in us, False)
 p = g.pos.push_uci("c7c7qc7c4")
 check("queen on c4, Black to move, clock 1", p.fen(), "8/8/4k3/8/2Q5/8/3K4/8 b - - 1 13")
 g = play(F, ["c6c7", "d7e6", "d2d3", "e6f5"])
-check("it can still promote on a later turn", "c7c7qd3d4" in [td.move_uci(m) for m in g.pos.legal_moves()], True)
+check("it can still promote on a later turn", "c7c7qc7d6" in [td.move_uci(m) for m in g.pos.legal_moves()], True)
 F = "8/2P1P3/6k1/8/8/8/3K4/8 w - - 0 13"
 us = [td.move_uci(m) for m in td.Position(F).legal_moves()]
-check("one pawn per turn", ("c7c7qd2d3" in us, "e7e7qd2d3" in us, any(len(u) > 10 for u in us)), (True, True, False))
+check("one pawn per turn", ("c7c7qc7c3" in us, "e7e7qe7e3" in us, any(len(u) > 10 for u in us)), (True, True, False))
+us = [td.move_uci(m) for m in play("8/2P1P3/3k4/8/3R4/1K1N4/6P1/8 b - - 0 12", ["d6e6"]).pos.legal_moves()]
+check("after c7=Q the king, the knight and the other pawn stand still",
+      {u[5:7] for u in us if u.startswith("c7c7q")}, {"c7"})
 # the game that showed it: b2=Q, and the queen takes the king on e2
 F = "8/2ppkpp1/2nb1n2/3P4/1P2q1b1/1R1QPN2/1p2KPP1/8 b - - 0 13"
 g = play(F, ["b2b2qb2e2"])
@@ -302,8 +309,12 @@ check("and no move after it", g.pos.legal_moves(), [])
 # the promotion is allowed in check, but the own king may not stay in check, not even
 # to take the other king
 us = [td.move_uci(m) for m in td.Position("8/5P2/8/8/6r1/3k4/6K1/8 w - - 0 14").legal_moves()]
-check("in check: a king move after the promotion", "f7f7qg2f2" in us, True)
-check("in check: the new queen cannot help", [u for u in us if u[5:7] == "f7"], [])
+check("in check: no promotion if the new piece cannot help", [u for u in us if len(u) > 5], [])
+check("in check: the king moves without it", "g2f2" in us, True)
+us = [td.move_uci(m) for m in play("8/2P5/5k2/6r1/8/8/3K4/8 b - - 0 12", ["g5g2"]).pos.legal_moves()]
+check("the same on the board, 12...Rg2+", sorted(us), ["d2c3", "d2d3", "d2e3"])
+us = [td.move_uci(m) for m in play("8/2P5/8/6r1/1k6/8/1K6/8 b - - 0 12", ["g5g2"]).pos.legal_moves()]
+check("in check: only a queen or a rook can block on c2", us, ["c7c7qc7c2", "c7c7rc7c2"])
 us = [td.move_uci(m) for m in td.Position("8/3P4/8/8/6r1/3k4/6K1/8 w - - 0 14").legal_moves()]
 check("in check: the queen may take the checker", "d7d7qd7g4" in us, True)
 check("in check: the king on d3 cannot be taken", "d7d7qd7d3" in us, False)
@@ -316,8 +327,8 @@ for name, fen, want in (
         ("mate, though a new queen would attack the king", "8/6P1/8/8/8/2k5/1Kq5/8 w - - 0 14",
          ("0-1", "Checkmate"))):
     check(name, td.Position(fen).status(), want)
-check("e.p. after a promotion in place",
-      "c7c7ne5d6" in [td.move_uci(m) for m in play("8/2Pp4/6k1/4P3/8/8/4K3/8 b - - 0 12", ["d7d5"]).pos.legal_moves()], True)
+us = [td.move_uci(m) for m in play("8/2Pp4/6k1/4P3/8/8/4K3/8 b - - 0 12", ["d7d5"]).pos.legal_moves()]
+check("e.p. by the other pawn, but not after a promotion", ("e5d6" in us, "c7c7ne5d6" in us), (True, False))
 q = play("8/2Pp4/6k1/4P3/8/8/4K3/8 b - - 0 12", ["d7d5"])
 c = q.pos.push_uci("c7c7qc7d6")
 check("a new queen on the e.p. square takes nothing", c.piece_at(td.parse_sq("d5")), (td.BLACK, td.PAWN))

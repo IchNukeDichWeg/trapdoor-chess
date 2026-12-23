@@ -62,7 +62,7 @@ HAND = [
 ]
 
 # pawns that promote in place, for the divide at IN_PLACE_DEPTH: every such pawn
-# multiplies the moves, which the oracle feels
+# adds the moves of four pieces, which the oracle feels
 IN_PLACE_DEPTH = 3
 IN_PLACE = [
     "8/2P5/3k4/8/8/3K4/8/8 w - - 0 14",
