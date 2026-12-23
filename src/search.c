@@ -575,7 +575,12 @@ static int see_ge(const Pos *p, Move m, int thr)
     occ |= 1ULL << to;
     Bitboard diag = p->pcs[0][BISHOP] | p->pcs[1][BISHOP] | p->pcs[0][QUEEN] | p->pcs[1][QUEEN];
     Bitboard line = p->pcs[0][ROOK] | p->pcs[1][ROOK] | p->pcs[0][QUEEN] | p->pcs[1][QUEEN];
-    Bitboard att = pos_attackers(p, to, WHITE, occ) | pos_attackers(p, to, BLACK, occ);
+    /* pos_attackers of both colours with one slider lookup each */
+    Bitboard att = (KNIGHT_ATT[to] & (p->pcs[0][KNIGHT] | p->pcs[1][KNIGHT])) |
+                   (KING_ATT[to] & (p->pcs[0][KING] | p->pcs[1][KING])) |
+                   (PAWN_ATT[BLACK][to] & p->pcs[WHITE][PAWN]) |
+                   (PAWN_ATT[WHITE][to] & p->pcs[BLACK][PAWN]) |
+                   (bishop_att(to, occ) & diag) | (rook_att(to, occ) & line);
     int side = p->side, res = 1;
     for (;;) {
         side = !side;
