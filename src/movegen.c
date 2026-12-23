@@ -29,11 +29,12 @@ static inline int add_targets(Move *ml, int n, int from, Bitboard t)
 /* NOISY is every capture, e.p. and every promotion, QUIET is the rest. One
  * copy of the rules, compiled three times. */
 enum { ALL, NOISY, QUIET };
-static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int kind)
+static inline __attribute__((always_inline)) int gen_side(const Pos *p, Move *ml, int kind,
+                                                          const int us)
 {
     if (p->result != RES_NONE)
         return 0;
-    int n = 0, us = p->side, them = us ^ 1;
+    int n = 0, them = us ^ 1;
     const Bitboard *b = p->pcs[us];
     Bitboard own = p->occ[us], opp = p->occ[them], all = p->all;
     Bitboard bmask = pos_board_mask(p);
@@ -163,6 +164,11 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
         }
     }
     return n;
+}
+
+static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int kind)
+{
+    return p->side == WHITE ? gen_side(p, ml, kind, WHITE) : gen_side(p, ml, kind, BLACK);
 }
 
 /* The moves of the piece pt that the pawn on s has just become. The enemy king is a
