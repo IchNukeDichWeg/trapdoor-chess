@@ -95,10 +95,10 @@ static int opt_bad_capt = 1;
 static int opt_lmr_capt;
 /* four hash slots per key, and entries of earlier searches go first */
 static int opt_tt_bucket;
-/* M10 ideas from other engines, all off until tools/campaign.py has measured them */
+/* M10 ideas from other engines; only LMRDeep passed (docs/results.md) */
 static int opt_lmr_cut;      /* a node that should fail high is reduced a ply more */
 static int opt_lmr_tt_capt;  /* quiet moves are reduced a ply more when the TT move is a capture */
-static int opt_lmr_deep;     /* a reduced move that beats the best score by far is searched a ply deeper, by little less deep */
+static int opt_lmr_deep = 1; /* a reduced move that beats the best score by far is searched a ply deeper, by little less deep */
 static int opt_corr_piece;   /* a correction history of each side's pieces */
 static int opt_corr_cont;    /* and one of the last two moves */
 /* numbers for tools/spsa.py; the defaults are the values from before they were options */
@@ -142,32 +142,32 @@ static const struct {
     {"CorrHist", &opt_corr_hist, 0, 1, "CONFIRMED, acts through the pruning eval"},
     {"ProbCut", &opt_probcut, 0, 1, "NULL at the 20,000-pair cap and -0.41 in M8, off"},
     {"Singular", &opt_singular, 0, 1, "CONFIRMED"},
-    {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start)"},
+    {"PruneGuardCD", &opt_guard_cd, 0, 25, "1 CONFIRMED over 2 (PROMPT 5.2's start), 2 REJECTED again in M10"},
     {"QsTT", &opt_qs_tt, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +4.46 alone"},
     {"TTEval", &opt_tt_eval, 0, 1, "NULL -2.55 at 3,000 pairs, off"},
     {"NullR", &opt_null_r, 0, 1, "NULL -2.32 at 3,000 pairs, off"},
-    {"LMRStat", &opt_lmr_stat, 0, 1, "NULL +2.49 at 3,000 pairs, off; replaces LMRHist when on"},
+    {"LMRStat", &opt_lmr_stat, 0, 1, "NULL +2.49 at 3,000 pairs and -0.12 in M10, off; replaces LMRHist when on"},
     {"FutDepth", &opt_fut_depth, 0, 1, "CONFIRMED (M8), acts only with Futility"},
     {"LMPDepth", &opt_lmp_depth, 0, 1, "NULL -0.93 at 3,000 pairs, off; acts only with LMP"},
     {"HistPrune", &opt_hist_prune, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +3.47 alone"},
     {"SingDouble", &opt_sing_double, 0, 1, "on in the M8 bundle, CONFIRMED together; NULL +4.75 alone; acts only with Singular"},
-    {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs, off; acts only with Singular"},
+    {"SingNeg", &opt_sing_neg, 0, 1, "NULL +2.32 at 3,000 pairs and +0.19 in M10, off; acts only with Singular"},
     {"Razor", &opt_razor, 0, 1, "REJECTED (M8)"},
-    {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs, off"},
+    {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs and -0.14 in M10, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "CONFIRMED (M9)"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
     {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
     {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
-    {"CorrKing", &opt_corr_king, 0, 1, "not measured, off; acts only with CorrHist"},
+    {"CorrKing", &opt_corr_king, 0, 1, "NULL -0.83 (M10), off; acts only with CorrHist"},
     {"BadCaptLast", &opt_bad_capt, 0, 1, "CONFIRMED (M9)"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "NULL -0.52 (M9), off; acts only with LMR"},
     {"RepRoot", &opt_rep_root, 0, 1, "not measured, off"},
     {"TTBucket", &opt_tt_bucket, 0, 1, "not measured"},
-    {"LMRCut", &opt_lmr_cut, 0, 1, "not measured, off; acts only with LMR"},
-    {"LMRTTCapt", &opt_lmr_tt_capt, 0, 1, "not measured, off; acts only with LMR"},
-    {"LMRDeep", &opt_lmr_deep, 0, 1, "not measured, off; acts only with LMR"},
-    {"CorrPiece", &opt_corr_piece, 0, 1, "not measured, off; acts only with CorrHist"},
-    {"CorrCont", &opt_corr_cont, 0, 1, "not measured, off; acts only with CorrHist"},
+    {"LMRCut", &opt_lmr_cut, 0, 1, "NULL +0.35 (M10), off; acts only with LMR"},
+    {"LMRTTCapt", &opt_lmr_tt_capt, 0, 1, "REJECTED (M10), off; acts only with LMR"},
+    {"LMRDeep", &opt_lmr_deep, 0, 1, "CONFIRMED (M10), acts only with LMR"},
+    {"CorrPiece", &opt_corr_piece, 0, 1, "NULL -0.23 (M10), off; acts only with CorrHist"},
+    {"CorrCont", &opt_corr_cont, 0, 1, "NULL -0.35 (M10), off; acts only with CorrHist"},
     {"LMRBase", &opt_lmr_base, 0, 300, "75, not tuned"},
     {"LMRDiv", &opt_lmr_div, 80, 400, "170, not tuned"},
     {"SEEQuiet", &opt_see_quiet, 5, 300, "50, not tuned"},
