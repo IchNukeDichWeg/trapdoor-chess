@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from engine import ROOT  # noqa: F401  (sets the path)
-import trapdoor as td
+from engine import record_uci  # noqa: E402
 
 REC = struct.Struct("<Q16sIhHHBBbBBB")
 GAMES, SEED, NODES, MATE = 12, 1, 300, 32000
@@ -29,7 +29,7 @@ def main():
         if r[2] != game:
             game, moves = r[2], []
             script.append("ucinewgame")
-        u = td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63) + " nbrq"[r[4] >> 12].strip()
+        u = record_uci(r)
         if r[10]:
             script += [f"position startpos moves {' '.join(moves)}", f"go nodes {NODES}"]
             s = r[3]

@@ -61,6 +61,19 @@ HAND = [
     "8/3k4/8/8/8/8/2KP4/8 b - - 0 12",
 ]
 
+# pawns that promote in place, for the divide at IN_PLACE_DEPTH: every such pawn
+# multiplies the moves, which the oracle feels
+IN_PLACE_DEPTH = 3
+IN_PLACE = [
+    "8/2P5/3k4/8/8/3K4/8/8 w - - 0 14",
+    "8/3k4/8/8/8/4K3/2p5/8 w - - 0 14",
+    "8/2P1P3/6k1/8/8/8/3K1p2/8 w - - 0 13",
+    "8/5P2/8/8/1k4r1/8/6K1/8 w - - 0 14",
+    "8/2Pp4/6k1/4P3/8/8/4K3/8 b - - 0 12",
+    "8/2pk2P1/3p4/8/4P3/2N5/1p2K3/8 b - - 0 15",
+    "8/6P1/2n5/3k4/8/2b5/1pK5/8 w - - 0 20",
+]
+
 
 def random_positions():
     rng = random.Random(SEED)
@@ -103,6 +116,8 @@ def main():
     for fen in fens:
         eng.position(fen)
         jobs.append((fen, 5 if eng.perft(4) <= DEPTH5_LIMIT else 4))
+    jobs += [(fen, IN_PLACE_DEPTH) for fen in IN_PLACE]
+    fens += IN_PLACE
     eng.close()
     # largest first, so the long ones do not trail at the end
     jobs.sort(key=lambda j: -j[1])

@@ -112,6 +112,9 @@ def parse(fen):
                 pieces.append(((7 - r) * 8 + f, c))
                 f += 1
     count = max(0, (12 - int(full)) * 2 + (2 if side == "w" else 1))
+    if not count:      # a pawn that can promote where it stands counts as a queen
+        pieces = [(s, "Q" if c == "P" and s // 8 == 6 else "q" if c == "p" and s // 8 == 1 else c)
+                  for s, c in pieces]
     return pieces, side == "w", count
 
 

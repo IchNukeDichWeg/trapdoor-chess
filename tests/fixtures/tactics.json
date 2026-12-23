@@ -1,5 +1,5 @@
 {
-"oracle_sha256": "e5b690adb7270fda17a17fdbec4526e7d0d53da98f886260cee153f0c95334a8",
+"oracle_sha256": "9f497013aad127ca76339feff6e66aacc36004fec3c8275911596f522bab6df4",
 "generator": "gen_tactics.py --games 300 --seed 1 --max-nodes 20000",
 "positions": [
 {
@@ -219,7 +219,7 @@
 "tags": [
 "king-escape",
 "king-trap",
-"frozen-pawn"
+"last-rank-pawn"
 ],
 "countdown": 1,
 "legal": 43,
@@ -584,7 +584,7 @@
 "kind": "only-save",
 "tags": [
 "king-escape",
-"frozen-pawn"
+"last-rank-pawn"
 ],
 "countdown": 2,
 "legal": 40,
@@ -805,7 +805,7 @@
 "kind": "only-save",
 "tags": [
 "king-escape",
-"frozen-pawn"
+"last-rank-pawn"
 ],
 "countdown": 1,
 "legal": 37,
@@ -1798,7 +1798,7 @@
 "tags": [
 "king-escape",
 "king-trap",
-"frozen-pawn"
+"last-rank-pawn"
 ],
 "countdown": 1,
 "legal": 32,

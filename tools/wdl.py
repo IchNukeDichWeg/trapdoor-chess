@@ -33,7 +33,7 @@ def load(path):
         r = np.fromfile(f, dtype=REC, offset=16)
         game = first + r["game"].astype(np.int64)
         first = game[-1] + 1
-        some = (r["depth"] > 0) & (r["extra"] == 0) & (np.abs(r["score"].astype(int)) < 14000)
+        some = (r["depth"] > 0) & (r["extra"] & 3 == 0) & (np.abs(r["score"].astype(int)) < 14000)
         r, game = r[some], game[some]
         men = np.unpackbits(r["occ"].copy().view(np.uint8).reshape(-1, 8), axis=1).sum(1) - 2
         parts.append((r["score"].astype(float), r["flags"] >> 1 & 3, r["countdown"], men, game))

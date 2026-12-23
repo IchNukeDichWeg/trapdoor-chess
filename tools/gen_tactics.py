@@ -22,7 +22,7 @@ Plus the HAND positions below for themes random games rarely reach.
 Tags (descriptive, from the oracle): king-escape (the mover's king is on
 the rim), king-trap (the other king is), mate-fails (another move mates on
 an 8x8 board but is not the answer), drop-mate / drop-stalemate (the answer
-is the drop move and its result is mate / stalemate on 6x6), frozen-pawn (a
+is the drop move and its result is mate / stalemate on 6x6), last-rank-pawn (a
 pawn already on its last inner rank).
 """
 
@@ -152,7 +152,7 @@ def classify(fen, max_nodes):
         tags.append("mate-fails")
     inner = 0x007E7E7E7E7E7E00
     if (pos.bb[td.WHITE][td.PAWN] & (0xFF << 48) & inner) or (pos.bb[td.BLACK][td.PAWN] & (0xFF << 8) & inner):
-        tags.append("frozen-pawn")
+        tags.append("last-rank-pawn")
     return {"fen": fen, "bm": td.move_uci(ans), "kind": kind, "tags": tags,
             "countdown": pos.countdown, "legal": len(kids), "nodes": max_nodes - budget[0]}
 

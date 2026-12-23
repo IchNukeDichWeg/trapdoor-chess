@@ -78,7 +78,7 @@ static int insufficient(const Pos *p)
 
 static int noisy(const Pos *p, Move m)
 {
-    return p->board[MOVE_TO(m)] != EMPTY || MOVE_PROMO(m) ||
+    return p->board[MOVE_TO(m)] != EMPTY || MOVE_PROMO(m) || IN_PLACE(m) ||
            (MOVE_TO(m) == p->ep && p->board[MOVE_FROM(m)] % 6 == PAWN);
 }
 
@@ -113,24 +113,24 @@ static int play(uint64_t *rng, uint64_t nodes, int words, Pos *pos, Record *rec,
         if (n < opening) {
             Move ml[MAX_MOVES];
             int nm = gen_legal(&pos[n], ml);
-            r->move = ml[next_random(rng) % (uint64_t)nm];
+            rec_set_move(r, ml[next_random(rng) % (uint64_t)nm]);
             if (openings) {
                 SearchResult s = search_run(pos, n, &lim, 0);
                 r->score = (int16_t)s.score;
                 r->depth = (uint8_t)(s.depth < 1 ? 1 : s.depth);
-                r->extra = (uint8_t)(REC_RANDOM | (noisy(&pos[n], s.best) ? REC_NOISY : 0));
+                r->extra |= (uint8_t)(REC_RANDOM | (noisy(&pos[n], s.best) ? REC_NOISY : 0));
             }
         } else {
             if (n == opening && openings)
                 search_clear();   /* the game goes on as without the option */
             Move ml[MAX_MOVES];
             if (words & FORCED && n > opening && pos[n].checkers && gen_legal(&pos[n], ml) == 1) {
-                r->move = ml[0];
+                rec_set_move(r, ml[0]);
                 r->score = (int16_t)-rec[n - 1].score;
                 r->depth = 1;
             } else {
                 SearchResult s = search_run(pos, n, &lim, 0);
-                r->move = s.best;
+                rec_set_move(r, s.best);
                 r->score = (int16_t)s.score;
                 r->depth = (uint8_t)(s.depth < 1 ? 1 : s.depth);
             }
@@ -146,7 +146,7 @@ static int play(uint64_t *rng, uint64_t nodes, int words, Pos *pos, Record *rec,
                 return n + 1;
             }
         }
-        pos_make(&pos[n], r->move, &pos[n + 1]);
+        pos_make(&pos[n], rec_move(r), &pos[n + 1]);
         n++;
     }
 }

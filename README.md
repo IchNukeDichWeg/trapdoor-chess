@@ -77,6 +77,11 @@ go movetime 1000
 A chess program that only knows the normal rules can use the engine up to Black's
 12th move. After the drop it shows the wrong board and rejects legal moves.
 
+A pawn that stands on the new last rank when the floor drops can promote on its own
+square, and its owner then makes a normal move in the same turn. The engine writes
+both parts as one move: `b2b2qb2e2` is b2=Q followed by Qb2-e2. Version 1.0 does not
+know this rule.
+
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `Hash` | 64 | size of the hash table in MB, 1 to 4096 |

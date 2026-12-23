@@ -7,8 +7,8 @@ board the variant's rule string is `prm/p8$qrbn snk/12`: normal promotion
 plus the "Shrinking Board" rule with parameter 12. No other rule is on, and
 stalemate is a draw.
 
-Every row below was played on chess.com's own Trap Door analysis board on
-17.12.2026, and every row is a test in the oracle's test suite
+Every row below was played on chess.com's own Trap Door analysis board, rows
+1 to 14 on 17.12.2026 and rows 10 and 15 to 18 on 23.12.2026, and every row is a test in the oracle's test suite
 (`oracle/test_trapdoor.py`).
 
 | # | Question | Answer | Test position / moves |
@@ -22,11 +22,22 @@ Every row below was played on chess.com's own Trap Door analysis board on
 | 7 | Stalemate created by the drop | Draw | `8/6k1/8/8/2q5/8/1K6/8 b - - 0 12`, 12...Qd3 |
 | 8 | May Black's 12th move ignore a check from a rim piece that will fall? | No. Legality is normal 8x8 chess | `8/8/R2k4/8/8/8/3K4/8 b - - 0 12`: 12...Ke6 illegal, 12...Kc5 legal |
 | 9 | Promotion after the drop | On the new last rank (rank 7 for White, rank 2 for Black), mandatory, to Q/R/B/N | c6-c7 illegal, c6-c7=Q legal |
-| 10 | A pawn already on rank 7 when the floor drops | Stays a pawn and can never move again | 12.c7 Ke6 13.Kd3 |
+| 10 | A pawn already on the new last rank when the floor drops | It cannot move, but it can promote on its own square, on its owner's turn. The owner then makes a normal move in the same turn. It may wait for a later turn | 12.c7 Ke6 13.c7=Q and 13.Kd3 |
 | 11 | Double step after the drop | Still allowed from rank 2 / rank 7 | 13.d2-d4 legal |
 | 12 | En passant across the drop | Allowed | 12...d7-d5 13.exd6 |
 | 13 | Castling | Normal before the drop, impossible after it | 4.O-O legal |
 | 14 | Threefold repetition before the drop | A draw. The countdown is not part of the position, and the start position counts | Nf3 Nf6 Ng1 Ng8 twice: draw after 4...Ng8 |
+| 15 | How many pawns can promote in place in one turn? | One | c7 and e7: after c7=Q a move must follow |
+| 16 | The new piece attacks the enemy king | It may take the king at once, and that wins ("King captured"). The owner's own king may not be left in check by it | 13...b2=Q, Qxe2 |
+| 17 | Promotion in place while in check | Allowed, if the move after it ends the check | |
+| 18 | Mate and stalemate | Judged with such a promotion: a check that the new piece can answer is not mate, and a side that can promote and then move is not stalemated | `8/2P5/8/8/1k6/8/1K4r1/8 w - - 0 14`: c7=Q, then Qc2 |
+
+Until 23.12.2026 row 10 said that such a pawn stays frozen for good. That was
+wrong: the first test did not offer the promotion a move of its own. A game won
+by 13...b2=Q and Qxe2 showed it. Engine version 1.0 has the old rule.
+
+A promotion in place and the move after it are one move here and in the
+engine's UCI: `b2b2qb2e2`. It sets the halfmove clock to 0 before the move.
 
 Not verified (the analysis board does not decide them): insufficient
 material (score it as a draw), whether the drop resets the 50-move clock
@@ -45,7 +56,8 @@ The old "Trapdoor Chess" on chessvariants.org is a different game.
   start safe.
 - Castling is pointless: the castled king still sits on the rim.
 - After the drop it is chess on 6x6: promotion is two or three steps away,
-  and a pawn frozen on the last rank is a dead blocker.
+  and a pawn left on that rank by the drop is a queen its owner can take at
+  any time.
 - Repetition before the drop is a legal draw, so the side losing the race
   will try to repeat or give perpetual check until the clock runs out.
 

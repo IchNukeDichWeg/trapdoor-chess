@@ -23,7 +23,7 @@ missing king is a decided game), the side not to move in check, fullmove
 outside 1-9999, a halfmove clock outside 0-9999, pawns on rank 1 or 8, more
 pieces than promotions can make, an e.p. square that does not follow a
 double step, and malformed fields. The engine's invariants rest on this: the
-move list stays below `MAX_MOVES` (256; the known maximum for a legal
+move list without promotions in place stays below `BASE_MOVES` (256; the known maximum for a legal
 position is 218) and the countdown stays within 0-24. The oracle accepts
 some of these FENs; the engine does not have to agree with it on them.
 Castling rights whose king or rook is not on its home square are dropped,
@@ -45,8 +45,23 @@ the 8x8 board (rule 8), because the generator runs on the parent position.
 
 **Promotion.** The last rank depends on the phase: rank 8 / rank 1 before
 the drop, rank 7 / rank 2 after it. A pawn standing on that rank when the
-floor drops has nowhere to go, because its targets are on the rim and the
-mask removes them. It is frozen without any special case.
+floor drops cannot move, because its targets are on the rim and the mask
+removes them. It can promote where it stands, and its owner then makes a
+normal move in the same turn (rules 10 and 15 to 18).
+
+**Promotion in place.** The two parts are one move, so the sides still
+alternate and the search, the repetition count and the training data need no
+second kind of ply. `Move` has 32 bits: the usual 15, and from bit 16 the
+file, piece and colour of the pawn that promotes first. The promotion
+changes no occupied square, so every other piece has the same legal moves as
+without it, and only the new piece's own moves are added. In a turn with such
+a pawn the full list can be about five times as long (`MAX_MOVES` 4096), so
+the search uses shorter ones (`LIST_MOVES` 640) that leave out rook and
+bishop, and the knight unless it moves at once: the queen does all a rook or
+a bishop can, except avoid a stalemate. The eval counts such a pawn as a
+queen. If the opponent could promote and take the king on the next turn, the
+search treats the position like a check: no static eval, no pruning, all moves
+in the first quiescence ply.
 
 **E.p.** The e.p. square is kept only when an e.p. capture is legal, judged
 after any drop. This keeps the repetition key canonical, as chess.com and
@@ -303,8 +318,8 @@ another scale, so its numbers are only a rough guide.
 | `tempo` | 3 | the side to move, 0 by hand |
 
 The hand values are the first guesses of M3: material plus a centre bonus
-(d4-e5 is the centre of both boards), and about zero for a pawn frozen on
-its last inner rank by the drop.
+(d4-e5 is the centre of both boards), and about zero for a pawn left on
+its last inner rank by the drop, which the eval now replaces by a queen.
 
 Before the drop comes the doomed-material term from PROMPT 5.3. Each side
 has `ceil(countdown / 2)` moves left if it is to move, else

@@ -36,8 +36,8 @@ import train  # noqa: E402
 
 GAMES, NODES = 80, 1500
 # The games must hold a doomed king and no copies by chance. Another search plays
-# other games, so a change of defaults can need a new seed (9 until 22.12.2026).
-SEED = 7
+# other games, so a change of defaults can need a new seed (7 until 23.12.2026).
+SEED = 11
 REC = struct.Struct("<Q16sIhHHBBbBBB")
 REACH, FAR, K = 0.8, 0.3, 350.0
 
@@ -111,15 +111,15 @@ def main():
                     skipped["opening"] += 1
                 elif flags >> 7:
                     skipped["in check"] += 1
-                elif extra & 2 if extra else (
+                elif extra & 2 if extra & 1 else (extra >> 2 or
                         to in at or move >> 12 or (to == ep and at[frm] % 6 == 0 and (to - frm) % 8)):
                     skipped["capture or promotion"] += 1
                 elif abs(score) > 32000 - 10:
                     skipped["short mate"] += 1
-                elif extra and (occ, pcs, cd, flags & 0x79, ep) in seen:
+                elif extra & 1 and (occ, pcs, cd, flags & 0x79, ep) in seen:
                     skipped["repeated opening position"] += 1
                 else:
-                    if extra:
+                    if extra & 1:
                         seen.add((occ, pcs, cd, flags & 0x79, ep))
                     if 0 < cd <= 3 and any(p % 6 == 5 and not (0 < s % 8 < 7 and 0 < s // 8 < 7)
                                            for s, p in board):

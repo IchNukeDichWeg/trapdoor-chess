@@ -133,12 +133,12 @@ static void load(const char *path, Skips *sk)
             game = r.game, opening = 0;
         int random = r.depth == 0 || r.extra & REC_RANDOM;
         if (random)
-            opening = hash2(opening, r.move);
+            opening = hash2(opening, rec_move(&r));
         sk->records++;
         int to = MOVE_TO(r.move);
         if (random) { sk->opening++; continue; }
         if (p.checkers) { sk->check++; continue; }
-        if (p.board[to] != EMPTY || MOVE_PROMO(r.move) ||
+        if (p.board[to] != EMPTY || MOVE_PROMO(r.move) || REC_IN_PLACE(&r) ||
             (to == p.ep && p.board[MOVE_FROM(r.move)] % 6 == PAWN)) { sk->noisy++; continue; }
         if (p.countdown == 1) { sk->cd1++; continue; }
         if (r.score > MATE_BOUND || r.score < -MATE_BOUND) { sk->mate++; continue; }

@@ -81,7 +81,7 @@ minutes. Result on 17.12.2026, all 27 caught:
 |---|---|---|---|---|---|---|---|---|
 | promotion stays on rank 8/1 after the drop | - | - | caught | caught | - | caught | - | - |
 | knights may land on dropped squares | - | - | caught | caught | caught | caught | caught | - |
-| frozen rank-7 pawn may step onto the rim | - | - | caught | caught | - | - | caught | - |
+| rank-7 pawn may step onto the rim | - | - | caught | caught | - | - | caught | - |
 | no double step after the drop | - | - | caught | caught | - | caught | - | - |
 | pinned bishop/queen moves off the pin line | - | caught | caught | caught | caught | caught | caught | - |
 | double check allows non-king moves | - | caught | caught | caught | - | caught | caught | - |
@@ -216,6 +216,13 @@ no helper starts; the helpers share the main thread's net sums; the node limit
 counts the main thread only; the helpers do not stop; they know no game before
 the root; a helper's unfinished depth counts.
 
+The seven bugs for the promotion in place (23.12.2026) ran against the short suites
+(divide, exact, symmetry, mate, bench and 300 fuzz games), all caught: no such
+promotion, the own king left in check, forgotten in the test for any legal move, a
+taken king that does not end the game, the hash move without its promotion, a king
+in danger that the search does not see (by the bench only), and the pawn that steps
+onto the rim.
+
 The six bugs for MultiPV (22.12.2026) ran against `test_multipv.py`, all caught:
 a line does not leave out the moves of the others; a later line goes into the
 hash table as the root; the lines are not sorted; a stopped search answers with a
@@ -248,7 +255,7 @@ out proved nothing within 200,000 oracle nodes each.
 | only-save | 97 |
 | king-escape (the mover's king on the rim) | 186 |
 | king-trap (the other king on the rim) | 132 |
-| frozen-pawn | 4 |
+| last-rank-pawn (a pawn on its last inner rank) | 4 |
 | drop-mate (the answer mates on 6x6) | 2 |
 | drop-stalemate (the only escape stalemates) | 2 |
 | mate-fails (another move mates on 8x8 but is not the answer) | 2 |

@@ -87,7 +87,7 @@ static int parse_move(const Pos *p, const char *s, Move *out)
 {
     Move ml[MAX_MOVES];
     int n = gen_legal(p, ml);
-    char u[6];
+    char u[MOVE_TEXT];
     for (int i = 0; i < n; i++) {
         move_uci(ml[i], u);
         if (!strcmp(u, s)) {
@@ -172,7 +172,7 @@ static void cmd_state(void)
 {
     const Pos *p = &game.pos[game.n];
     Move ml[MAX_MOVES];
-    char ucis[MAX_MOVES][6], fen[128];
+    char ucis[MAX_MOVES][MOVE_TEXT], fen[128];
     int n = gen_legal(p, ml), term;
     for (int i = 0; i < n; i++) {
         move_uci(ml[i], ucis[i]);
@@ -203,7 +203,7 @@ static void cmd_divide(int depth)
     int n = gen_legal(p, ml);
     uint64_t total = 0;
     Pos child;
-    char u[6];
+    char u[MOVE_TEXT];
     for (int i = 0; i < n; i++) {
         pos_make(p, ml[i], &child);
         uint64_t c = depth > 1 ? perft(&child, depth - 1) : 1;
@@ -471,7 +471,7 @@ static void cmd_go(char *args)
     /* UCI: the answer to go infinite comes after stop, not before */
     while (lim.infinite && lim.stopped && atomic_load(lim.stopped) < lim.id)
         nanosleep(&(struct timespec){0, 1000000}, NULL);
-    char u[6] = "0000";
+    char u[MOVE_TEXT] = "0000";
     if (m)
         move_uci(m, u);
     flockfile(stdout);
@@ -482,14 +482,31 @@ static void cmd_go(char *args)
 
 /* gen_noisy must give the captures and promotions of gen_legal, gen_quiet the
  * rest, and has_legal whether there is anything. Returns 0 if consistent. */
+static int has_move(const Move *ml, int n, Move m)
+{
+    for (int i = 0; i < n; i++)
+        if (ml[i] == m)
+            return 1;
+    return 0;
+}
+
 static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
 {
-    Move q[MAX_MOVES], r[MAX_MOVES];
+    Move q[LIST_MOVES], r[LIST_MOVES];
     int nq = gen_noisy(p, q), nr = gen_quiet(p, r), want = 0;
+    /* What the search leaves out: a rook or a bishop, and a knight that does not move
+     * at once. With two pawns that can promote in place the list may also be full. */
+    int in_place = popcount(pos_in_place(p, p->side)), left_out = 0;
     for (int i = 0; i < na; i++) {
-        int from = MOVE_FROM(a[i]), to = MOVE_TO(a[i]), found = 0;
+        int from = MOVE_FROM(a[i]), to = MOVE_TO(a[i]), found = 0, pt = IN_PLACE_PT(a[i]);
+        int moves_new = IN_PLACE(a[i]) && IN_PLACE_SQ(a[i]) == from;
+        if (pt && (pt == ROOK || pt == BISHOP || (pt == KNIGHT && !moves_new) ||
+                   (in_place > 1 && !has_move(q, nq, a[i]) && !has_move(r, nr, a[i])))) {
+            left_out++;
+            continue;
+        }
         if (p->board[to] == EMPTY && !MOVE_PROMO(a[i]) &&
-            !(to == p->ep && p->board[from] % 6 == PAWN)) {
+            !(to == p->ep && p->board[from] % 6 == PAWN && !moves_new)) {
             for (int j = 0; j < nr && !found; j++)
                 found = r[j] == a[i];
             if (!found)
@@ -504,8 +521,15 @@ static int gen_check(const Pos *p, const Move *a, int na, char *why, int whylen)
     }
     if (nq != want)
         return snprintf(why, whylen, "gen_noisy gives %d moves, not %d", nq, want), 1;
-    if (nr != na - want)
-        return snprintf(why, whylen, "gen_quiet gives %d moves, not %d", nr, na - want), 1;
+    if (nr != na - want - left_out)
+        return snprintf(why, whylen, "gen_quiet gives %d moves, not %d", nr, na - want - left_out), 1;
+    Move all[LIST_MOVES];
+    int n = gen_search(p, all);
+    for (int i = 0; i < n; i++)
+        if (!has_move(q, nq, all[i]) && !has_move(r, nr, all[i]))
+            return snprintf(why, whylen, "gen_search gives another move"), 1;
+    if (n != nq + nr)
+        return snprintf(why, whylen, "gen_search gives %d moves, not %d", n, nq + nr), 1;
     const char *bad = search_check(p, r, nr);
     if (bad)
         return snprintf(why, whylen, "%s", bad), 1;
@@ -539,6 +563,8 @@ static int sym_check(const Pos *p, int ply, char *why, int whylen)
         return snprintf(why, whylen, "%d moves, flipped %d", na, nb), 1;
     for (int i = 0; i < na; i++) {
         Move m = MAKE_MOVE(MOVE_FROM(a[i]) ^ 56, MOVE_TO(a[i]) ^ 56, MOVE_PROMO(a[i]));
+        if (IN_PLACE(a[i]))
+            m |= MAKE_IN_PLACE(IN_PLACE_SQ(a[i]) ^ 56, IN_PLACE_PT(a[i]));
         int found = 0;
         for (int j = 0; j < nb && !found; j++)
             found = b[j] == m;
@@ -553,6 +579,14 @@ static int sym_check(const Pos *p, int ply, char *why, int whylen)
 static const char *SYM_FENS[] = {
     "8/k7/8/2bb4/8/8/6P1/5n1K w - - 0 5",
     "8/1k6/8/2bb4/8/5P2/4n1K1/8 w - - 0 20",
+};
+
+/* where every eighth random game starts: pawns that can promote in place, which games
+ * from the start position almost never have */
+static const char *SYM_IN_PLACE[] = {
+    "8/2pk2P1/3p4/8/4P3/2N5/1p2K3/8 b - - 0 15",
+    "8/1P2P3/3k4/3p4/4P3/2n1K3/2p2p2/8 w - - 0 14",
+    "8/2ppkpp1/2nb1n2/3P4/1P2q1b1/1R1Q1N2/1p1PKPP1/8 w - - 0 13",
 };
 
 static void cmd_symtest(char *args)
@@ -581,11 +615,11 @@ static void cmd_symtest(char *args)
     }
     for (int g = 0; g < games; g++) {
         Pos p;
-        pos_set_fen(&p, START_FEN, err, sizeof err);
+        pos_set_fen(&p, g % 8 == 7 ? SYM_IN_PLACE[g / 8 % 3] : START_FEN, err, sizeof err);
         for (int ply = 0; ply < 300; ply++) {
             plies++;
             int bad = sym_check(&p, ply % NN_MAX_PLY, why, sizeof why);
-            if (!bad && plies % 389 == 0 && p.result == RES_NONE) {
+            if (!bad && (plies % 389 == 0 || (g % 8 == 7 && ply < 2)) && p.result == RES_NONE) {
                 /* the search too: same score at a fixed depth from a clean
                  * state (killers, history, TT), on the flipped position */
                 Limits lim = {.depth = 4, .wtime = -1, .btime = -1};
@@ -909,7 +943,7 @@ int uci_command(char *line)
             cmd_divide(d < 1 ? 1 : d);
     } else if (!strcmp(cmd, "moves")) {
         Move ml[MAX_MOVES];
-        char u[6];
+        char u[MOVE_TEXT];
         int n = gen_legal(&game.pos[game.n], ml);
         for (int i = 0; i < n; i++) {
             move_uci(ml[i], u);

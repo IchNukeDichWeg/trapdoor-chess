@@ -5,8 +5,8 @@
  *   psq           material and square value in one table per phase, files
  *                 mirrored. Before the drop it is tapered between its two
  *                 ends by the countdown; after the drop the third table.
- *                 A pawn frozen on its last rank by the drop is the rank 7
- *                 row of that table
+ *                 A pawn that can promote in place counts as a queen
+ *                 (with_queens), for the net too
  *   passed        after the drop: passed pawns by steps to rank 7 (2)
  *   lost          before the drop (countdown > 0): each side has
  *                 ceil(countdown/2) moves left if it is to move, else
@@ -163,7 +163,7 @@ INLINE int eval_core(const Pos *p, const EvalWeights *w, int *tr, int *fixed)
             while (b) {
                 int sq = pop_lsb(&b), f = sq & 7, r = sq >> 3;
                 int steps = c == WHITE ? 6 - r : r - 1;     /* to rank 7 / rank 2 */
-                if (steps == 0)                             /* frozen by the drop */
+                if (steps == 0)                             /* with_queens leaves none */
                     continue;
                 Bitboard files = (FILE_A_BB << f) | (f ? FILE_A_BB << (f - 1) : 0) |
                                  (f < 7 ? FILE_A_BB << (f + 1) : 0);
@@ -210,8 +210,30 @@ INLINE int eval_core(const Pos *p, const EvalWeights *w, int *tr, int *fixed)
     return s;
 }
 
+/* A pawn on its last rank after the drop becomes a queen on its owner's turn and
+ * costs no move, so both evals see the queen. If it can be taken first, the search
+ * sees that, as with any other piece. Returns p, or *q with those queens; its key
+ * is another one, because nnue_kept must not mix the two. */
+static inline const Pos *with_queens(const Pos *p, Pos *q)
+{
+    if (__builtin_expect(!(pos_in_place(p, WHITE) | pos_in_place(p, BLACK)), 1))
+        return p;
+    *q = *p;
+    for (int c = WHITE; c <= BLACK; c++)
+        for (Bitboard b = pos_in_place(p, c); b;) {
+            int sq = pop_lsb(&b);
+            q->pcs[c][PAWN] ^= 1ULL << sq;
+            q->pcs[c][QUEEN] ^= 1ULL << sq;
+            q->board[sq] = (uint8_t)pos_worth(p->board[sq], sq);
+            q->rkey ^= Z_PSQ[c * 6 + PAWN][sq] ^ Z_PSQ[c * 6 + QUEEN][sq];
+        }
+    return q;
+}
+
 int eval_hand(const Pos *p, int *fixed)
 {
+    Pos q;
+    p = with_queens(p, &q);
     int s = eval_core(p, opt_tuned_eval ? &EVAL_TUNED : &EVAL_HAND, 0, fixed);
     return p->side == WHITE ? s : -s;
 }
@@ -228,6 +250,8 @@ static int king_doomed(const Pos *p, int c)
 int eval(const Pos *p, NNState *st, int ply)
 {
     int fixed;
+    Pos q;
+    p = with_queens(p, &q);
     if (!nnue_loaded || p->result != RES_NONE)   /* a fallen king: no net input */
         return eval_hand(p, &fixed);
     /* A king that cannot leave the rim in time is lost by rule, so the net
@@ -245,5 +269,7 @@ int eval_trace(const Pos *p, const EvalWeights *w, int *coef, int *fixed)
 {
     for (int i = 0; i < N_WEIGHTS; i++)
         coef[i] = 0;
+    Pos q;
+    p = with_queens(p, &q);
     return eval_core(p, w, coef, fixed);
 }

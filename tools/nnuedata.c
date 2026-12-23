@@ -105,7 +105,7 @@ static int noisy(const Record *r)
     if (r->extra & REC_RANDOM)   /* the move is not the search's */
         return (r->extra & REC_NOISY) != 0;
     int to = MOVE_TO(r->move), from = MOVE_FROM(r->move);
-    if (r->occ >> to & 1 || MOVE_PROMO(r->move))
+    if (r->occ >> to & 1 || MOVE_PROMO(r->move) || REC_IN_PLACE(r))
         return 1;
     int pc = 0;
     for (Bitboard b = r->occ; b; pc++)
@@ -183,7 +183,7 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
                 continue;
             if (!start)     /* the position after the random opening */
                 start = key = position_key(&rec[end]);
-            key = mix(key, (uint64_t)rec[end].move << 16 | (uint16_t)rec[end].score);
+            key = mix(key, (uint64_t)rec_move(&rec[end]) << 16 | (uint16_t)rec[end].score);
         }
         counts[N_READ] += end - i;
         counts[N_GAMES]++;
@@ -338,6 +338,8 @@ void nd_batch(const Sample *all, const int64_t *idx, int n, const float *k, floa
         for (Bitboard b = s->occ; b; np++) {
             sq[np] = pop_lsb(&b);
             pc[np] = s->pieces[np / 2] >> (np % 2 * 4) & 15;
+            if (!s->countdown)     /* as eval() shows it to the net */
+                pc[np] = pos_worth(pc[np], sq[np]);
             if (pc[np] % 6 == KING)
                 king[pc[np] / 6] = sq[np];
         }

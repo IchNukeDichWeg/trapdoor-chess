@@ -23,7 +23,14 @@ promotion plus its "Shrinking Board" rule with parameter 12.
      convex, so "through" never happens: masking targets is enough.
   7. Promotion moves to the new last rank: rank 7 for White, rank 2 for
      Black, and it is mandatory (Q/R/B/N). A pawn standing on that rank when
-     the floor drops stays a pawn and can never move again.
+     the floor drops stays there as a pawn, but it can promote IN PLACE: on
+     its owner's turn it becomes a Q/R/B/N on its own square, and the owner
+     then makes a normal move in the same turn. At most one pawn per turn. It
+     is never forced, and a later turn is fine too. It may be done in check.
+     If the new piece attacks the enemy king, it can take the king at once
+     ("King captured"), but not while the own king stays in check. Checked on
+     23.12.2026, after a game was lost to it; before that this file said that
+     such a pawn is frozen.
   8. Pawns on rank 2 / 7 keep the double step after the drop (d2-d4 is legal).
   9. En passant across the drop works: 12...d7-d5 allows 13.exd6.
  10. Castling is impossible after the drop (kings and rooks start on the rim).
@@ -37,7 +44,10 @@ draws (K vs K kept playing on the analysis board), and whether a post-drop
 position can repeat a pre-drop one (counted equal here, placement-based).
 
 Squares: a1 = 0, h1 = 7, a8 = 56, h8 = 63. A move is an int:
-from | to << 6 | promo << 12 (promo is a piece index 1..4, 0 = none).
+from | to << 6 | promo << 12 (promo is a piece index 1..4, 0 = none). A turn
+that starts with an in-place promotion adds square << 16 | piece << 22, and
+its text is both parts: b2b2qb2e2 (the pawn on b2 becomes a queen, and the
+queen takes on e2).
 """
 
 DROP_MOVE = 12           # the floor drops after Black's move with this number
@@ -132,11 +142,19 @@ def _bits(bb):
         bb ^= low
 
 
-def make_move(frm, to, promo=0):
-    return frm | (to << 6) | (promo << 12)
+def make_move(frm, to, promo=0, in_place=0):
+    return frm | (to << 6) | (promo << 12) | (in_place << 16)
+
+
+def in_place(m):
+    """(square, piece) of the pawn that promotes in place before the move, or None."""
+    return ((m >> 16) & 63, m >> 22) if m >> 16 else None
 
 
 def move_uci(m):
+    if m >> 16:
+        s, piece = in_place(m)
+        return sq_name(s) * 2 + PIECE_CHARS[piece] + move_uci(m & 0xFFFF)
     promo = m >> 12
     return sq_name(m & 63) + sq_name((m >> 6) & 63) + \
         (PIECE_CHARS[promo] if promo else "")
@@ -282,8 +300,18 @@ class Position:
                     out.append(make_move(home, home - 2))
         return out
 
+    def _promoted(self, s, piece):
+        """The pawn on s becomes a piece where it stands; the same side to move."""
+        p = self.copy()
+        p.bb[self.turn][PAWN] ^= 1 << s
+        p.bb[self.turn][piece] |= 1 << s
+        p.halfmove = 0
+        return p
+
     def _make(self, m):
         """Play m on the current board, no drop yet. Returns the new Position."""
+        if m >> 16:
+            return self._promoted(*in_place(m))._make(m & 0xFFFF)
         frm, to, promo = m & 63, (m >> 6) & 63, m >> 12
         us, them = self.turn, self.turn ^ 1
         p = self.copy()
@@ -311,6 +339,9 @@ class Position:
         p.ep = (frm + to) // 2 if piece == PAWN and abs(to - frm) == 16 else None
         p.halfmove = 0 if piece == PAWN or captured else self.halfmove + 1
         p.turn = them
+        if captured and not o[KING] and self.bb[them][KING]:
+            p.result = "1-0" if us == WHITE else "0-1"
+            p.termination = "King captured"
         return p
 
     def _finish(self, mover):
@@ -346,12 +377,17 @@ class Position:
             return []
         out = []
         us = self.turn
-        for m in self.pseudo_moves():
-            child = self._make(m)
-            if child.in_check(us):
-                continue
-            child._finish(us)
-            out.append((m, child))
+        turns = [(self, 0)]
+        if self.dropped:
+            for s in _bits(self.bb[us][PAWN] & PROMO_MASK[us][1]):
+                turns += [(self._promoted(s, pr), s | pr << 6) for pr in (QUEEN, ROOK, BISHOP, KNIGHT)]
+        for pos, prefix in turns:
+            for m in pos.pseudo_moves():
+                child = pos._make(m)
+                if child.in_check(us):
+                    continue
+                child._finish(us)
+                out.append((m | prefix << 16, child))
         return out
 
     def legal_moves(self):
@@ -364,8 +400,10 @@ class Position:
         raise ValueError(f"illegal move {move_uci(m)} in {self.fen()}")
 
     def push_uci(self, uci):
-        promo = PIECE_CHARS.index(uci[4]) if len(uci) > 4 else 0
-        return self.push(make_move(parse_sq(uci[:2]), parse_sq(uci[2:4]), promo))
+        for mv, child in self.legal_children():
+            if move_uci(mv) == uci:
+                return child
+        raise ValueError(f"illegal move {uci} in {self.fen()}")
 
     # ---- game end -----------------------------------------------------------
     def status(self):
@@ -387,7 +425,7 @@ class Position:
         ep = None
         if self.ep is not None:
             for m, _ in self.legal_children():
-                if (m >> 6) & 63 == self.ep and \
+                if m >> 16 == 0 and (m >> 6) & 63 == self.ep and \
                         self.bb[self.turn][PAWN] & (1 << (m & 63)):
                     ep = self.ep
                     break

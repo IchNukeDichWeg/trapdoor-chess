@@ -12,6 +12,7 @@ import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "oracle"))
+import trapdoor as td  # noqa: E402
 
 
 # The engine starts with its built-in net. The suites that look at the search or
@@ -20,6 +21,14 @@ sys.path.insert(0, os.path.join(ROOT, "oracle"))
 HAND = "setoption name EvalFile value <empty>"
 
 TIMEOUT = 120   # seconds without a reply line before the engine counts as hung
+
+
+def record_uci(r):
+    """The move of a training record (src/data.h, unpacked as <Q16sIhHHBBbBBB)."""
+    move, black, pawn = r[4], r[7] & 1, r[11] >> 2
+    if pawn:
+        move |= ((pawn & 7) + (8 if black else 48) | (pawn >> 3) << 6) << 16
+    return td.move_uci(move)
 
 
 class Engine:

@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(ROOT, "oracle"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 from match import insufficient  # noqa: E402
+from engine import record_uci  # noqa: E402
 from test_nnue import Net, write  # noqa: E402
 
 GAMES, NODES = 60, 300
@@ -77,7 +78,7 @@ def check_game(recs):
         return f"{opening} opening moves"
     results = set()
     for r in recs:
-        occ, pcs, _, score, move, fullmove, countdown, flags, ep, halfmove, depth, _ = r
+        occ, pcs, _, score, _, fullmove, countdown, flags, ep, halfmove, depth, _ = r
         pos = g.pos
         if g.status() or insufficient(pos):
             return "a record after the end of the game"
@@ -90,7 +91,7 @@ def check_game(recs):
         legal = {td.move_uci(m) for m in pos.legal_moves()}
         ep_legal = -1
         if pos.ep is not None and any(
-                u[2:4] == td.sq_name(pos.ep) and pos.piece_at(td.parse_sq(u[:2]))[1] == td.PAWN
+                len(u) == 4 and u[2:4] == td.sq_name(pos.ep) and pos.piece_at(td.parse_sq(u[:2]))[1] == td.PAWN
                 and u[0] != u[2] for u in legal):
             ep_legal = pos.ep
         have = (flags & 1, flags >> 3 & 15, flags >> 7, fullmove, countdown, halfmove, ep)
@@ -101,7 +102,7 @@ def check_game(recs):
         if abs(score) > 32000 or (depth == 0 and score):
             return f"score {score} at depth {depth}"
         results.add((flags >> 1 & 3) if pos.turn == td.WHITE else 2 - (flags >> 1 & 3))
-        u = td.sq_name(move & 63) + td.sq_name(move >> 6 & 63) + " nbrq"[move >> 12].strip()
+        u = record_uci(r)
         if u not in legal:
             return f"illegal move {u} at {pos.fen()}"
         g.push_uci(u)
@@ -166,8 +167,7 @@ def options(path, tmp, plain):
             script += [f"position startpos moves {' '.join(moves)}" if moves else "position startpos",
                        f"go nodes {NODES}"]
             boards.append(g.pos.fen())
-            moves.append(td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63)
-                         + " nbrq"[r[4] >> 12].strip())
+            moves.append(record_uci(r))
             g.push_uci(moves[-1])
         out = subprocess.run([path], input="\n".join(script + [""]), capture_output=True,
                              text=True, timeout=300).stdout.splitlines()
@@ -216,7 +216,7 @@ def options(path, tmp, plain):
             if i and r[10] and f[i - 1][10] and g.pos.in_check() and len(list(g.pos.legal_moves())) == 1:
                 only.append(i)
                 bad += r[10] != 1 or r[3] != -f[i - 1][3]
-            g.push_uci(td.sq_name(r[4] & 63) + td.sq_name(r[4] >> 6 & 63) + " nbrq"[r[4] >> 12].strip())
+            g.push_uci(record_uci(r))
         n = only[0] if only else len(p)
         bad += list(map(strip, f[:n])) != list(map(strip, p[:n]))
         forced += len(only)

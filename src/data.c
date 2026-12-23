@@ -17,6 +17,20 @@ void rec_pack(const Pos *p, Record *r)
     r->halfmove = p->halfmove > 255 ? 255 : (uint8_t)p->halfmove;
 }
 
+void rec_set_move(Record *r, Move m)
+{
+    r->move = (uint16_t)m;
+    r->extra = (uint8_t)((r->extra & 3) | (IN_PLACE(m) & 63) << 2);
+}
+
+Move rec_move(const Record *r)
+{
+    Move m = r->move;
+    if (REC_IN_PLACE(r))
+        m |= (Move)(REC_IN_PLACE(r) | REC_SIDE(r) << 6) << 16;
+    return m;
+}
+
 /* Through a FEN: pos_set_fen checks the position and builds every derived
  * field, so a damaged record cannot put the engine in an impossible state. */
 int rec_unpack(const Record *r, Pos *p, char *err, int errlen)

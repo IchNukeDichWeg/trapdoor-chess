@@ -8,7 +8,8 @@ of the current position (alpha-beta, hash table, aspiration window, stages of
 the move list) with plain minimax over the same quiescence search. Both must
 give the same score. The roots stand before the drop: there every ply has its
 own countdown, so an entry of another ply can never be read. The game may go on
-one ply past the drop.
+one ply past the drop. The boards with a pawn that can promote in place stand after it,
+at depth 2, where no position comes twice.
 """
 
 import os
@@ -36,7 +37,31 @@ def positions():
     text = open(os.path.join(FIXTURES, "divide.json")).read()
     full = [f for f in re.findall(r'"([^" ]+/[^"]+ [wb] [^"]+)"', text) if int(f.split()[5]) < 13]
     out += [(f, 3 if int(f.split()[5]) < 12 else 2) for f in random.Random(1).sample(full, 60)]
+    # pawns that can promote in place: a king in reach of one is searched like a check
+    out += [(f, 2) for f in in_place_positions(300)]
     return [(f, d) for f, d in out if td.Position(f).legal_moves()]
+
+
+def in_place_positions(n):
+    """Random boards after the drop with one to three such pawns, no other pawns."""
+    rng, out = random.Random(2), ["8/2P5/4K3/8/8/2b5/3kp3/8 w - - 3 21",
+                                  "8/1K1P2P1/8/8/8/2k5/3pp3/8 b - - 0 30"]
+    inner = [s for s in range(64) if 1 <= s % 8 <= 6 and 1 <= s // 8 <= 6]
+    while len(out) < n:
+        men = ["K", "k"] + rng.choices("QRBNqrbn", k=rng.randint(0, 3))
+        at = dict(zip(rng.sample([s for s in inner if 16 <= s < 48], len(men)), men))
+        for _ in range(rng.randint(1, 3)):
+            s, p = rng.choice([(49, "P"), (9, "p")])
+            at[s + rng.randrange(6)] = p
+        rows = []
+        for r in range(7, -1, -1):
+            row = "".join(at.get(r * 8 + f, ".") for f in range(8))
+            rows.append(re.sub(r"\.+", lambda m: str(len(m[0])), row))
+        fen = f"{'/'.join(rows)} {rng.choice('wb')} - - 0 20"
+        p = td.Position(fen)
+        if not p.attacked(p.king_sq(1 - p.turn), p.turn):
+            out.append(fen)
+    return out
 
 
 def main():

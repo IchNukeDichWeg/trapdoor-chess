@@ -5,7 +5,8 @@
  *     so nothing moves onto a dropped square;
  *   - promotion is to the last rank of the current board: rank 8 / rank 1
  *     before the drop, rank 7 / rank 2 after it, and it is mandatory. A pawn
- *     already on that rank at the drop has no target left and is frozen;
+ *     already on that rank at the drop has no target left. It can promote in
+ *     place, before the move of the same turn (add_in_place);
  *   - castling only while countdown > 0 (the drop also clears the rights).
  * Legality of the move that triggers the drop is judged here, on the 8x8
  * board before the drop; pos_make applies the drop afterwards. */
@@ -164,19 +165,84 @@ static inline __attribute__((always_inline)) int gen(const Pos *p, Move *ml, int
     return n;
 }
 
+/* The moves of the piece pt that the pawn on s has just become. The enemy king is a
+ * target like any other piece. */
+static int moves_from(const Pos *p, Move *ml, int s, int pt, int kind)
+{
+    int us = p->side, them = us ^ 1, n = 0;
+    Bitboard t = pt == KNIGHT ? KNIGHT_ATT[s] : 0, kbb = p->pcs[us][KING];
+    if (pt == BISHOP || pt == QUEEN)
+        t |= bishop_att(s, p->all);
+    if (pt == ROOK || pt == QUEEN)
+        t |= rook_att(s, p->all);
+    t &= INNER & (kind == NOISY ? p->occ[them] : kind == QUIET ? ~p->all : ~p->occ[us]);
+    while (t) {
+        int to = pop_lsb(&t);
+        Bitboard tb = 1ULL << to, occ = (p->all ^ 1ULL << s) | tb;
+        if (!kbb || !(pos_attackers(p, lsb(kbb), them, occ) & ~tb))
+            ml[n++] = MAKE_MOVE(s, to, 0);
+    }
+    return n;
+}
+
+/* Adds to the n moves in ml those that start with a promotion in place. It changes
+ * no occupied square, so every other piece keeps exactly the moves it had, and the
+ * pawn itself had none. full: all of them, for ml[MAX_MOVES]. Else those of
+ * gen_search, at most room. */
+static __attribute__((noinline)) int add_in_place(const Pos *p, Move *ml, int n, int kind,
+                                                  int full, int room)
+{
+    static const int PIECES[] = {QUEEN, KNIGHT, ROOK, BISHOP};
+    int base = n, end = n + room;
+    for (Bitboard b = pos_in_place(p, p->side); b;) {
+        int s = pop_lsb(&b);
+        for (int i = 0; i < (full ? 4 : 2); i++) {
+            Move own[64], pre = MAKE_IN_PLACE(s, PIECES[i]);
+            int k = moves_from(p, own, s, PIECES[i], kind);
+            for (int j = 0; j < k && n < end; j++)
+                ml[n++] = own[j] | pre;
+            for (int j = 0; j < base && n < end && (full || !i); j++)
+                ml[n++] = ml[j] | pre;
+        }
+    }
+    return n;
+}
+
 int gen_legal(const Pos *p, Move *ml)
 {
-    return gen(p, ml, ALL);
+    int n = gen(p, ml, ALL);
+    if (pos_in_place(p, p->side) && p->result == RES_NONE)
+        n = add_in_place(p, ml, n, ALL, 1, MAX_MOVES - n);
+    return n;
 }
+
+/* LIST_MOVES holds BASE_MOVES and both of these */
+#define ROOM_NOISY 128
+#define ROOM_QUIET 256
+_Static_assert(BASE_MOVES + ROOM_NOISY + ROOM_QUIET <= LIST_MOVES, "the list of a node");
 
 int gen_noisy(const Pos *p, Move *ml)
 {
-    return gen(p, ml, NOISY);
+    int n = gen(p, ml, NOISY);
+    if (__builtin_expect(pos_in_place(p, p->side) && p->result == RES_NONE, 0))
+        n = add_in_place(p, ml, n, NOISY, 0, ROOM_NOISY);
+    return n;
 }
 
 int gen_quiet(const Pos *p, Move *ml)
 {
-    return gen(p, ml, QUIET);
+    int n = gen(p, ml, QUIET);
+    if (__builtin_expect(pos_in_place(p, p->side) && p->result == RES_NONE, 0))
+        n = add_in_place(p, ml, n, QUIET, 0, ROOM_QUIET);
+    return n;
+}
+
+int gen_search(const Pos *p, Move *ml)
+{
+    if (__builtin_expect(!pos_in_place(p, p->side), 1))
+        return gen(p, ml, ALL);
+    int n = gen_noisy(p, ml);
+    return n + gen_quiet(p, ml + n);
 }
 
 int has_legal(const Pos *p)
@@ -200,6 +266,15 @@ int has_legal(const Pos *p)
             if (!pos_attackers(p, pop_lsb(&t), them, p->all ^ kbb))
                 return 1;
     }
-    Move ml[MAX_MOVES];
-    return gen_legal(p, ml) != 0;
+    Move ml[BASE_MOVES];
+    if (gen(p, ml, ALL))
+        return 1;
+    /* only a pawn that promotes in place can still move. The queen has the moves of
+     * the rook and the bishop. */
+    for (Bitboard b = pos_in_place(p, us); b;) {
+        int s = pop_lsb(&b);
+        if (moves_from(p, ml, s, QUEEN, ALL) || moves_from(p, ml, s, KNIGHT, ALL))
+            return 1;
+    }
+    return 0;
 }

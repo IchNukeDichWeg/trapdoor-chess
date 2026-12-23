@@ -273,11 +273,7 @@ def play_game(players, opening, go, max_plies, clock=None, nodes_time=0):
             if left[side] < 0:
                 return loss, "Time forfeit", moves, times
             left[side] += clock[1]
-        # the oracle's push_uci reads only the first 5 characters, so the
-        # length is checked here: "e7e8qZZ" is an illegal move, not e7e8q
         try:
-            if len(u) not in (4, 5):
-                raise ValueError(u)
             game.push_uci(u)
         except (ValueError, IndexError):
             return loss, f"Illegal move {u or '(none)'}", moves, times

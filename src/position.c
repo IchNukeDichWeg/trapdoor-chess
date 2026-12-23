@@ -153,8 +153,26 @@ static uint64_t apply_drop(Pos *p)
     return k;
 }
 
+void pos_promote_in_place(const Pos *p, Move m, Pos *n)
+{
+    int us = p->side, sq = IN_PLACE_SQ(m), pt = IN_PLACE_PT(m);
+    assert(pos_in_place(p, us) >> sq & 1);
+    *n = *p;
+    n->pcs[us][PAWN] ^= 1ULL << sq;
+    n->pcs[us][pt] ^= 1ULL << sq;
+    n->board[sq] = (uint8_t)(us * 6 + pt);
+    n->rkey ^= Z_PSQ[us * 6 + PAWN][sq] ^ Z_PSQ[us * 6 + pt][sq];
+    n->halfmove = 0;
+}
+
 void pos_make(const Pos *p, Move m, Pos *n)
 {
+    if (IN_PLACE(m)) {
+        Pos q;
+        pos_promote_in_place(p, m, &q);
+        pos_make(&q, m & 0xFFFF, n);
+        return;
+    }
     int from = MOVE_FROM(m), to = MOVE_TO(m), promo = MOVE_PROMO(m);
     int us = p->side, them = us ^ 1;
     int pc = p->board[from], pt = pc - us * 6, taken = p->board[to];
@@ -174,6 +192,10 @@ void pos_make(const Pos *p, Move m, Pos *n)
         n->pcs[them][taken - them * 6] ^= tb;
         n->occ[them] ^= tb;
         n->halfmove = 0;
+        if (taken == them * 6 + KING) {   /* by a piece that promoted in place */
+            n->result = us == WHITE ? RES_WHITE : RES_BLACK;
+            n->termination = TERM_KING_CAPTURED;
+        }
     }
     int npt = promo ? promo : pt, npc = us * 6 + npt;
     n->pcs[us][pt] ^= fb;
@@ -505,8 +527,7 @@ int pos_status(const Pos *p, int *term)
         *term = p->termination;
         return p->result;
     }
-    Move ml[MAX_MOVES];
-    if (gen_legal(p, ml)) {
+    if (has_legal(p)) {
         *term = TERM_NONE;
         return RES_NONE;
     }
@@ -520,6 +541,13 @@ int pos_status(const Pos *p, int *term)
 
 void move_uci(Move m, char *out)
 {
+    if (IN_PLACE(m)) {
+        int s = IN_PLACE_SQ(m);
+        out[0] = out[2] = (char)('a' + (s & 7));
+        out[1] = out[3] = (char)('1' + (s >> 3));
+        out[4] = "pnbrqk"[IN_PLACE_PT(m)];
+        out += 5;
+    }
     int f = MOVE_FROM(m), t = MOVE_TO(m), pr = MOVE_PROMO(m);
     out[0] = (char)('a' + (f & 7));
     out[1] = (char)('1' + (f >> 3));
@@ -539,7 +567,8 @@ const char *termination_str(int term)
 {
     static const char *names[] = {"-", "King exploded", "Kings exploded",
                                   "Checkmate", "Stalemate",
-                                  "Threefold repetition", "50-move rule"};
+                                  "Threefold repetition", "50-move rule",
+                                  "King captured"};
     return names[term];
 }
 
