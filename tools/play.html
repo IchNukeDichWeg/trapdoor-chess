@@ -135,7 +135,9 @@
     <div class="card" id="movecard" hidden><div class="moves" id="moves"></div></div>
     <div class="card rules"><b>Rules.</b> Normal chess until Black's 12th move. Then the rim (files a and h,
       ranks 1 and 8) drops with every piece on it, and play goes on on b2-g7. Both kings falling is a draw.
-      After the drop pawns promote on rank 7 (White) or rank 2 (Black); castling is gone.</div>
+      After the drop pawns promote on rank 7 (White) or rank 2 (Black); castling is gone.
+      A pawn already on that rank promotes where it stands: click it, choose a piece, then make your move.
+      The new piece can take the king at once.</div>
   </div>
 </div>
 <div class="promo" id="promo"><div class="box" id="promobox"></div></div>
@@ -158,14 +160,24 @@ async function api(path, body) {
 }
 
 function targets(from) {
-  return S.legal.filter(u => u.slice(0, 2) === from).map(u => u.slice(2, 4));
+  return legalNow().filter(u => u.slice(0, 2) === from).map(u => u.slice(2, 4));
+}
+
+// A pawn left on the new last rank promotes where it stands, then its owner moves: one
+// token, "b2b2q" + "b2e2". prom holds the first part while the move is still open.
+let prom = null;
+const inPlace = u => u.slice(0, 2) === u.slice(2, 4);
+function legalNow() {
+  return prom ? S.legal.filter(u => inPlace(u) && u.slice(0, 5) === prom).map(u => u.slice(5))
+              : S.legal.filter(u => !inPlace(u));
 }
 
 function render() {
   const b = $("board");
   b.innerHTML = "";
   const rimAlpha = S.dropped ? 0 : (0.10 + 0.30 * (1 - (S.countdown - 1) / 23)).toFixed(2);
-  const last = S.last ? [S.last.slice(0, 2), S.last.slice(2, 4)] : [];
+  const lm = S.last ? (inPlace(S.last) ? S.last.slice(5) : S.last) : "";
+  const last = lm ? [lm.slice(0, 2), lm.slice(2, 4)] : [];
   const tg = sel ? targets(sel) : [];
   for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
     const rank = flipped ? row : 7 - row, file = flipped ? 7 - col : col;
@@ -179,7 +191,7 @@ function render() {
     d.dataset.sq = name;
     if (col === 0) d.insertAdjacentHTML("beforeend", `<span class="coord r">${rank + 1}</span>`);
     if (row === 7) d.insertAdjacentHTML("beforeend", `<span class="coord f">${FILES[file]}</span>`);
-    const p = S.board[s];
+    const p = prom && prom.slice(0, 2) === name ? (S.you === "w" ? prom[4].toUpperCase() : prom[4]) : S.board[s];
     if (p) {
       const e = document.createElement("span");
       e.className = "pc " + (p === p.toUpperCase() ? "W" : "B") + (drag && drag.from === name ? " ghost" : "");
@@ -258,9 +270,10 @@ async function play(uci) {
   busy = true;
   try {
     S = await api("/api/move", { uci });
+    prom = null;
     render();
     if (!S.result) { S = await api("/api/engine", {}); }
-  } catch (e) { await failed(e); }
+  } catch (e) { prom = null; await failed(e); }
   busy = false;
   render();
 }
@@ -272,15 +285,19 @@ async function failed(e) {
 }
 
 function choosePromo(from, to) {
-  const opts = S.legal.filter(u => u.slice(0, 4) === from + to);
-  if (opts.length <= 1) return play(opts[0] || from + to);
+  const opts = legalNow().filter(u => u.slice(0, 4) === from + to);
+  if (opts.length <= 1) return play((prom || "") + (opts[0] || from + to));
+  pickPiece(opts, u => play((prom || "") + u));
+}
+
+function pickPiece(opts, done) {
   const box = $("promobox");
   box.innerHTML = "";
   for (const u of opts) {
     const d = document.createElement("div");
     d.textContent = GLYPH[u[4]];
     d.className = "pc " + (S.you === "w" ? "W" : "B");
-    d.onclick = () => { $("promo").classList.remove("on"); play(u); };
+    d.onclick = () => { $("promo").classList.remove("on"); done(u); };
     box.appendChild(d);
   }
   $("promo").classList.add("on");
@@ -291,9 +308,19 @@ function tryMove(from, to) {
   return false;
 }
 
+// a click on such a pawn: choose the piece, then move; a click elsewhere takes it back
+function promoteInPlace(name) {
+  if (!S || S.result || busy || S.turn !== S.you) return false;
+  const opts = [...new Set(S.legal.filter(u => inPlace(u) && u.slice(0, 2) === name).map(u => u.slice(0, 5)))];
+  if (!opts.length) return false;
+  sel = null;
+  pickPiece(opts, u => { prom = u; render(); });
+  return true;
+}
+
 function canTouch(name) {
   if (!S || S.result || busy || S.turn !== S.you) return false;
-  return S.legal.some(u => u.slice(0, 2) === name);
+  return legalNow().some(u => u.slice(0, 2) === name);
 }
 
 $("board").addEventListener("pointerdown", e => {
@@ -308,7 +335,7 @@ $("board").addEventListener("pointerdown", e => {
     drag.el.classList.add("drag");
     drag.el.style.fontSize = getComputedStyle(pc).fontSize;
     render();
-  } else { sel = null; render(); }
+  } else if (prom || !promoteInPlace(name)) { sel = prom = null; render(); }
 });
 window.addEventListener("pointermove", e => {
   if (!drag) return;
@@ -338,7 +365,7 @@ window.addEventListener("pointerup", e => {
 });
 
 async function newGame(color) {
-  busy = true; sel = null; error = null;
+  busy = true; sel = prom = null; error = null;
   flipped = color === "b";
   try {
     S = await api("/api/new", { color, level: $("level").value });
@@ -352,7 +379,7 @@ $("newB").onclick = () => newGame("b");
 $("flip").onclick = () => { flipped = !flipped; render(); };
 $("undo").onclick = async () => {
   if (busy) return;
-  sel = null; error = null;
+  sel = prom = null; error = null;
   try { S = await api("/api/undo", {}); } catch (e) { await failed(e); }
   render();
 };

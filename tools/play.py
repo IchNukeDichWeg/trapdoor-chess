@@ -95,6 +95,12 @@ class Engine:
 
 def san(pos, m, children):
     """Standard algebraic notation for move m in pos (children = legal_children)."""
+    if m >> 16:   # a promotion in place first: b2=Q, then the move, among the moves after it
+        s, new = td.in_place(m)
+        after = pos._promoted(s, new)
+        rest = [(mv & 0xFFFF, c) for mv, c in children if mv >> 16 == m >> 16]
+        return f"{td.sq_name(s)}={td.PIECE_CHARS[new].upper()}, " + san(after, m & 0xFFFF, rest)
+    children = [(mv, c) for mv, c in children if not mv >> 16]
     frm, to, promo = m & 63, (m >> 6) & 63, m >> 12
     piece = pos.piece_at(frm)[1]
     child = next(c for mv, c in children if mv == m)
