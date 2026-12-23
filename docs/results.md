@@ -705,8 +705,8 @@ because `LMRDeep` joined the base later.
 | RepRoot | LMRDeep=true | REJECTED | 4,693 | -1.96 +/- 1.84 | -7.51 | -2.960 | 9 / 317 / 4088 / 276 / 3 |
 | TTBucket | LMRDeep=true (both sides Hash=1) | CONFIRMED | 2,113 | +11.51 +/- 5.21 | +23.19 | +2.959 | 14 / 384 / 1192 / 494 / 29 |
 
-A test that stopped at a bound gives a verdict; its Elo is biased. `TTBucket` stays off
-until a match with the normal 64 MB hash, which hardly fills in these games.
+A test that stopped at a bound gives a verdict; its Elo is biased. `TTBucket` stays off:
+with the normal 64 MB hash it gained nothing (the last match of this section).
 
 ### Everything together
 
@@ -767,3 +767,16 @@ plays with its defaults (`b2n`, `LMRDeep`), the other with `EvalFile` set to `v1
 The +48.01 above came from a match in which only the new side had the AVX-512 code. That
 probably explains the difference, but it was not measured on its own. No match was played on
 a Mac.
+
+### `TTBucket` with a 64 MB hash
+
+`TTBucket` passed in M10 with 1 MB on both sides. With the default of 64 MB, the engine of
+the v1.1 match against itself with the option on, same clock and workers, 2,500 pairs,
+fixed size:
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 1,228 / 2,536 / 1,236 | -0.56 +/- 4.10 | 5 / 433 / 1637 / 415 / 10 |
+
+There is no gain at this clock, so the option stays off. A longer game fills the table more
+and could give another result; that was not measured.
