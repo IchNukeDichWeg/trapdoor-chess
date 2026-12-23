@@ -684,9 +684,9 @@ matches do not tell `b2n` and `b2ft` apart.
 ### Search tests (M10)
 
 `python3 tools/campaign.py --campaign m10`, state in `campaigns/m10_search.json`. The
-instrument is the one of M9 with 83 workers. `RepRoot` and `TTBucket` were not reached yet.
-During the round the five new ideas moved ahead of these two. The games `RepRoot` had
-played by then do not count, because `LMRDeep` joined the base later.
+instrument is the one of M9 with 83 workers. During the round the five new ideas moved
+ahead of `RepRoot` and `TTBucket`. The games `RepRoot` had played by then do not count,
+because `LMRDeep` joined the base later.
 
 | Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
 |---|---|---|---|---|---|---|---|
@@ -700,8 +700,11 @@ played by then do not count, because `LMRDeep` joined the base later.
 | CorrCont | defaults | NULL | 10,000 | -0.35 +/- 2.39 | -0.70 | -1.790 | 128 / 1972 / 5801 / 1990 / 109 |
 | LMRTTCapt | defaults | REJECTED | 6,479 | -2.41 +/- 2.94 | -4.90 | -2.963 | 81 / 1299 / 3801 / 1225 / 73 |
 | LMRDeep | defaults | CONFIRMED | 5,244 | +5.23 +/- 3.31 | +10.51 | +2.952 | 62 / 969 / 3032 / 1111 / 70 |
+| RepRoot | LMRDeep=true | REJECTED | 4,693 | -1.96 +/- 1.84 | -7.51 | -2.960 | 9 / 317 / 4088 / 276 / 3 |
+| TTBucket | LMRDeep=true (both sides Hash=1) | CONFIRMED | 2,113 | +11.51 +/- 5.21 | +23.19 | +2.959 | 14 / 384 / 1192 / 494 / 29 |
 
-A test that stopped at a bound gives a verdict; its Elo is biased.
+A test that stopped at a bound gives a verdict; its Elo is biased. `TTBucket` stays off
+until a match with the normal 64 MB hash, which hardly fills in these games.
 
 ### Everything together
 

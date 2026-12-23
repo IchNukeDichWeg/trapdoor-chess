@@ -181,7 +181,8 @@ playing and the test would read as NULL.
 
 Round M9 adds these (`tools/campaign.py`, TESTS_M9, numbers in docs/results.md).
 The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL. `CorrKing`,
-`TTBucket` and `RepRoot`, which is new in M10, have not played:
+`TTBucket` and `RepRoot` played in M10: `CorrKing` was NULL, `RepRoot` was rejected, and
+`TTBucket` passed with a 1 MB hash and is off until it has played with 64 MB:
 
 | Option | What it does |
 |---|---|

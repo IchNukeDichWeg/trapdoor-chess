@@ -1522,7 +1522,7 @@ G-01, G-02, G-20 and S-13 (tools); B-10 to B-12, B-16, B-17, B-19 and B-22 to B-
 (bugs); G-05, G-07 to G-11, G-13 to G-19, G-21 and G-22 (checks and text); I-02 and
 I-03 (the match instrument); S-01 to S-05, S-07 to S-09, S-11 and S-12 (speed, measured in
 docs/results.md). Round M9 (docs/results.md) confirmed I-04, I-06 and I-08 (80 instead of
-the expected 125) and switched them on with B-03; I-05 and I-12 were NULL; I-07, I-09, I-10 and B-05 (`RepRoot`) wait in round M10; I-01 and I-14 are options of `train.py`, one net each is trained: the net of I-01 was rejected in its first match
+the expected 125) and switched them on with B-03; I-05 and I-12 were NULL; in round M10 I-07 was CONFIRMED with a 1 MB hash, I-10 was NULL, and I-09 and B-05 (`RepRoot`) were REJECTED; I-01 and I-14 are options of `train.py`, one net each is trained: the net of I-01 was rejected in its first match
 (docs/results.md), the match of the net of I-14 was stopped undecided at 6,285 pairs (+1.96 +/- 3.05). S-16 with B-20 is in `match.py`, and I-13 and S-24 are options of `datagen.py`.
 B-04 and all of I-17 failed a screen without a match (docs/results.md) and are closed.
 The entries above still describe the state before.

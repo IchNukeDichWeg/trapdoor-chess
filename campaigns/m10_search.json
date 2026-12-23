@@ -290,6 +290,67 @@
     "King exploded": 11
    },
    "seconds": 604
+  },
+  {
+   "test": "RepRoot",
+   "options": {
+    "RepRoot": "true"
+   },
+   "base": {
+    "LMRDeep": "true"
+   },
+   "verdict": "REJECTED",
+   "ptnml": [
+    9,
+    317,
+    4088,
+    276,
+    3
+   ],
+   "llr": -2.96,
+   "date": "23.12.2026 12:57",
+   "ends": {
+    "Checkmate": 4901,
+    "Threefold repetition": 2863,
+    "Insufficient material": 812,
+    "Kings exploded": 406,
+    "50-move rule": 306,
+    "Stalemate": 88,
+    "King exploded": 10
+   },
+   "seconds": 482
+  },
+  {
+   "test": "TTBucket",
+   "options": {
+    "TTBucket": "true"
+   },
+   "base": {
+    "LMRDeep": "true"
+   },
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    14,
+    384,
+    1192,
+    494,
+    29
+   ],
+   "llr": 2.959,
+   "date": "23.12.2026 13:05",
+   "ends": {
+    "Checkmate": 2229,
+    "Threefold repetition": 1395,
+    "Insufficient material": 308,
+    "Kings exploded": 164,
+    "50-move rule": 107,
+    "Stalemate": 20,
+    "King exploded": 3
+   },
+   "both": {
+    "Hash": "1"
+   },
+   "seconds": 252
   }
  ],
  "bench": 120903,
