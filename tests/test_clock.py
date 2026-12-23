@@ -4,7 +4,7 @@
 
 test_go.py only checks that a move does not take too long. Here the clock
 counts nodes (NodesTime), so nothing depends on the machine: with TimeNext 100,
-TimeHard 2 and the scaling options off, a move uses at least its plan
+TimeHard 2, TimeEarly 50 and the scaling options off, a move uses at least its plan
 (clock / moves to go + 3/4 increment) and at most twice that.
 """
 import subprocess
@@ -14,7 +14,8 @@ from engine import HAND
 
 MID = "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R {} KQkq - 4 {}"
 LATE = "8/1pk2pp1/2p1p3/3pP3/1P1P4/2P2KP1/5P2/8 {} - - 4 {}"
-FENS = [(MID.format(s, 4), s, 1.0) for s in "wb"] + [(MID.format(s, 10), s, 1.3) for s in "wb"] + \
+FENS = [(MID.format(s, 4), s, 1.5) for s in "wb"] + \
+       [(MID.format("w", 7), "w", 1.5), (MID.format("b", 7), "b", 1.0)] + [(MID.format(s, 10), s, 1.3) for s in "wb"] + \
        [(LATE.format(s, 30), s, 1.0) for s in "wb"]
 PER_MS, STEP = 20, 1024        # nodes per ms; the engine looks at the clock every 1024 nodes
 CLOCKS = [  # wtime, btime, winc, binc, movestogo
@@ -26,7 +27,8 @@ CLOCKS = [  # wtime, btime, winc, binc, movestogo
 def main():
     script = HAND + "\n" + "".join(f"setoption name {o}\n" for o in (
         f"NodesTime value {PER_MS}", "TimeNodes value false", "TimeStable value false",
-        "TimeScore value false", "TimeDrop value 30", "TimeMoves value 22", "TimeHard value 2", "TimeNext value 100"))
+        "TimeScore value false", "TimeDrop value 30", "TimeEarly value 50",
+        "TimeMoves value 22", "TimeHard value 2", "TimeNext value 100"))
     plans = []
     for fen, side, drop in FENS:
         for wt, bt, wi, bi, mtg in CLOCKS:

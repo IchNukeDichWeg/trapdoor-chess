@@ -75,6 +75,8 @@ static int opt_qs_drop_all = 0, opt_aspiration = 1, opt_check_ext, opt_null = 1,
 static int opt_nodes_time;
 /* time use per move (M7, docs/results.md), measured on the node clock */
 static int opt_partial = 1, opt_time_nodes = 1, opt_time_stable = 1, opt_time_score = 1;
+static int opt_time_early = 100;   /* percent more time while the countdown is 12 or more: White's
+                                    * moves 1 to 7, Black's 1 to 6; at 11 neither this nor TimeDrop acts */
 static int opt_time_drop = 30, opt_time_moves = 22, opt_time_hard = 4, opt_time_next = 60;
 /* M8 search round (21.12.2026): Stockfish-style ideas the M4 list did not
  * have, screened by tools/campaign.py --campaign m8; FutDepth passed alone,
@@ -199,6 +201,7 @@ static const struct {
     {"TimeNodes", &opt_time_nodes, 0, 1, "on in the time bundle, CONFIRMED together"},
     {"TimeStable", &opt_time_stable, 0, 1, "on in the time bundle, NULL alone"},
     {"TimeScore", &opt_time_score, 0, 1, "on in the time bundle, NULL alone"},
+    {"TimeEarly", &opt_time_early, 0, 300, "100 beat 50, and 50 beat 0; 150 was NULL against 100 (second audit)"},
     {"TimeDrop", &opt_time_drop, 0, 200, "30 % in the time bundle, NULL alone"},
     {"TimeMoves", &opt_time_moves, 5, 100, "22 CONFIRMED over 30"},
     {"TimeHard", &opt_time_hard, 2, 10, "4, not tuned"},
@@ -2031,6 +2034,8 @@ SearchResult search_run(const Pos *hist, int n, const Limits *lim, int print)
         double soft = (t / (double)mtg + inc * 0.75) / 1000.0;
         if (root->countdown >= 1 && root->countdown <= 10)
             soft *= 1 + opt_time_drop / 100.0;
+        if (root->countdown >= 12)
+            soft *= 1 + opt_time_early / 100.0;
         double hard = soft * opt_time_hard;
         double cap = (t - 50) / 1000.0 * 0.5;
         if (hard > cap)
