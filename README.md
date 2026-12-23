@@ -51,8 +51,8 @@ make release
 ```
 
 The engine is then `build/trapdoor`, tuned for your CPU. It is developed and
-tested on macOS with Apple Silicon. The Linux build has not been tried yet, and
-there is no Windows build.
+tested on macOS with Apple Silicon. On Linux it played its test matches on Ubuntu 26.04
+with an Intel Xeon. There is no Windows build.
 
 ## Play Trap Door Chess against the engine
 
@@ -87,7 +87,7 @@ this rule.
 | `Hash` | 64 | size of the hash table in MB, 1 to 4096 |
 | `Threads` | 1 | threads to search with, up to 128 |
 | `MultiPV` | 1 | how many best moves to show, up to 256 |
-| `UCI_ShowWDL` | `false` | shows the chances of a win, a draw and a loss, in permille (newer than the 1.0 download) |
+| `UCI_ShowWDL` | `false` | shows the chances of a win, a draw and a loss, in permille |
 | `EvalFile` | `<builtin>` | the net: the built-in one, the path of another, or `<empty>` for the hand-written eval |
 
 The other options switch parts of the search on and off for matches. With one
