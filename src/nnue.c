@@ -48,6 +48,9 @@ static int16_t *count_row;                   /* [NN_COUNTS][H], the bias added i
  * outputs grow side by side: w1 four inputs at a time, w2 input by input. */
 typedef struct {
     ALIGN int8_t w1[2 * NN_MAX_H / 4][NN_L1][4];
+#if USE_AVX512
+    ALIGN int8_t w1_rows[NN_L1 * 2 * NN_MAX_H];    /* w1 again, output by output, 2 * H each */
+#endif
     ALIGN int16_t w2[NN_L1][NN_L2];
 #if USE_AVX2
     ALIGN int16_t w2_pairs[NN_L1 / 2][NN_L2][2];   /* w2 again, two inputs at a time for madd */
@@ -122,6 +125,9 @@ static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
             return 0;
         for (int j = 0; j < 2 * H; j++)
             s->w1[j / 4][i][j % 4] = w1[j];
+#if USE_AVX512
+        memcpy(s->w1_rows + (size_t)i * 2 * H, w1, 2 * (size_t)H);
+#endif
     }
     if (!take(at, end, s->b1, sizeof s->b1))
         return 0;
@@ -526,10 +532,17 @@ INLINE void activate(const int H, const int16_t *v, const int16_t *cd, uint8_t *
 
 /* out[i] += the sum over j of u[j] * w[j][i]. u is 0..127, so the 16-bit
  * pairs of AVX2's maddubs cannot saturate. Four inputs go into one 32-bit
- * lane of every output. The sums are spread over several registers, because
- * an addition has to wait for the one before it in the same register. */
-INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], int32_t *out)
+ * lane. The sums are spread over several registers, because an addition has to
+ * wait for the one before it in the same register.
+ *
+ * AVX-512 has 32 registers, one for each output, and reads the weights output
+ * by output: a weight is read by the instruction that uses it and no input has
+ * to be broadcast, so half as many loads as with four inputs at a time. */
+INLINE void layer1(const int H, const uint8_t *u, const Stack *st, int32_t *out)
 {
+#if !USE_AVX512
+    const int8_t (*w)[NN_L1][4] = st->w1;
+#endif
 #if USE_NEON
     int32x4_t a[4][4];
     for (int k = 0; k < 4; k++)
@@ -550,23 +563,32 @@ INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], i
         vst1q_s32(out + 4 * i, vaddq_s32(vld1q_s32(out + 4 * i), s));
     }
 #elif USE_AVX512
-    /* the 16 outputs are one register, so a group of four inputs is one step */
-    __m512i a[4];
-    for (int k = 0; k < 4; k++)
-        a[k] = _mm512_setzero_si512();
-    for (int g = 0; g < 2 * H / 4; g += 4)
-        for (int k = 0; k < 4; k++) {
-            int32_t four;
-            memcpy(&four, u + 4 * (g + k), 4);
-            __m512i x = _mm512_set1_epi32(four), y = _mm512_load_si512(w[g + k]);
+    __m512i a[NN_L1], t[8], q[4];
+    for (int i = 0; i < NN_L1; i++)
+        a[i] = _mm512_setzero_si512();
+    for (int j = 0; j < 2 * H; j += 64) {
+        __m512i x = _mm512_load_si512(u + j);
+        for (int i = 0; i < NN_L1; i++) {
+            __m512i y = _mm512_load_si512(st->w1_rows + i * 2 * H + j);
 #ifdef __AVX512VNNI__
-            a[k] = _mm512_dpbusd_epi32(a[k], x, y);
+            a[i] = _mm512_dpbusd_epi32(a[i], x, y);
 #else
-            a[k] = _mm512_add_epi32(a[k], _mm512_madd_epi16(_mm512_maddubs_epi16(x, y), _mm512_set1_epi16(1)));
+            a[i] = _mm512_add_epi32(a[i], _mm512_madd_epi16(_mm512_maddubs_epi16(x, y), _mm512_set1_epi16(1)));
 #endif
         }
-    _mm512_storeu_si512(out, _mm512_add_epi32(_mm512_loadu_si512(out),
-        _mm512_add_epi32(_mm512_add_epi32(a[0], a[1]), _mm512_add_epi32(a[2], a[3]))));
+    }
+    /* the 16 registers added up, each into its own lane of one register */
+    for (int i = 0; i < 8; i++)
+        t[i] = _mm512_add_epi32(_mm512_unpacklo_epi32(a[2 * i], a[2 * i + 1]),
+                                _mm512_unpackhi_epi32(a[2 * i], a[2 * i + 1]));
+    for (int i = 0; i < 4; i++)
+        q[i] = _mm512_add_epi32(_mm512_unpacklo_epi64(t[2 * i], t[2 * i + 1]),
+                                _mm512_unpackhi_epi64(t[2 * i], t[2 * i + 1]));
+    /* q[i] has outputs 4i to 4i + 3, each split over its four quarters */
+    __m512i lo = _mm512_add_epi32(_mm512_shuffle_i32x4(q[0], q[1], 0x44), _mm512_shuffle_i32x4(q[0], q[1], 0xEE));
+    __m512i hi = _mm512_add_epi32(_mm512_shuffle_i32x4(q[2], q[3], 0x44), _mm512_shuffle_i32x4(q[2], q[3], 0xEE));
+    __m512i s = _mm512_add_epi32(_mm512_shuffle_i32x4(lo, hi, 0x88), _mm512_shuffle_i32x4(lo, hi, 0xDD));
+    _mm512_storeu_si512(out, _mm512_add_epi32(_mm512_loadu_si512(out), s));
 #elif USE_AVX2
 #ifndef __AVXVNNI__
     const __m256i ones = _mm256_set1_epi16(1);
@@ -607,6 +629,29 @@ INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], i
  * that no sum leaves 32 bits. Returns the last sum, without b3. */
 INLINE int32_t layers23(const int32_t *s1, const Stack *st)
 {
+#if USE_AVX512
+    const __m512i zero512 = _mm512_setzero_si512(), top512 = _mm512_set1_epi32(NN_QH);
+    __m512i in = _mm512_min_epi32(_mm512_max_epi32(_mm512_loadu_si512(s1), zero512), top512);
+    ALIGN int32_t pair[NN_L1 / 2];      /* two inputs of 16 bits each */
+    _mm256_store_si256((__m256i *)pair, _mm512_cvtepi32_epi16(in));
+    __m512i s0 = _mm512_loadu_si512(st->b2), s1b = _mm512_loadu_si512(st->b2 + 16);
+    for (int j = 0; j < NN_L1 / 2; j++) {
+        __m512i x = _mm512_set1_epi32(pair[j]);
+        __m512i y0 = _mm512_load_si512(st->w2_pairs[j][0]), y1 = _mm512_load_si512(st->w2_pairs[j][16]);
+#ifdef __AVX512VNNI__
+        s0 = _mm512_dpwssd_epi32(s0, x, y0);
+        s1b = _mm512_dpwssd_epi32(s1b, x, y1);
+#else
+        s0 = _mm512_add_epi32(s0, _mm512_madd_epi16(x, y0));
+        s1b = _mm512_add_epi32(s1b, _mm512_madd_epi16(x, y1));
+#endif
+    }
+    s0 = _mm512_min_epi32(_mm512_srli_epi32(_mm512_max_epi32(s0, zero512), 9), top512);
+    s1b = _mm512_min_epi32(_mm512_srli_epi32(_mm512_max_epi32(s1b, zero512), 9), top512);
+    _Static_assert(NN_QC == 1 << 9, "the shift above");
+    __m512i h = _mm512_inserti64x4(_mm512_castsi256_si512(_mm512_cvtepi32_epi16(s0)), _mm512_cvtepi32_epi16(s1b), 1);
+    return _mm512_reduce_add_epi32(_mm512_madd_epi16(h, _mm512_load_si512(st->w3)));
+#else
     const __m256i zero = _mm256_setzero_si256(), top = _mm256_set1_epi32(NN_QH);
     __m256i lo = _mm256_loadu_si256((const __m256i *)s1), hi = _mm256_loadu_si256((const __m256i *)(s1 + 8));
     lo = _mm256_min_epi32(_mm256_max_epi32(lo, zero), top);
@@ -634,6 +679,7 @@ INLINE int32_t layers23(const int32_t *s1, const Stack *st)
     q = _mm_add_epi32(q, _mm_shuffle_epi32(q, 0x4E));
     q = _mm_add_epi32(q, _mm_shuffle_epi32(q, 0xB1));
     return _mm_cvtsi128_si32(q);
+#endif
 }
 #endif
 
@@ -643,7 +689,7 @@ INLINE int small_layers(const int H, const uint8_t *u, const Stack *st)
 {
     int32_t s1[NN_L1], s3 = st->b3;
     memcpy(s1, st->b1, sizeof s1);
-    layer1(H, u, st->w1, s1);
+    layer1(H, u, st, s1);
 #if USE_AVX2
     s3 += layers23(s1, st);
 #else
