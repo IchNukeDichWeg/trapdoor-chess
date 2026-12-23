@@ -346,6 +346,7 @@ def main():
                     help="go on with another binary that has the same bench")
     ap.add_argument("--go", help="a NEW state only: the go command")
     ap.add_argument("--max-pairs", type=int, help="a NEW state only: pairs per test at most")
+    ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--only", help="comma list of test names: run these, in TESTS order")
     a = ap.parse_args()
     state_path, instrument, tests = CAMPAIGNS[a.campaign]
@@ -446,7 +447,7 @@ def main():
         out, pairs = games_file(name), pairs_file(name)
         cmd = [sys.executable, os.path.join(ROOT, "tools", "match.py"), engine, engine,
                "--openings", files["openings"], "--pairs", str(ins["max_pairs"]),
-               "--workers", "0",
+               "--workers", str(a.workers),
                "--sprt", str(ins["sprt"][0]), str(ins["sprt"][1]), "--json", out, "--state", pairs]
         if "clock" in ins:
             cmd += ["--clock", ins["clock"], "--nodes-time", str(ins["nodes_time"])]

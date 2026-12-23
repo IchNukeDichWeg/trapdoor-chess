@@ -71,8 +71,10 @@ sys.path.insert(0, os.path.join(ROOT, "oracle"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 import sprt  # noqa: E402
+from cores import cpu_limit  # noqa: E402
 
 MINORS = (td.KNIGHT, td.BISHOP)
+LOG_EVERY = 60      # seconds between progress lines in a log file
 
 
 def insufficient(pos):
@@ -356,7 +358,7 @@ def state_header(a, workers):
             "openings": file_id(a.openings), "go": None if a.clock else a.go, "clock": a.clock,
             "nodes_time": a.nodes_time, "max_plies": a.max_plies, "timeout": a.timeout,
             "sprt": a.sprt,
-            "real_clock_workers": [workers, os.cpu_count()] if real_time(a) else None}
+            "real_clock_workers": [workers, cpu_limit()] if real_time(a) else None}
     return json.loads(json.dumps(head))
 
 
@@ -465,7 +467,7 @@ def main():
     if a.pairs > len(openings):
         sys.exit(f"{a.pairs} pairs need {a.pairs} openings, the file has {len(openings)}")
     # on a real clock the speed is part of the strength: one core per engine
-    workers = a.workers or max(1, (os.cpu_count() or 2) // 2 if real_time(a) else (os.cpu_count() or 2) - 1)
+    workers = a.workers or max(1, cpu_limit() // 2 if real_time(a) else cpu_limit() - 1)
     settings = {"clock": a.clock, "go": None if a.clock else a.go, "nodes_time": a.nodes_time,
                 "workers": workers, "openings": os.path.basename(a.openings), "pairs": a.pairs,
                 "sprt": a.sprt, "max_plies": a.max_plies,
@@ -502,7 +504,7 @@ def main():
         print(f"resumed after {len(saved)} saved pairs", flush=True)
     if len(saved) > a.pairs:
         sys.exit(f"{a.state} already has {len(saved)} pairs, more than --pairs {a.pairs}")
-    t0 = time.time()
+    t0 = shown_at = time.time()
     if not decision and len(saved) < a.pairs:
         # Ctrl-C goes to the whole process group. The workers ignore it and so
         # do the engines they start; the main process ends the workers, and an
@@ -532,7 +534,9 @@ def main():
                            f"{el / new * (a.pairs - done):.0f} s, Elo {elo:+.1f} +/- {err:.1f}{llr}")
                     if sys.stdout.isatty():
                         print("\r  " + msg, end="", flush=True)
-                    elif done % max(1, a.pairs // 20) == 0 or done == a.pairs:
+                    elif done % max(1, a.pairs // 20) == 0 or done == a.pairs or \
+                            time.time() - shown_at >= LOG_EVERY:
+                        shown_at = time.time()
                         print("  " + msg, flush=True)
                     if decision:
                         break

@@ -49,6 +49,9 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from cores import cpu_limit  # noqa: E402
+
 GAMES_PER_SHARD = 200
 MIN_FREE_GB = 8
 HASH_MB = 16     # 5,000 nodes do not fill more, and it is cleared every game
@@ -264,7 +267,7 @@ def main():
     def there(s):
         return os.path.exists(os.path.join(a.dir, f"shard_{s:05d}.tdd"))
 
-    workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
+    workers = a.workers or max(1, cpu_limit() - 1)
     kept = len(glob.glob(os.path.join(a.dir, "shard_*.tdd"))) * GAMES_PER_SHARD
     total = None
     if a.games:
