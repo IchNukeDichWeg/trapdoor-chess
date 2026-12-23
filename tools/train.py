@@ -110,9 +110,9 @@ def cmd_pack(a):
             sys.exit(f"{d}: no shard_*.tdd files")
         files += there
     outs = [a.pack + ".train", a.pack + ".val"]
-    for o in outs + [a.pack + ".json"]:
-        if os.path.exists(o):
-            sys.exit(f"{o} exists; give another name")
+    # the .json is written last, so without it the other two are from a run that was killed
+    if os.path.exists(a.pack + ".json"):
+        sys.exit(f"{a.pack}.json exists; give another name")
     parts = [o + ".part" for o in outs]
     for part in parts:
         open(part, "wb").close()      # an interrupted run leaves one behind
@@ -138,10 +138,11 @@ def cmd_pack(a):
                 digest.update(block)
     for part, o in zip(parts, outs):
         os.rename(part, o)
-    with open(a.pack + ".json", "w") as f:
+    with open(a.pack + ".json.part", "w") as f:
         json.dump({"format": PACK_FORMAT, "from": [os.path.basename(os.path.normpath(d))
                                                    for d in a.data], "counts": got, "sha256": digest.hexdigest()},
                   f, indent=1)
+    os.replace(a.pack + ".json.part", a.pack + ".json")
     for k, v in got.items():
         print(f"  {k:22s} {v:13,}")
 
@@ -182,11 +183,11 @@ class Batches:
 
     def go(self, order, size):
         parts = [order[i:i + size] for i in range(0, len(order), size)]
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        with concurrent.futures.ThreadPoolExecutor(getattr(self.a, "readers", 4)) as pool:
             queue = []
             for part in parts:
                 queue.append(pool.submit(self.make, part))
-                if len(queue) >= 12:
+                if len(queue) >= 3 * getattr(self.a, "readers", 4):
                     yield queue.pop(0).result()
             while queue:
                 yield queue.pop(0).result()
@@ -360,11 +361,13 @@ def cmd_run(a):
     F = torch.nn.functional
     device = a.device or ("mps" if torch.backends.mps.is_available()
                           else "cuda" if torch.cuda.is_available() else "cpu")
+    if a.threads:
+        torch.set_num_threads(a.threads)
     if not 0 < a.hidden <= 1024 or a.hidden % 32:
         sys.exit("--hidden must be a multiple of 32, at most 1024 (src/nnue.h)")
     out_dir = os.path.join(ROOT, "runs", a.name)
     last = os.path.join(out_dir, "last.pt")
-    if os.path.exists(last) and not a.resume:
+    if os.path.exists(last) and not a.resume and not a.probe:
         sys.exit(f"{last} exists: add --resume, or use another --name")
     if a.resume and not os.path.exists(last):
         sys.exit(f"{last} does not exist: nothing to resume")
@@ -380,7 +383,8 @@ def cmd_run(a):
         a.score_k = fit_k(lib, train, a.k)
         print("score to win rate, K by group: " + " ".join(f"{x:.0f}" for x in a.score_k))
     val_order = np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]
-    os.makedirs(out_dir, exist_ok=True)
+    if not a.probe:
+        os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
     net = build_model(torch, a.hidden, a.factor).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
@@ -412,6 +416,9 @@ def cmd_run(a):
         return (torch.sigmoid(net(us, them, count, stack) * (SCALE / a.k)) - target) ** 2
 
     source, val_source = Batches(lib, train, a), Batches(lib, val, a)
+    if a.probe:
+        probe(a, net, opt, loss_of, to_device, source, n_train, device)
+        return
     try:
         for epoch in range(start, a.epochs):
             order = np.random.default_rng([a.seed, epoch]).permutation(n_train)
@@ -479,6 +486,27 @@ def cmd_run(a):
     report(lib, a, val, [None, path])
 
 
+def probe(a, net, opt, loss_of, to_device, source, n_train, device):
+    """The speed of the training loop on this machine. The first steps do not
+    count: they allocate memory and, on a GPU, compile."""
+    order = np.random.default_rng(1).integers(0, n_train, 200_000_000 // a.batch * a.batch)
+    t0, steps, loss = 0.0, -10, None
+    for batch in source.go(order, a.batch):
+        loss = loss_of(to_device(batch)).mean()
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step()
+        net.clip()
+        steps += 1
+        if steps == 0:
+            loss.item()         # waits for the device
+            t0 = time.time()
+        elif steps > 0 and steps % 10 == 0 and time.time() - t0 >= a.probe:
+            break
+    loss.item()
+    print(f"probe: {device}, {steps * a.batch / (time.time() - t0):,.0f} positions/s")
+
+
 # ---- compare ---------------------------------------------------------------
 
 def engine_scores(lib, path, raw, idx):
@@ -544,6 +572,11 @@ def main():
     s.add_argument("--factor", action="store_true", help="share first-layer rows between king buckets")
     s.add_argument("--limit", type=int, default=0, help="only the first N training positions")
     s.add_argument("--resume", action="store_true")
+    s.add_argument("--probe", type=float, metavar="SECONDS", default=0,
+                   help="only measure the speed for so long; writes nothing")
+    s.add_argument("--readers", type=int, default=4, help="threads that prepare batches")
+    s.add_argument("--threads", type=int, default=0,
+                   help="CPU threads of PyTorch; it does not see the limit of a container by itself")
     s.add_argument("--device", choices=("mps", "cuda", "cpu"))
     s.set_defaults(f=cmd_run)
     c = sub.add_parser("compare")
