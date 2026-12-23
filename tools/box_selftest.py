@@ -198,6 +198,23 @@ def test_leave():
     box.wait()
 
 
+def test_hang():
+    """a job that says nothing is started again, one that asks for a key fails, and the queue goes on"""
+    box = Box([{"name": "mute", "cmd": "T mute; [ -e $0.x ] || { touch " + "MARK; sleep 60; }", "quiet": 0.05},
+               {"name": "asks", "cmd": "T asks; python3 -c 'input()'", "retries": 0, "after": ["mute"]},
+               {"name": "next", "cmd": "T next", "after": ["asks"]}])
+    mark = os.path.join(box.dir, "mark")
+    q = json.load(open(os.path.join(box.dir, "queue.json")))["jobs"]
+    q[0]["cmd"] = q[0]["cmd"].replace("$0.x", mark).replace("MARK", mark)
+    box.write(q)
+    box.run(40)
+    check("a hanging job and a question do not stop the queue", box.until(lambda: "next" in box.marks(), 25), box.jobs())
+    check("the hanging job started twice", box.marks().count("mute") == 2 and box.jobs()["mute"]["status"] == "done", box.jobs())
+    check("the question failed", box.jobs()["asks"]["status"] == "failed", box.jobs())
+    box.order("stop")
+    box.wait()
+
+
 def test_deadline():
     box = Box([{"name": "save", "cmd": "[ -e {d}/saved ] && T again; trap 'touch {d}/saved; T saved; exit 130' INT; "
                                        "T begins; while :; do sleep 0.2; done"}])
@@ -254,7 +271,7 @@ def test_rules():
     check("the CPU limit of a container", got == [32.5, 16.0, None], got)
 
 
-TESTS = {t.__name__: t for t in (test_rules, test_order, test_kill, test_reboot, test_leave, test_deadline)}
+TESTS = {t.__name__: t for t in (test_rules, test_order, test_kill, test_reboot, test_leave, test_hang, test_deadline)}
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:

@@ -112,7 +112,8 @@ class Plan:
         if not filler:
             self.records += made
         self.add(f"data-{name}", cmd, hours, f"about {made / 1e6:,.0f}M searched positions" if hours else
-                 "self-play data for a later round", cut_ok=True, filler=filler, **more)
+                 "self-play data for a later round", cut_ok=True, filler=filler,
+                 retries=20 if filler else 1, **more)
 
     def train(self, tag, sources, h, needs):
         """packs once per round, then trains one net"""

@@ -26,11 +26,14 @@ removed or moved while the runner works. A job:
     filler    runs only while no other job of its lane can, and gives way to one
     resume    [FILE, COMMAND]: the command to use instead of cmd once FILE exists
     retries   starts again after a failure this often (default 1)
+    quiet     minutes without a new line in its log after which a job counts as hanging: it is
+              ended and starts again like after a failure (default 20, 0 is never)
 
 The first job in the file that can run starts next, within a second. Every job has
 DIR/NAME.log, and DIR/state.json knows where each one stands (DIR is the folder of the
 queue file, so runs/box above).
 
+No job can wait for a key: their input is /dev/null, so a question fails at once.
 Jobs run in sessions of their own. If the runner dies or its terminal closes, they go
 on, and the same `run` command finds them again. After a reboot the jobs that were
 running start again; the tools of this repo go on from their last saved step.
@@ -61,9 +64,10 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from cores import cpu_limit  # noqa: E402
 
 ZONE = zoneinfo.ZoneInfo("Europe/Zurich")
+QUIET = 20          # minutes, see above; every tool here writes a line at least once a minute
 GRACE = 120         # seconds between Ctrl-C and the kill
 LANES = ("cpu", "gpu")
-KEYS = {"name": str, "cmd": str, "lane": str, "needs": list, "after": list, "hours": (int, float), "leave": (int, float),
+KEYS = {"name": str, "cmd": str, "lane": str, "needs": list, "after": list, "hours": (int, float), "leave": (int, float), "quiet": (int, float),
         "cut_ok": bool, "filler": bool, "resume": list, "retries": int, "note": str}
 ENDED = ("done", "cut", "failed", "skipped")
 
@@ -376,6 +380,14 @@ class Runner:
                 self.say(f"cannot {what} {name}: {st['status'] if st else 'no such job'}")
         return False
 
+    def hangs(self, name, st, job):
+        limit = job.get("quiet", QUIET) * 60
+        try:
+            wrote = os.stat(self.path(name, ".log")).st_mtime
+        except OSError:
+            wrote = 0
+        return limit and time.time() - max(wrote, st["since"]) > limit
+
     def late(self, job):
         return self.state["stop_at"] - time.time() < job.get("leave", 0) * 3600
 
@@ -415,6 +427,8 @@ class Runner:
             st, job = self.of(name), jobs.get(name, {})
             if st["status"] == "running" and (self.late(job) or "hours" in job and self.used(st) >= job["hours"] * 3600):
                 self.ask(name, "time is up")
+            elif st["status"] == "running" and self.hangs(name, st, job):
+                self.ask(name, "it hangs")
         lanes = {j.get("lane", "cpu") for j in self.queue["jobs"]}
         for lane in LANES:
             if lane not in lanes:
