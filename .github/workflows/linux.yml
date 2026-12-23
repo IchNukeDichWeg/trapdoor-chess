@@ -1,0 +1,20 @@
+# The setup script on a fresh Ubuntu machine, then every job of the box plan once on tiny
+# sizes. It runs when somebody starts it, or when a file of the box changes. The rates it prints belong to a small shared
+# machine and say nothing about a rented one.
+name: linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/linux.yml", "tools/box_*", "tools/spsa.py"]
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/box_setup.sh
+      - run: .venv/bin/python tools/cores.py --all && cat build/box.json build/compiler
+      - run: .venv/bin/python tools/box_dryrun.py "$RUNNER_TEMP/dry"

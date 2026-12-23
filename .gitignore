@@ -25,3 +25,7 @@ nets/*.nnue
 
 # frozen engines for the anchor ladder (tools/freeze.sh); machine-specific
 /engines/
+
+# the Python environment of tools/box_setup.sh
+.venv*/
+.venv
