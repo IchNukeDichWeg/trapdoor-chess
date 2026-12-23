@@ -19,11 +19,22 @@ static inline Bitboard promo_mask(int us, int dropped)
     return (us == WHITE ? RANK_BB(6) : RANK_BB(1)) & INNER;
 }
 
+/* writes four at a time, so up to three slots behind the end are written too;
+ * a list has room for them */
 static inline int add_targets(Move *ml, int n, int from, Bitboard t)
 {
-    while (t)
-        ml[n++] = MAKE_MOVE(from, pop_lsb(&t), 0);
-    return n;
+    if (!t)
+        return n;
+    Move *o = ml + n;
+    int end = n + popcount(t);
+    do {
+        for (int i = 0; i < 4; i++) {
+            o[i] = MAKE_MOVE(from, __builtin_ctzll(t | 1ULL << 63), 0);
+            t &= t - 1;
+        }
+        o += 4;
+    } while (t);
+    return end;
 }
 
 /* NOISY is every capture, e.p. and every promotion, QUIET is the rest. One
