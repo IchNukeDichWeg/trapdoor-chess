@@ -903,7 +903,61 @@ static inline int drop_move(Move *ml, int n, Move m)
     return n;
 }
 
-static inline Move pick(Move *ml, int64_t *sc, int n, int i)
+/* The index of the highest score in [i, n). No two scores are equal. One compare
+ * after the other is a chain the CPU cannot shorten, so the maximum is taken
+ * several at a time and then looked up. */
+#if defined(__AVX512F__)
+#include <immintrin.h>
+static inline int best_at(const int64_t *sc, int n, int i)
+{
+    if (i + 1 >= n)
+        return i;
+    __m512i best = _mm512_set1_epi64(sc[i]);
+    for (int j = i + 1; j < n; j += 8) {
+        __mmask8 k = n - j >= 8 ? 0xFF : (__mmask8)((1u << (n - j)) - 1);
+        best = _mm512_mask_max_epi64(best, k, best, _mm512_maskz_loadu_epi64(k, sc + j));
+    }
+    best = _mm512_set1_epi64(_mm512_reduce_max_epi64(best));
+    for (int j = i;; j += 8) {
+        __mmask8 k = n - j >= 8 ? 0xFF : (__mmask8)((1u << (n - j)) - 1);
+        unsigned eq = _mm512_mask_cmpeq_epi64_mask(k, _mm512_maskz_loadu_epi64(k, sc + j), best);
+        if (eq)
+            return j + __builtin_ctz(eq);
+    }
+}
+#elif defined(__AVX2__)
+#include <immintrin.h>
+static inline __m256i max4(__m256i a, __m256i b)
+{
+    return _mm256_blendv_epi8(a, b, _mm256_cmpgt_epi64(b, a));
+}
+
+static inline int best_at(const int64_t *sc, int n, int i)
+{
+    if (i + 1 >= n)
+        return i;
+    __m256i best = _mm256_set1_epi64x(sc[i]);
+    int j = i + 1;
+    for (; j + 4 <= n; j += 4)
+        best = max4(best, _mm256_loadu_si256((const __m256i *)(sc + j)));
+    best = max4(best, _mm256_permute4x64_epi64(best, 0x4E));
+    best = max4(best, _mm256_permute4x64_epi64(best, 0xB1));
+    int64_t s = _mm256_extract_epi64(best, 0);
+    for (; j < n; j++)
+        s = sc[j] > s ? sc[j] : s;
+    best = _mm256_set1_epi64x(s);
+    for (j = i; j + 4 <= n; j += 4) {
+        __m256i eq = _mm256_cmpeq_epi64(_mm256_loadu_si256((const __m256i *)(sc + j)), best);
+        int m = _mm256_movemask_pd(_mm256_castsi256_pd(eq));
+        if (m)
+            return j + __builtin_ctz(m);
+    }
+    while (sc[j] != s)
+        j++;
+    return j;
+}
+#else
+static inline int best_at(const int64_t *sc, int n, int i)
 {
     int b = i;
     int64_t s = sc[i];
@@ -911,6 +965,14 @@ static inline Move pick(Move *ml, int64_t *sc, int n, int i)
         b = sc[j] > s ? j : b;
         s = sc[j] > s ? sc[j] : s;
     }
+    return b;
+}
+#endif
+
+static inline Move pick(Move *ml, int64_t *sc, int n, int i)
+{
+    int b = best_at(sc, n, i);
+    int64_t s = sc[b];
     Move m = ml[b];
     ml[b] = ml[i];
     sc[b] = sc[i];
