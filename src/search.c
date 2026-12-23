@@ -112,6 +112,9 @@ static int opt_fail_low_move = 1;  /* a node that fails low leaves the old move 
                                     * the correction history learns there also after a capture */
 static int opt_fut_lmr = 1;        /* futility for late quiet moves, at the depth LMR would leave them */
 static int opt_qs_tt_stand = 1;    /* a score in the hash table replaces the stand-pat score where its bound allows */
+/* delta pruning: percent of the victim's hand-written value. The net rates pieces far higher,
+ * but not those on the rim before the drop; 200 against 150 was a NULL (+1.72 +/- 2.27) */
+static int opt_delta_val = 150;
 /* numbers for tools/spsa.py; the defaults are the values from before they were options */
 static int opt_lmr_base = 75, opt_lmr_div = 170;   /* in hundredths */
 static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_sing_margin = 20,
@@ -170,6 +173,7 @@ static const struct {
     {"FailLowMove", &opt_fail_low_move, 0, 1, "CONFIRMED (second audit)"},
     {"FutLMR", &opt_fut_lmr, 0, 1, "CONFIRMED (second audit), acts only with Futility and LMR"},
     {"QsTTStand", &opt_qs_tt_stand, 0, 1, "CONFIRMED (second audit), acts only with QsTT"},
+    {"DeltaVal", &opt_delta_val, 50, 400, "150 beat 100, 200 was NULL against 150 (second audit); acts only with Delta"},
     {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
     {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
     {"CorrKing", &opt_corr_king, 0, 1, "NULL -0.83 (M10), off; acts only with CorrHist"},
@@ -1190,7 +1194,9 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply, int fi
         if (prune && !MOVE_PROMO(m)) {
             int to = MOVE_TO(m);
             int victim = victim_type(p, to);
-            if (opt_delta && victim != KING && stand + PIECE_VALUE[victim] + DELTA_MARGIN <= alpha)
+            int rim = p->countdown && !((0x007E7E7E7E7E7E00ULL >> to) & 1);
+            if (opt_delta && victim != KING &&
+                stand + PIECE_VALUE[victim] * (rim ? 100 : opt_delta_val) / 100 + DELTA_MARGIN <= alpha)
                 continue;
             if (opt_qs_see && !see_ge(p, m, 0))
                 continue;
