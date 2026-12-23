@@ -182,7 +182,7 @@ static const struct {
     {"BadCaptLast", &opt_bad_capt, 0, 1, "CONFIRMED (M9)"},
     {"LMRCapt", &opt_lmr_capt, 0, 1, "NULL -0.52 (M9), off; acts only with LMR"},
     {"RepRoot", &opt_rep_root, 0, 1, "REJECTED (M10)"},
-    {"TTBucket", &opt_tt_bucket, 0, 1, "CONFIRMED with a 1 MB hash (M10); 64 MB not measured, off"},
+    {"TTBucket", &opt_tt_bucket, 0, 1, "CONFIRMED with a 1 MB hash (M10), no gain with 64 MB, off"},
     {"LMRCut", &opt_lmr_cut, 0, 1, "NULL +0.35 (M10), off; acts only with LMR"},
     {"LMRTTCapt", &opt_lmr_tt_capt, 0, 1, "REJECTED (M10), off; acts only with LMR"},
     {"LMRDeep", &opt_lmr_deep, 0, 1, "CONFIRMED (M10), acts only with LMR"},
