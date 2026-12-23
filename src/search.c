@@ -110,6 +110,7 @@ static int opt_corr_cont;    /* and one of the last two moves */
 /* Second audit (docs/hunt2.md): these passed on the node clock, SPRT [0,4] (docs/results.md) */
 static int opt_fail_low_move = 1;  /* a node that fails low leaves the old move in the hash table, and
                                     * the correction history learns there also after a capture */
+static int opt_fut_lmr = 1;        /* futility for late quiet moves, at the depth LMR would leave them */
 /* numbers for tools/spsa.py; the defaults are the values from before they were options */
 static int opt_lmr_base = 75, opt_lmr_div = 170;   /* in hundredths */
 static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_sing_margin = 20,
@@ -166,6 +167,7 @@ static const struct {
     {"ThreatHist", &opt_threat_hist, 0, 1, "CONFIRMED (M9)"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
     {"FailLowMove", &opt_fail_low_move, 0, 1, "CONFIRMED (second audit)"},
+    {"FutLMR", &opt_fut_lmr, 0, 1, "CONFIRMED (second audit), acts only with Futility and LMR"},
     {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
     {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
     {"CorrKing", &opt_corr_king, 0, 1, "NULL -0.83 (M10), off; acts only with CorrHist"},
@@ -1546,6 +1548,12 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             int ch = (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
                      (ply && S->pcto[ply - 1] >= 0 ? S->cont_hist[1][S->pcto[ply - 1]][at] : 0);
             if (ch < -opt_hist_margin * depth)
+                continue;
+        }
+        if (opt_fut_lmr && opt_futility && opt_lmr && prunes && best > -MATE_BOUND && quiet &&
+            !gives_check && searched >= 3 && depth >= 2) {
+            int ld = depth - 1 - LMR[depth < 64 ? depth : 63][searched < 64 ? searched : 63];
+            if (ld <= 4 && peval + FUT_MARGIN + FUT_STEP * (ld > 1 ? ld - 1 : 0) <= alpha)
                 continue;
         }
         if (quiet) {
