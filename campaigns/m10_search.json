@@ -1,0 +1,302 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/v12k200_df2c80e038b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed3_bal200.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 10000,
+  "both": {
+   "TTBucket": {
+    "Hash": "1"
+   }
+  }
+ },
+ "results": [
+  {
+   "test": "LMRStat",
+   "options": {
+    "LMRStat": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    114,
+    1995,
+    5792,
+    1982,
+    117
+   ],
+   "llr": -1.488,
+   "date": "23.12.2026 04:36",
+   "ends": {
+    "Checkmate": 10445,
+    "Threefold repetition": 6622,
+    "Insufficient material": 1494,
+    "Kings exploded": 798,
+    "50-move rule": 494,
+    "Stalemate": 129,
+    "King exploded": 17,
+    "King captured": 1
+   },
+   "seconds": 1250
+  },
+  {
+   "test": "SingNeg",
+   "options": {
+    "SingNeg": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    118,
+    1980,
+    5793,
+    1991,
+    118
+   ],
+   "llr": -1.07,
+   "date": "23.12.2026 04:56",
+   "ends": {
+    "Checkmate": 10305,
+    "Threefold repetition": 6638,
+    "Insufficient material": 1583,
+    "Kings exploded": 836,
+    "50-move rule": 500,
+    "Stalemate": 118,
+    "King exploded": 20
+   },
+   "seconds": 1249
+  },
+  {
+   "test": "CorrKing",
+   "options": {
+    "CorrKing": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    112,
+    1889,
+    6040,
+    1853,
+    106
+   ],
+   "llr": -2.476,
+   "date": "23.12.2026 05:17",
+   "ends": {
+    "Checkmate": 10400,
+    "Threefold repetition": 6502,
+    "Insufficient material": 1634,
+    "Kings exploded": 810,
+    "50-move rule": 505,
+    "Stalemate": 121,
+    "King exploded": 26,
+    "King captured": 2
+   },
+   "seconds": 1259
+  },
+  {
+   "test": "TTHist",
+   "options": {
+    "TTHist": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    139,
+    1992,
+    5739,
+    1998,
+    132
+   ],
+   "llr": -1.508,
+   "date": "23.12.2026 05:38",
+   "ends": {
+    "Checkmate": 10497,
+    "Threefold repetition": 6426,
+    "Insufficient material": 1571,
+    "Kings exploded": 806,
+    "50-move rule": 555,
+    "Stalemate": 122,
+    "King exploded": 23
+   },
+   "seconds": 1187
+  },
+  {
+   "test": "PruneGuardCD=2",
+   "options": {
+    "PruneGuardCD": "2"
+   },
+   "base": {},
+   "verdict": "REJECTED",
+   "ptnml": [
+    27,
+    403,
+    1029,
+    301,
+    19
+   ],
+   "llr": -2.949,
+   "date": "23.12.2026 05:58",
+   "ends": {
+    "Checkmate": 1811,
+    "Threefold repetition": 1186,
+    "Insufficient material": 274,
+    "Kings exploded": 160,
+    "50-move rule": 103,
+    "Stalemate": 21,
+    "King exploded": 3
+   },
+   "seconds": 210
+  },
+  {
+   "test": "LMRCut",
+   "options": {
+    "LMRCut": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    126,
+    1955,
+    5809,
+    1993,
+    117
+   ],
+   "llr": -0.861,
+   "date": "23.12.2026 08:22",
+   "ends": {
+    "Checkmate": 10290,
+    "Threefold repetition": 6672,
+    "Insufficient material": 1588,
+    "Kings exploded": 795,
+    "50-move rule": 506,
+    "Stalemate": 127,
+    "King exploded": 21,
+    "King captured": 1
+   },
+   "seconds": 1233
+  },
+  {
+   "test": "CorrPiece",
+   "options": {
+    "CorrPiece": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    130,
+    1979,
+    5795,
+    1966,
+    130
+   ],
+   "llr": -1.625,
+   "date": "23.12.2026 08:43",
+   "ends": {
+    "Checkmate": 10541,
+    "Threefold repetition": 6559,
+    "Insufficient material": 1442,
+    "Kings exploded": 764,
+    "50-move rule": 535,
+    "Stalemate": 129,
+    "King exploded": 29,
+    "King captured": 1
+   },
+   "seconds": 1295
+  },
+  {
+   "test": "CorrCont",
+   "options": {
+    "CorrCont": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    128,
+    1972,
+    5801,
+    1990,
+    109
+   ],
+   "llr": -1.79,
+   "date": "23.12.2026 09:04",
+   "ends": {
+    "Checkmate": 10497,
+    "Threefold repetition": 6544,
+    "Insufficient material": 1475,
+    "Kings exploded": 830,
+    "50-move rule": 509,
+    "Stalemate": 118,
+    "King exploded": 27
+   },
+   "seconds": 1273
+  },
+  {
+   "test": "LMRTTCapt",
+   "options": {
+    "LMRTTCapt": "true"
+   },
+   "base": {},
+   "verdict": "REJECTED",
+   "ptnml": [
+    81,
+    1299,
+    3801,
+    1225,
+    73
+   ],
+   "llr": -2.963,
+   "date": "23.12.2026 09:26",
+   "ends": {
+    "Checkmate": 6842,
+    "Threefold repetition": 4193,
+    "Insufficient material": 994,
+    "Kings exploded": 504,
+    "50-move rule": 323,
+    "Stalemate": 84,
+    "King exploded": 16,
+    "King captured": 2
+   },
+   "seconds": 796
+  },
+  {
+   "test": "LMRDeep",
+   "options": {
+    "LMRDeep": "true"
+   },
+   "base": {},
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    62,
+    969,
+    3032,
+    1111,
+    70
+   ],
+   "llr": 2.952,
+   "date": "23.12.2026 09:39",
+   "ends": {
+    "Checkmate": 5545,
+    "Threefold repetition": 3343,
+    "Insufficient material": 814,
+    "Kings exploded": 450,
+    "50-move rule": 258,
+    "Stalemate": 67,
+    "King exploded": 11
+   },
+   "seconds": 604
+  }
+ ],
+ "bench": 120903,
+ "bench_net": 78928,
+ "sha256": {
+  "engine": "eee1ce6de3e48d4b7d95ee1a427e6ffc18ab5f628160f8a3665a16f00c35ae19",
+  "openings": "63fee7366ef15cebb61b9aa981655bd0f7c10412bf0bd86a66459118395e9556",
+  "net": "df2c80e038b14edb3f58ed6a3e595e7d389a674e20a73c7a00cd05bcf92a913b"
+ }
+}

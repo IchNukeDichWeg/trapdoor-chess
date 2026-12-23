@@ -649,3 +649,65 @@ the same node counts as version 1.0. The new code costs 3 % more instructions pe
 An engine with the old rule cannot read the new moves, so version 1.0 cannot play a
 match against a newer one. The baseline is the first engine with this fix, which has
 the search and the net of version 1.0.
+
+## A night on a rented box (23.12.2026)
+
+2x Xeon Gold 6330, 112 threads at 2.0 GHz without turbo, Ubuntu 26.04, no GPU. The
+engine is 9a01a54 (bench 78,928), built with clang and PGO. All games follow the
+corrected promotion rule.
+
+### Two rounds of data and nets
+
+Each round is 2 hours of self-play at 10,000 nodes per move. The data of round 1 was
+played by `v12k200_df2c80e038b1` and gave 68.6M training positions, that of round 2 by
+`b1ft` and gave 69.5M. Every net has H 256 and `--factor`. All but `b1sc` start from the
+weights of an older net (`tools/train.py run --init`, `--lr 2e-4`); `b1sc` starts from
+random weights with `--lr 1e-3`.
+
+Matches at 5+0.05 on a real clock, 42 workers, 1,000 pairs, fixed size, openings
+`trapdoor_2-6_seed3_bal200.epd`, the same engine on both sides:
+
+| Net | Trained on | Epochs | Opponent | W / D / L | Elo | Ptnml |
+|---|---|---|---|---|---|---|
+| `b1ft_990edbc54bbe`, from v12k200 | round 1 | 6 | v12k200 | 611 / 1,000 / 389 | +38.72 +/- 7.31 | 3 / 107 / 577 / 291 / 22 |
+| `b1sc_3379a50bb1bc`, from zero | round 1 | 8 | v12k200 | 545 / 1,005 / 450 | +16.52 +/- 7.11 | 4 / 146 / 617 / 217 / 16 |
+| `b2ft_78887d136174`, from b1ft | rounds 1 and 2 | 4 | b1ft | 525 / 1,018 / 457 | +11.82 +/- 6.64 | 2 / 145 / 643 / 203 / 7 |
+| `b2n_f7bba62ca0b1`, from b1ft | round 2 | 6 | b1ft | 532 / 1,010 / 458 | +12.86 +/- 6.48 | 0 / 141 / 649 / 205 / 5 |
+
+The rule fixed before the matches takes the net with the most Elo, so `b2n` goes on. The
+matches do not tell `b2n` and `b2ft` apart.
+
+### Search tests (M10)
+
+`python3 tools/campaign.py --campaign m10`, state in `campaigns/m10_search.json`. The
+instrument is the one of M9 with 83 workers. `RepRoot` and `TTBucket` were not reached yet.
+During the round the five new ideas moved ahead of these two. The games `RepRoot` had
+played by then do not count, because `LMRDeep` joined the base later.
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| LMRStat | defaults | NULL | 10,000 | -0.12 +/- 2.38 | -0.25 | -1.488 | 114 / 1995 / 5792 / 1982 / 117 |
+| SingNeg | defaults | NULL | 10,000 | +0.19 +/- 2.39 | +0.39 | -1.070 | 118 / 1980 / 5793 / 1991 / 118 |
+| CorrKing | defaults | NULL | 10,000 | -0.83 +/- 2.31 | -1.74 | -2.476 | 112 / 1889 / 6040 / 1853 / 106 |
+| TTHist | defaults | NULL | 10,000 | -0.14 +/- 2.43 | -0.28 | -1.508 | 139 / 1992 / 5739 / 1998 / 132 |
+| PruneGuardCD=2 | defaults | REJECTED | 1,779 | -11.53 +/- 5.69 | -23.17 | -2.949 | 27 / 403 / 1029 / 301 / 19 |
+| LMRCut | defaults | NULL | 10,000 | +0.35 +/- 2.39 | +0.70 | -0.861 | 126 / 1955 / 5809 / 1993 / 117 |
+| CorrPiece | defaults | NULL | 10,000 | -0.23 +/- 2.40 | -0.45 | -1.625 | 130 / 1979 / 5795 / 1966 / 130 |
+| CorrCont | defaults | NULL | 10,000 | -0.35 +/- 2.39 | -0.70 | -1.790 | 128 / 1972 / 5801 / 1990 / 109 |
+| LMRTTCapt | defaults | REJECTED | 6,479 | -2.41 +/- 2.94 | -4.90 | -2.963 | 81 / 1299 / 3801 / 1225 / 73 |
+| LMRDeep | defaults | CONFIRMED | 5,244 | +5.23 +/- 3.31 | +10.51 | +2.952 | 62 / 969 / 3032 / 1111 / 70 |
+
+A test that stopped at a bound gives a verdict; its Elo is biased.
+
+### Everything together
+
+9a01a54 with `b2n` and `LMRDeep=true` against 1295681 with `v12k200`, which has the
+search and the net of version 1.0 with the corrected rule. Both are clang PGO builds on
+the same box. 5+0.05 on a real clock, 42 workers, 5,000 pairs, fixed size:
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 3,292 / 4,789 / 1,919 | +48.01 +/- 3.09 | 5 / 378 / 2958 / 1557 / 102 |
+
+The new engine also has the AVX-512 code of 54f39c6, which a Mac does not use. The gain
+on other machines is not measured.
