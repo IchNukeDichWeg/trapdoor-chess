@@ -780,3 +780,55 @@ fixed size:
 
 There is no gain at this clock, so the option stays off. A longer game fills the table more
 and could give another result; that was not measured.
+
+## The second audit, played (23.12.2026)
+
+Thirteen options from docs/hunt2.md were played on a rented 2x Xeon Gold 6330 (112 threads
+at 2.0 GHz, Ubuntu, clang 21 PGO builds); the last one ended after midnight. Both sides had
+the speed patches of the same audit. The openings are new,
+`openings/trapdoor_2-6_seed4_b2n150.epd`: 20,000 positions that `b2n` scores within 150 cp.
+More than half of the first 10,000 openings of the seed 3 file score above 100 cp with
+`b2n`. These rows are therefore not pooled with older ones.
+
+### One option at a time
+
+2+0.02 on the node clock (1,000 nodes per ms), 111 workers, SPRT [0, 4] normalized, at most
+10,000 pairs. An option that passed joined both sides of the next matches, in the order of the
+table:
+
+| Option | Finding | Games | W / D / L | Elo | Ptnml | LLR | Verdict |
+|---|---|---|---|---|---|---|---|
+| `FailLowMove` | B-102 | 12,738 | 2,461 / 7,979 / 2,298 | +4.45 +/- 2.98 | 57 / 1228 / 3653 / 1357 / 74 | +2.956 | CONFIRMED |
+| `FailBlend` | I-109 | 17,528 | 3,043 / 11,367 / 3,118 | -1.49 +/- 2.48 | 86 / 1730 / 5200 / 1669 / 79 | -2.956 | REJECTED |
+| `FutLMR` | I-107 | 7,690 | 1,453 / 4,930 / 1,307 | +6.60 +/- 3.76 | 27 / 717 / 2217 / 851 / 33 | +2.956 | CONFIRMED |
+| `QsTTStand` | I-104 | 11,708 | 2,182 / 7,501 / 2,025 | +4.66 +/- 3.05 | 49 / 1094 / 3423 / 1227 / 61 | +2.947 | CONFIRMED |
+| `QsEvasion` | I-102 | 20,000 | 3,480 / 13,041 / 3,479 | +0.02 +/- 2.28 | 82 / 1930 / 5967 / 1947 / 74 | -1.301 | NULL |
+| `Hindsight` | I-110 | 20,000 | 3,565 / 12,898 / 3,537 | +0.49 +/- 2.31 | 92 / 1918 / 5944 / 1962 / 84 | -0.652 | NULL |
+| `SingCutNeg` | I-108 | 20,000 | 3,482 / 12,991 / 3,527 | -0.78 +/- 2.30 | 76 / 1969 / 5982 / 1870 / 103 | -2.411 | NULL |
+| `KingLost` | I-103 | 20,000 | 3,565 / 12,957 / 3,478 | +1.51 +/- 2.23 | 79 / 1784 / 6181 / 1883 / 73 | +0.841 | NULL |
+| `DeltaVal=150` | I-106 | 8,640 | 1,627 / 5,535 / 1,478 | +5.99 +/- 3.55 | 28 / 802 / 2539 / 895 / 56 | +2.971 | CONFIRMED |
+| `PawnHist` | I-111 | 20,000 | 3,549 / 13,036 / 3,415 | +2.33 +/- 2.28 | 90 / 1832 / 6008 / 1994 / 76 | +1.930 | NULL |
+| `PriorBonus` | I-125 | 20,000 | 3,551 / 12,946 / 3,503 | +0.83 +/- 2.29 | 65 / 1955 / 5939 / 1949 / 92 | -0.165 | NULL |
+| `LMRKiller` | I-115 | 14,154 | 2,438 / 9,193 / 2,523 | -2.09 +/- 2.76 | 65 / 1436 / 4152 / 1367 / 57 | -2.967 | REJECTED |
+| `TimeEarly=50` | I-114 | 5,076 | 925 / 3,357 / 794 | +8.97 +/- 4.39 | 12 / 410 / 1578 / 511 / 27 | +2.946 | CONFIRMED |
+| `DeltaVal=200` against 150 | I-106 | 20,000 | 3,520 / 13,059 / 3,421 | +1.72 +/- 2.27 | 83 / 1849 / 6027 / 1968 / 73 | +1.093 | NULL |
+| `TimeEarly=100` against 50 | I-114 | 8,068 | 1,459 / 5,283 / 1,326 | +5.73 +/- 3.33 | 20 / 622 / 2627 / 735 / 30 | +2.953 | CONFIRMED |
+| `TimeEarly=150` against 100 | I-114 | 20,000 | 3,446 / 13,154 / 3,400 | +0.80 +/- 2.04 | 49 / 1567 / 6728 / 1601 / 55 | -0.074 | NULL |
+
+A match that stopped at a bound gives a verdict, and its Elo is biased. `PawnHist` and
+`KingLost` have a positive LLR, but not enough for a verdict. The options that did not pass are
+not in the engine.
+
+### Everything together
+
+The new engine against v1.1, two PGO builds, 5+0.05 on a real clock, 56 workers, fixed size. The
+second row is the speed patches alone:
+
+| New side | Pairs | W / D / L | Elo | Ptnml |
+|---|---|---|---|---|
+| speed patches and five options | 5,000 | 1,934 / 6,813 / 1,253 | +23.70 +/- 2.92 | 3 / 581 / 3177 / 1210 / 29 |
+| speed patches | 3,000 | 1,038 / 4,056 / 906 | +7.64 +/- 3.50 | 5 / 381 / 2106 / 493 / 15 |
+
+No game was lost on time. The speed patches gain most with AVX-512, less with AVX2, and several
+of them do nothing on other processors (docs/hunt2.md has the numbers). No match was played on a
+Mac, so the gain there is not known.

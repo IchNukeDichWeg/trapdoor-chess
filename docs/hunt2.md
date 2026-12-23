@@ -137,7 +137,30 @@ Numbers are marked MEASURED or ESTIMATE. There is an Elo number only where a mat
 
 ## Matches
 
-Thirteen options (B-102 and twelve of sector I) are being played against v1.1 on the rented box since 23.12.2026 20:56 CET. The results come into this section when the runs end; the entries below were written before.
+Thirteen options (B-102 and twelve of sector I) were played on the rented box in the night from 23.12.2026 to 24.12.2026, one after the other, on the node clock with SPRT [0, 4]. Both sides had the speed patches. docs/results.md has the settings and the last matches.
+
+| Option | Finding | Games | W / D / L | Elo | Ptnml | LLR | Verdict |
+|---|---|---|---|---|---|---|---|
+| `FailLowMove` | B-102 | 12,738 | 2,461 / 7,979 / 2,298 | +4.45 +/- 2.98 | 57 / 1228 / 3653 / 1357 / 74 | +2.956 | CONFIRMED |
+| `FailBlend` | I-109 | 17,528 | 3,043 / 11,367 / 3,118 | -1.49 +/- 2.48 | 86 / 1730 / 5200 / 1669 / 79 | -2.956 | REJECTED |
+| `FutLMR` | I-107 | 7,690 | 1,453 / 4,930 / 1,307 | +6.60 +/- 3.76 | 27 / 717 / 2217 / 851 / 33 | +2.956 | CONFIRMED |
+| `QsTTStand` | I-104 | 11,708 | 2,182 / 7,501 / 2,025 | +4.66 +/- 3.05 | 49 / 1094 / 3423 / 1227 / 61 | +2.947 | CONFIRMED |
+| `QsEvasion` | I-102 | 20,000 | 3,480 / 13,041 / 3,479 | +0.02 +/- 2.28 | 82 / 1930 / 5967 / 1947 / 74 | -1.301 | NULL |
+| `Hindsight` | I-110 | 20,000 | 3,565 / 12,898 / 3,537 | +0.49 +/- 2.31 | 92 / 1918 / 5944 / 1962 / 84 | -0.652 | NULL |
+| `SingCutNeg` | I-108 | 20,000 | 3,482 / 12,991 / 3,527 | -0.78 +/- 2.30 | 76 / 1969 / 5982 / 1870 / 103 | -2.411 | NULL |
+| `KingLost` | I-103 | 20,000 | 3,565 / 12,957 / 3,478 | +1.51 +/- 2.23 | 79 / 1784 / 6181 / 1883 / 73 | +0.841 | NULL |
+| `DeltaVal=150` | I-106 | 8,640 | 1,627 / 5,535 / 1,478 | +5.99 +/- 3.55 | 28 / 802 / 2539 / 895 / 56 | +2.971 | CONFIRMED |
+| `PawnHist` | I-111 | 20,000 | 3,549 / 13,036 / 3,415 | +2.33 +/- 2.28 | 90 / 1832 / 6008 / 1994 / 76 | +1.930 | NULL |
+| `PriorBonus` | I-125 | 20,000 | 3,551 / 12,946 / 3,503 | +0.83 +/- 2.29 | 65 / 1955 / 5939 / 1949 / 92 | -0.165 | NULL |
+| `LMRKiller` | I-115 | 14,154 | 2,438 / 9,193 / 2,523 | -2.09 +/- 2.76 | 65 / 1436 / 4152 / 1367 / 57 | -2.967 | REJECTED |
+| `TimeEarly=50` | I-114 | 5,076 | 925 / 3,357 / 794 | +8.97 +/- 4.39 | 12 / 410 / 1578 / 511 / 27 | +2.946 | CONFIRMED |
+| `DeltaVal=200` against 150 | I-106 | 20,000 | 3,520 / 13,059 / 3,421 | +1.72 +/- 2.27 | 83 / 1849 / 6027 / 1968 / 73 | +1.093 | NULL |
+| `TimeEarly=100` against 50 | I-114 | 8,068 | 1,459 / 5,283 / 1,326 | +5.73 +/- 3.33 | 20 / 622 / 2627 / 735 / 30 | +2.953 | CONFIRMED |
+| `TimeEarly=150` against 100 | I-114 | 20,000 | 3,446 / 13,154 / 3,400 | +0.80 +/- 2.04 | 49 / 1567 / 6728 / 1601 / 55 | -0.074 | NULL |
+
+The five options that passed are in the engine and on by default. The others are not in the engine; their patches are kept outside the repository. With the speed patches they gave +23.70 +/- 2.92 Elo against v1.1 in 10,000 games at 5+0.05 on a real clock. The entries below were written before these matches, so "Elo unknown" there is out of date for the thirteen options.
+
+**Done since the report was written:** B-102, I-101, I-104, I-106, I-107, I-114, S-101, S-102, S-104 to S-112, S-114 and S-115.
 
 ## B: Bugs
 

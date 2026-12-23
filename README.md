@@ -109,6 +109,7 @@ own older versions. Some of the steps:
 | the net against the hand-written eval | +234.12 +/- 13.38 | 100 ms per move |
 | faster net code | +25.58 +/- 5.99 | 100 ms per move |
 | two more rounds of training and `LMRDeep`, on a Xeon | +40.70 +/- 3.15 | 5 s + 0.05 s per move |
+| the speed patches and search changes of the second audit, on a Xeon | +23.70 +/- 2.92 | 5 s + 0.05 s per move |
 | 4 threads against 1 | +71.95 +/- 22.48 | 50 ms per move |
 
 [docs/results.md](docs/results.md) has every match with its settings, also the
@@ -151,7 +152,7 @@ other build targets.
 A change to the search counts only after a match:
 
 ```bash
-python3 tools/match.py build/new build/old --openings openings/trapdoor_2-6_seed3_bal200.epd --clock 5+0.05 --pairs 3000 --sprt 0 4
+python3 tools/match.py build/new build/old --openings openings/trapdoor_2-6_seed4_b2n150.epd --clock 5+0.05 --pairs 3000 --sprt 0 4
 ```
 
 ### Training an NNUE net

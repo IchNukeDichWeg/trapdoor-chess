@@ -1,0 +1,326 @@
+{
+ "instrument": "2+0.02, NodesTime 1000, SPRT [0,4], 10,000 pairs at most, trapdoor_2-6_seed4_b2n150.epd",
+ "results": [
+  {
+   "test": "FailLowMove",
+   "value": "true",
+   "base": [],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  12,738  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   2,461  Draws: 7,979  Losses: 2,298  (A's side)",
+    "Elo:    +4.45 +/- 2.98",
+    "Ptnml:  57 / 1228 / 3653 / 1357 / 74",
+    "SPRT:   [0,4] LLR +2.956 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 5306, Checkmate 4751, Insufficient material 1353, Kings exploded 822, 50-move rule 410, Stalemate 88, King exploded 8"
+   ],
+   "seconds": 470,
+   "date": "23.12.2026 21:04"
+  },
+  {
+   "test": "FailBlend",
+   "value": "true",
+   "base": [
+    "FailLowMove=true"
+   ],
+   "verdict": "REJECTED",
+   "lines": [
+    "Games:  17,528  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,043  Draws: 11,367  Losses: 3,118  (A's side)",
+    "Elo:    -1.49 +/- 2.48",
+    "Ptnml:  86 / 1730 / 5200 / 1669 / 79",
+    "SPRT:   [0,4] LLR -2.956 -> ACCEPT H0 (stopped early)",
+    "Ends:   Threefold repetition 7645, Checkmate 6153, Insufficient material 1835, Kings exploded 1132, 50-move rule 608, Stalemate 147, King exploded 8"
+   ],
+   "seconds": 615,
+   "date": "23.12.2026 21:14"
+  },
+  {
+   "test": "FutLMR",
+   "value": "true",
+   "base": [
+    "FailLowMove=true"
+   ],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  7,690  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   1,453  Draws: 4,930  Losses: 1,307  (A's side)",
+    "Elo:    +6.60 +/- 3.76",
+    "Ptnml:  27 / 717 / 2217 / 851 / 33",
+    "SPRT:   [0,4] LLR +2.956 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 3304, Checkmate 2750, Insufficient material 776, Kings exploded 506, 50-move rule 287, Stalemate 57, King exploded 10"
+   ],
+   "seconds": 286,
+   "date": "23.12.2026 21:19"
+  },
+  {
+   "test": "QsTTStand",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true"
+   ],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  11,708  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   2,182  Draws: 7,501  Losses: 2,025  (A's side)",
+    "Elo:    +4.66 +/- 3.05",
+    "Ptnml:  49 / 1094 / 3423 / 1227 / 61",
+    "SPRT:   [0,4] LLR +2.947 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 5015, Checkmate 4201, Insufficient material 1214, Kings exploded 779, 50-move rule 415, Stalemate 78, King exploded 6"
+   ],
+   "seconds": 441,
+   "date": "23.12.2026 21:27"
+  },
+  {
+   "test": "QsEvasion",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,480  Draws: 13,041  Losses: 3,479  (A's side)",
+    "Elo:    +0.02 +/- 2.28",
+    "Ptnml:  82 / 1930 / 5967 / 1947 / 74",
+    "SPRT:   [0,4] LLR -1.301 -> no decision",
+    "Ends:   Threefold repetition 8720, Checkmate 6947, Insufficient material 2238, Kings exploded 1179, 50-move rule 759, Stalemate 145, King exploded 11, King captured 1"
+   ],
+   "seconds": 756,
+   "date": "23.12.2026 21:39"
+  },
+  {
+   "test": "Hindsight",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,565  Draws: 12,898  Losses: 3,537  (A's side)",
+    "Elo:    +0.49 +/- 2.31",
+    "Ptnml:  92 / 1918 / 5944 / 1962 / 84",
+    "SPRT:   [0,4] LLR -0.652 -> no decision",
+    "Ends:   Threefold repetition 8529, Checkmate 7087, Insufficient material 2192, Kings exploded 1241, 50-move rule 765, Stalemate 171, King exploded 14, King captured 1"
+   ],
+   "seconds": 757,
+   "date": "23.12.2026 21:52"
+  },
+  {
+   "test": "SingCutNeg",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,482  Draws: 12,991  Losses: 3,527  (A's side)",
+    "Elo:    -0.78 +/- 2.30",
+    "Ptnml:  76 / 1969 / 5982 / 1870 / 103",
+    "SPRT:   [0,4] LLR -2.411 -> no decision",
+    "Ends:   Threefold repetition 8688, Checkmate 7001, Insufficient material 2186, Kings exploded 1254, 50-move rule 720, Stalemate 143, King exploded 8"
+   ],
+   "seconds": 746,
+   "date": "23.12.2026 22:04"
+  },
+  {
+   "test": "KingLost",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,565  Draws: 12,957  Losses: 3,478  (A's side)",
+    "Elo:    +1.51 +/- 2.23",
+    "Ptnml:  79 / 1784 / 6181 / 1883 / 73",
+    "SPRT:   [0,4] LLR +0.841 -> no decision",
+    "Ends:   Threefold repetition 8628, Checkmate 7034, Insufficient material 2264, Kings exploded 1175, 50-move rule 749, Stalemate 141, King exploded 8, King captured 1"
+   ],
+   "seconds": 755,
+   "date": "23.12.2026 22:17"
+  },
+  {
+   "test": "DeltaVal",
+   "value": "150",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true"
+   ],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  8,640  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   1,627  Draws: 5,535  Losses: 1,478  (A's side)",
+    "Elo:    +5.99 +/- 3.55",
+    "Ptnml:  28 / 802 / 2539 / 895 / 56",
+    "SPRT:   [0,4] LLR +2.971 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 3721, Checkmate 3095, Insufficient material 967, Kings exploded 479, 50-move rule 306, Stalemate 62, King exploded 10"
+   ],
+   "seconds": 333,
+   "date": "23.12.2026 22:22"
+  },
+  {
+   "test": "PawnHist",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,549  Draws: 13,036  Losses: 3,415  (A's side)",
+    "Elo:    +2.33 +/- 2.28",
+    "Ptnml:  90 / 1832 / 6008 / 1994 / 76",
+    "SPRT:   [0,4] LLR +1.930 -> no decision",
+    "Ends:   Threefold repetition 8692, Checkmate 6948, Insufficient material 2302, Kings exploded 1150, 50-move rule 742, Stalemate 150, King exploded 16"
+   ],
+   "seconds": 770,
+   "date": "23.12.2026 22:35"
+  },
+  {
+   "test": "PriorBonus",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,551  Draws: 12,946  Losses: 3,503  (A's side)",
+    "Elo:    +0.83 +/- 2.29",
+    "Ptnml:  65 / 1955 / 5939 / 1949 / 92",
+    "SPRT:   [0,4] LLR -0.165 -> no decision",
+    "Ends:   Threefold repetition 8635, Checkmate 7042, Insufficient material 2203, Kings exploded 1223, 50-move rule 750, Stalemate 135, King exploded 12"
+   ],
+   "seconds": 758,
+   "date": "23.12.2026 22:48"
+  },
+  {
+   "test": "LMRKiller",
+   "value": "true",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150"
+   ],
+   "verdict": "REJECTED",
+   "lines": [
+    "Games:  14,154  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   2,438  Draws: 9,193  Losses: 2,523  (A's side)",
+    "Elo:    -2.09 +/- 2.76",
+    "Ptnml:  65 / 1436 / 4152 / 1367 / 57",
+    "SPRT:   [0,4] LLR -2.967 -> ACCEPT H0 (stopped early)",
+    "Ends:   Threefold repetition 6103, Checkmate 4953, Insufficient material 1560, Kings exploded 872, 50-move rule 534, Stalemate 124, King exploded 8"
+   ],
+   "seconds": 539,
+   "date": "23.12.2026 22:57"
+  },
+  {
+   "test": "TimeEarly",
+   "value": "50",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150"
+   ],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  5,076  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   925  Draws: 3,357  Losses: 794  (A's side)",
+    "Elo:    +8.97 +/- 4.39",
+    "Ptnml:  12 / 410 / 1578 / 511 / 27",
+    "SPRT:   [0,4] LLR +2.946 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 2261, Checkmate 1714, Insufficient material 556, Kings exploded 320, 50-move rule 186, Stalemate 34, King exploded 5"
+   ],
+   "seconds": 200,
+   "date": "23.12.2026 23:00"
+  },
+  {
+   "test": "DeltaVal",
+   "value": "200",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150",
+    "TimeEarly=50"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,520  Draws: 13,059  Losses: 3,421  (A's side)",
+    "Elo:    +1.72 +/- 2.27",
+    "Ptnml:  83 / 1849 / 6027 / 1968 / 73",
+    "SPRT:   [0,4] LLR +1.093 -> no decision",
+    "Ends:   Threefold repetition 8609, Checkmate 6926, Insufficient material 2232, Kings exploded 1263, 50-move rule 798, Stalemate 157, King exploded 15"
+   ],
+   "seconds": 784,
+   "date": "23.12.2026 23:13"
+  },
+  {
+   "test": "TimeEarly",
+   "value": "100",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150",
+    "TimeEarly=50"
+   ],
+   "verdict": "CONFIRMED",
+   "lines": [
+    "Games:  8,068  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   1,459  Draws: 5,283  Losses: 1,326  (A's side)",
+    "Elo:    +5.73 +/- 3.33",
+    "Ptnml:  20 / 622 / 2627 / 735 / 30",
+    "SPRT:   [0,4] LLR +2.953 -> ACCEPT H1 (stopped early)",
+    "Ends:   Threefold repetition 3473, Checkmate 2779, Insufficient material 906, Kings exploded 514, 50-move rule 325, Stalemate 65, King exploded 6"
+   ],
+   "seconds": 327,
+   "date": "23.12.2026 23:19"
+  },
+  {
+   "test": "TimeEarly",
+   "value": "150",
+   "base": [
+    "FailLowMove=true",
+    "FutLMR=true",
+    "QsTTStand=true",
+    "DeltaVal=150",
+    "TimeEarly=100"
+   ],
+   "verdict": "NULL",
+   "lines": [
+    "Games:  20,000  (A trapdoor-cand vs B trapdoor-cand)",
+    "Wins:   3,446  Draws: 13,154  Losses: 3,400  (A's side)",
+    "Elo:    +0.80 +/- 2.04",
+    "Ptnml:  49 / 1567 / 6728 / 1601 / 55",
+    "SPRT:   [0,4] LLR -0.074 -> no decision",
+    "Ends:   Threefold repetition 8766, Checkmate 6830, Insufficient material 2251, Kings exploded 1232, 50-move rule 759, Stalemate 146, King exploded 16"
+   ],
+   "seconds": 818,
+   "date": "24.12.2026 00:27"
+  }
+ ]
+}
