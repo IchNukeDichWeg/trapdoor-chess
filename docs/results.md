@@ -750,3 +750,18 @@ A new net had to win by more than its error margin, so `b2n` stays.
 The tuned numbers against the old ones, 5+0.05 on a real clock, 42 workers, 2,500 pairs,
 fixed size: 1,253 / 2,521 / 1,226, +1.88 +/- 3.98 Elo, ptnml 6 / 385 / 1696 / 402 / 11. That
 is no clear gain either, and the old numbers stay.
+
+### The match for v1.1
+
+The defaults against the strength of v1.0, both with the corrected promotion rule. Both
+sides are the same clang PGO build of 3347631, so both have the AVX-512 code. One side
+plays with its defaults (`b2n`, `LMRDeep`), the other with `EvalFile` set to `v12k200` and
+`LMRDeep=false`. 5+0.05 on a real clock, 42 workers, 5,000 pairs, fixed size:
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 3,193 / 4,780 / 2,027 | +40.70 +/- 3.15 | 5 / 478 / 2963 / 1454 / 100 |
+
+The +48.01 above came from a match in which only the new side had the AVX-512 code. That
+probably explains the difference, but it was not measured on its own. No match was played on
+a Mac.

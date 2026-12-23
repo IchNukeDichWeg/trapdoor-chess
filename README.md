@@ -108,7 +108,7 @@ own older versions. Some of the steps:
 |--------|-----|-------|
 | the net against the hand-written eval | +234.12 +/- 13.38 | 100 ms per move |
 | faster net code | +25.58 +/- 5.99 | 100 ms per move |
-| two more rounds of training, `LMRDeep` and AVX-512 code, on a Xeon | +48.01 +/- 3.09 | 5 s + 0.05 s per move |
+| two more rounds of training and `LMRDeep`, on a Xeon | +40.70 +/- 3.15 | 5 s + 0.05 s per move |
 | 4 threads against 1 | +71.95 +/- 22.48 | 50 ms per move |
 
 [docs/results.md](docs/results.md) has every match with its settings, also the
