@@ -32,6 +32,7 @@ static inline int pop_lsb(Bitboard *b)
 static inline int more_than_one(Bitboard b) { return (b & (b - 1)) != 0; }
 
 extern Bitboard KNIGHT_ATT[64], KING_ATT[64], PAWN_ATT[2][64];
+extern Bitboard ROOK_RAYS[64], BISHOP_RAYS[64];   /* attacks on an empty board */
 extern Bitboard BETWEEN[64][64];   /* squares strictly between, 0 if not aligned */
 extern Bitboard LINE[64][64];      /* full line through both, 0 if not aligned */
 

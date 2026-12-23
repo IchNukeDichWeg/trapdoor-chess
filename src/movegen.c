@@ -56,8 +56,8 @@ static inline __attribute__((always_inline)) int gen_side(const Pos *p, Move *ml
         if (p->checkers)
             checkmask = BETWEEN[ksq][lsb(p->checkers)] | p->checkers;
         const Bitboard *o = p->pcs[them];
-        Bitboard snipers = (rook_att(ksq, 0) & (o[ROOK] | o[QUEEN])) |
-                           (bishop_att(ksq, 0) & (o[BISHOP] | o[QUEEN]));
+        Bitboard snipers = (ROOK_RAYS[ksq] & (o[ROOK] | o[QUEEN])) |
+                           (BISHOP_RAYS[ksq] & (o[BISHOP] | o[QUEEN]));
         while (snipers) {
             Bitboard between = BETWEEN[ksq][pop_lsb(&snipers)] & all;
             if (between && !more_than_one(between))
@@ -136,9 +136,7 @@ static inline __attribute__((always_inline)) int gen_side(const Pos *p, Move *ml
             int ok = 1;
             if (ksq >= 0) {
                 Bitboard occ = (all ^ (1ULL << s) ^ (1ULL << capsq)) | (1ULL << p->ep);
-                Pos q = *p;
-                q.pcs[them][PAWN] ^= 1ULL << capsq;
-                ok = !pos_attackers(&q, ksq, them, occ);
+                ok = !(pos_attackers(p, ksq, them, occ) & ~(1ULL << capsq));
             }
             if (ok)
                 ml[n++] = MAKE_MOVE(s, p->ep, 0);
@@ -241,27 +239,9 @@ int gen_search(const Pos *p, Move *ml)
     return n + gen_quiet(p, ml + n);
 }
 
-int has_legal(const Pos *p)
+static __attribute__((noinline)) int has_legal_list(const Pos *p)
 {
-    if (p->result != RES_NONE)
-        return 0;
-    int us = p->side, them = us ^ 1;
-    Bitboard kbb = p->pcs[us][KING];
-    if (!p->checkers && kbb) {
-        /* a pawn that shares no line with the king cannot be pinned, and
-         * it can nearly always be found and pushed */
-        int ksq = lsb(kbb);
-        Bitboard free = ~(rook_att(ksq, 0) | bishop_att(ksq, 0));
-        Bitboard pawns = p->pcs[us][PAWN] & free;
-        Bitboard to = us == WHITE ? pawns << 8 : pawns >> 8;
-        if (to & ~p->all & pos_board_mask(p))
-            return 1;
-        /* any step of the king onto a square no enemy attacks */
-        Bitboard t = KING_ATT[ksq] & ~p->occ[us] & pos_board_mask(p);
-        while (t)
-            if (!pos_attackers(p, pop_lsb(&t), them, p->all ^ kbb))
-                return 1;
-    }
+    int us = p->side;
     Move ml[BASE_MOVES];
     if (gen(p, ml, ALL))
         return 1;
@@ -273,4 +253,28 @@ int has_legal(const Pos *p)
             return 1;
     }
     return 0;
+}
+
+int has_legal(const Pos *p)
+{
+    if (p->result != RES_NONE)
+        return 0;
+    int us = p->side, them = us ^ 1;
+    Bitboard kbb = p->pcs[us][KING];
+    if (!p->checkers && kbb) {
+        /* a pawn that shares no line with the king cannot be pinned, and
+         * it can nearly always be found and pushed */
+        int ksq = lsb(kbb);
+        Bitboard free = ~(ROOK_RAYS[ksq] | BISHOP_RAYS[ksq]);
+        Bitboard pawns = p->pcs[us][PAWN] & free;
+        Bitboard to = us == WHITE ? pawns << 8 : pawns >> 8;
+        if (to & ~p->all & pos_board_mask(p))
+            return 1;
+        /* any step of the king onto a square no enemy attacks */
+        Bitboard t = KING_ATT[ksq] & ~p->occ[us] & pos_board_mask(p);
+        while (t)
+            if (!pos_attackers(p, pop_lsb(&t), them, p->all ^ kbb))
+                return 1;
+    }
+    return has_legal_list(p);
 }

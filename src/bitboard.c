@@ -10,6 +10,7 @@
 
 Bitboard KNIGHT_ATT[64], KING_ATT[64], PAWN_ATT[2][64];
 Bitboard BETWEEN[64][64], LINE[64][64];
+Bitboard ROOK_RAYS[64], BISHOP_RAYS[64];
 Magic ROOK_M[64], BISHOP_M[64];
 Bitboard ROOK_MASK[64], BISHOP_MASK[64];
 Bitboard ROOK_TABLE[64][4096], BISHOP_TABLE[64][512];
@@ -167,6 +168,8 @@ void bb_init(void)
         ROOK_M[sq] = (Magic){ROOK_MASK[sq], ROOK_MAGIC[sq], 64 - ROOK_BITS[sq], ROOK_TABLE[sq]};
         BISHOP_M[sq] = (Magic){BISHOP_MASK[sq], BISHOP_MAGIC[sq], 64 - BISHOP_BITS[sq],
                                BISHOP_TABLE[sq]};
+        ROOK_RAYS[sq] = rook_att(sq, 0);
+        BISHOP_RAYS[sq] = bishop_att(sq, 0);
     }
     for (int a = 0; a < 64; a++)
         for (int b = 0; b < 64; b++) {
