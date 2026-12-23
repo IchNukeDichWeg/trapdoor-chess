@@ -474,6 +474,8 @@ def cmd_run(a):
         w = torch.load(a.init, map_location="cpu", weights_only=True)["best_w"]
         if a.factor:                        # the rows are complete, nothing is left to share
             w["shared"] = w.get("shared", torch.zeros(2 * 768, a.hidden))
+        elif "shared" in w:
+            sys.exit("--init: that run used --factor, so this one needs it too")
         net.load_state_dict(w)
         with torch.no_grad():
             parts = [loss_of(to_device(x)).sum().item() for x in val_source.go(val_order, a.batch)]
