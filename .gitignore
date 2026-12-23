@@ -19,7 +19,8 @@ __pycache__/
 /data/
 /runs/
 
-# net weights are large binaries; only the net in use is in git (git add -f)
+# net weights are large binaries; only the net in use and the one
+# the M8 to M10 campaigns played with are in git (git add -f)
 nets/*.bin
 nets/*.nnue
 

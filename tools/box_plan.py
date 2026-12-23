@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import box_queue  # noqa: E402
 from cores import cpu_limit  # noqa: E402
 
-NET = "nets/v12k200_df2c80e038b1.nnue"
+NET = "nets/b2n_f7bba62ca0b1.nnue"
 OPENINGS = "openings/trapdoor_2-6_seed3_bal200.epd"
 CAMPAIGN = "m10"
 ROUND_TWO = 14      # hours from which a second round of data pays

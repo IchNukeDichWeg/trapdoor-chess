@@ -159,7 +159,7 @@ This needs PyTorch too. The engine plays against itself, and the trainer learns
 from the scores and results of those games:
 
 ```bash
-python3 tools/datagen.py data/v3 --net nets/v12k200_df2c80e038b1.nnue --nodes 10000 --until 07:00
+python3 tools/datagen.py data/v3 --net nets/b2n_f7bba62ca0b1.nnue --nodes 10000 --until 07:00
 make nnuedata
 python3 tools/train.py pack data/v3 data/v3.pack
 python3 tools/train.py run data/v3.pack --name v3

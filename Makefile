@@ -20,8 +20,8 @@
 CC      := cc
 PYTHON  := python3
 SRCS    := $(wildcard src/*.c)
-# the net in use, the only one in git; src/net.S builds it into the engine
-NET     := nets/v12k200_df2c80e038b1.nnue
+# the net in use; src/net.S builds it into the engine
+NET     := nets/b2n_f7bba62ca0b1.nnue
 NETOBJ  := -DNET_FILE='"$(NET)"' src/net.S
 NETDEP  := src/net.S $(NET) Makefile   # the Makefile too: another NET is another engine
 HDRS    := $(wildcard src/*.h)

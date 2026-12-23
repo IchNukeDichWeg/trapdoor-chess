@@ -31,7 +31,7 @@ from cores import cpu_limit  # noqa: E402
 
 ENGINE = os.path.join(ROOT, "build", "trapdoor")
 OPENINGS = os.path.join(ROOT, "openings", "trapdoor_2-6_seed3_bal200.epd")
-NET = "nets/v12k200_df2c80e038b1.nnue"
+NET = "nets/b2n_f7bba62ca0b1.nnue"
 
 
 def tool(name, *words):
