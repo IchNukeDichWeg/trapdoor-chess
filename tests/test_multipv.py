@@ -14,6 +14,8 @@ import sys
 
 from engine import Engine
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OPENINGS = os.path.join(ROOT, "openings", "trapdoor_2-6_seed3_bal200.epd")
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 MIDDLE = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
 CHECK = "rnb1kbnr/pppp1ppp/8/4p3/4P2q/5P2/PPPP2PP/RNBQKBNR w KQkq - 1 3"
@@ -163,23 +165,26 @@ def main():
         check(not bad, f"{name}: the same with 3 threads {bad[:2]}")
         option(e, "Threads", 1)
 
-        # On a clock the lines share the time of one. More lines are left out, because
-        # then one depth is so big that the search passes its plan before it can end.
-        # The average of 2 to 4 lines was 0.88 of one line, and 1.34 with the bug.
+        # On a clock the lines share the time of one. Six positions were too few: LMRDeep
+        # moved their ratio from 1.06 to 1.90 without a bug. Over these 80 openings 2 and 4
+        # lines took 1.32 (LMRDeep off) and 1.37 times (on) the nodes of one line, and 1.72
+        # and 1.66 when the plan counted all lines (hand-written eval, 23.12.2026).
         # The node counts are the same in every build, so the slow ones skip this.
         if not name.endswith(("sanitize", "race")):
             option(e, "NodesTime", 1000)
+            fens = [l.split(";")[0].strip() for l in open(OPENINGS)][:6400:80]
             used = []
-            for lines in (1, 2, 3, 4):
+            for lines in (1, 2, 4):
                 option(e, "MultiPV", lines)
                 used.append(0)
-                for moves in ([], ["d2d3"], ["d2d3", "d7d6"], ["b1c3"], ["e1g1"], ["b1c3", "f8b4"]):
+                for fen in fens:
                     e.send("ucinewgame")
-                    e.position(MIDDLE, moves)
+                    e.position(fen, [])
                     e.send("go wtime 5000 btime 5000")
                     used[-1] += int([l for l in e.until("bestmove") if l.startswith("info nodes")][-1].split()[2])
             option(e, "NodesTime", 0)
-            check(sum(used[1:]) / 3 < 1.1 * used[0], f"{name}: 1 to 4 lines use {used} nodes on a clock")
+            ratio = sum(used[1:]) / 2 / used[0]
+            check(ratio < 1.55, f"{name}: 2 and 4 lines use {ratio:.2f} times the nodes of one line on a clock")
 
         # out of range
         for value in (0, 257):
