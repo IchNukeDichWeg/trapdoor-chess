@@ -111,6 +111,7 @@ static int opt_corr_cont;    /* and one of the last two moves */
 static int opt_fail_low_move = 1;  /* a node that fails low leaves the old move in the hash table, and
                                     * the correction history learns there also after a capture */
 static int opt_fut_lmr = 1;        /* futility for late quiet moves, at the depth LMR would leave them */
+static int opt_qs_tt_stand = 1;    /* a score in the hash table replaces the stand-pat score where its bound allows */
 /* numbers for tools/spsa.py; the defaults are the values from before they were options */
 static int opt_lmr_base = 75, opt_lmr_div = 170;   /* in hundredths */
 static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_sing_margin = 20,
@@ -168,6 +169,7 @@ static const struct {
     {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
     {"FailLowMove", &opt_fail_low_move, 0, 1, "CONFIRMED (second audit)"},
     {"FutLMR", &opt_fut_lmr, 0, 1, "CONFIRMED (second audit), acts only with Futility and LMR"},
+    {"QsTTStand", &opt_qs_tt_stand, 0, 1, "CONFIRMED (second audit), acts only with QsTT"},
     {"QsCorr", &opt_qs_corr, 0, 1, "CONFIRMED (M9), acts only with CorrHist"},
     {"ClockEval", &opt_clock_eval, 0, 1, "NULL +1.27 (M9), off"},
     {"CorrKing", &opt_corr_king, 0, 1, "NULL -0.83 (M10), off; acts only with CorrHist"},
@@ -1143,6 +1145,7 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply, int fi
     int best = -INF, stand = -INF, n, old_alpha = alpha;
     uint64_t key = 0;
     Move qttm = 0, best_move = 0;
+    int qts = 0, qtb = 0;   /* the score and bound of the table */
     if (opt_qs_tt) {
         TTEntry e;
         /* the search with every move is another one than the search without: own entries */
@@ -1154,6 +1157,8 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply, int fi
                                       (e.bound == BOUND_UPPER && ts <= alpha)))
                 return ts;
             qttm = TT_MOVE(e);
+            qts = ts;
+            qtb = e.bound;
         }
     }
     if (all) {
@@ -1165,6 +1170,10 @@ static int qsearch(Search *S, const Pos *p, int alpha, int beta, int ply, int fi
         if (opt_qs_corr && opt_corr_hist && stand > -KING_LOST_SCORE + 1000 &&
             stand < KING_LOST_SCORE - 1000 && !dead_knights(p))
             best = stand = corrected(S, p, stand, ply);
+        if (opt_qs_tt_stand && qts > -KING_LOST_SCORE + 1000 && qts < KING_LOST_SCORE - 1000 &&
+            stand > -KING_LOST_SCORE + 1000 && stand < KING_LOST_SCORE - 1000 &&
+            (qtb & (qts > stand ? BOUND_LOWER : BOUND_UPPER)))
+            best = stand = qts;
         if (best >= beta)
             return has_legal(p) ? best : 0;
         n = gen_noisy(p, ml);
@@ -2114,7 +2123,7 @@ int search_exact(const Pos *p, int depth, int *want)
 {
     int *off[] = {&opt_null, &opt_rfp, &opt_futility, &opt_lmp, &opt_lmr, &opt_see_prune,
                   &opt_delta, &opt_iir, &opt_singular, &opt_hist_prune, &opt_probcut,
-                  &opt_razor, &opt_check_ext, &opt_qs_corr};
+                  &opt_razor, &opt_check_ext, &opt_qs_corr, &opt_qs_tt_stand};
     enum { N = sizeof off / sizeof off[0] };
     int was[N];
     for (int i = 0; i < N; i++)

@@ -258,6 +258,7 @@ These options came from docs/hunt2.md and passed their matches (docs/results.md)
 |---|---|---|
 | `FailLowMove` | a node that fails low stores no best move, so the hash table keeps the one it has | |
 | `FutLMR` | a quiet move without check, from the fourth move on, is skipped when futility holds at the depth LMR would leave it | reduced depth <= 4 |
+| `QsTTStand` | quiescence stands pat on the score of the hash table when its bound lies on the right side of the eval | |
 
 ## Threads (20.12.2026)
 
