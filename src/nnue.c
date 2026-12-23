@@ -21,6 +21,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "nnue.h"
+#ifdef __linux__
+#include <sys/mman.h>
+#define HUGE_ALIGN _Alignas(2 << 20)   /* a 2 MB page of its own */
+#else
+#define HUGE_ALIGN
+#endif
 
 #if defined(NN_PLAIN)          /* make plain: the C loops, for the tests */
 #elif defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
@@ -68,7 +74,7 @@ static ALIGN const int16_t zeros[NN_MAX_H];
  * searches of tools/speed.py (depth 13), mostly in the quiescence search.
  * That was before QsTT. The audit of 22.12.2026 counted 17 % there and 33 to
  * 40 % on 60 game positions. */
-_Atomic uint64_t nnue_kept[NN_KEPT_SIZE];
+HUGE_ALIGN _Atomic uint64_t nnue_kept[NN_KEPT_SIZE];
 static int net_id;                           /* counts the nets loaded */
 
 /* ---- loading ----------------------------------------------------------- */
@@ -241,6 +247,9 @@ static int load(const uint8_t *file, size_t len, const char *name, int stays, ch
         nnue_unload();
         return snprintf(err, errlen, "%s: %s", name, why), 0;
     }
+#ifdef __linux__
+    madvise(nnue_kept, sizeof nnue_kept, MADV_HUGEPAGE);   /* before the first write */
+#endif
     for (int i = 0; i < NN_KEPT_SIZE; i++)
         atomic_store_explicit(&nnue_kept[i], 0, memory_order_relaxed);
     net_id++;

@@ -42,6 +42,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __linux__
+#include <sys/mman.h>
+#define HUGE_ALIGN _Alignas(2 << 20)   /* a 2 MB page of its own */
+#else
+#define HUGE_ALIGN
+#endif
 #include "eval.h"
 #include "nnue.h"
 #include "movegen.h"
@@ -338,7 +344,7 @@ typedef struct {
     Line lines[MAX_MOVES];    /* best first, used only with multi > 1 */
 } Search;
 
-static Search main_thread;
+static HUGE_ALIGN Search main_thread;
 static Search *threads[SEARCH_MAX_THREADS] = {&main_thread};   /* [0, nthreads) are set */
 static int nthreads = 1;
 /* every thread reads stop at every node, so it has a cache line of its own */
@@ -360,7 +366,15 @@ void tt_resize(int mb)
     while (n * 2 * sizeof(TTSlot) <= (size_t)mb << 20)
         n *= 2;
     free(tt);
+#ifdef __linux__
+    /* ask for 2 MB pages, for fewer TLB misses; before the first write */
+    size_t big = (size_t)2 << 20, size = (n * sizeof(TTSlot) + big - 1) & ~(big - 1);
+    tt = aligned_alloc(big, size);
+    if (tt)
+        madvise(tt, size, MADV_HUGEPAGE);
+#else
     tt = aligned_alloc(64, n * sizeof(TTSlot));   /* four slots fill one cache line */
+#endif
     if (!tt) {
         fprintf(stderr, "no memory for the hash table\n");
         exit(1);
@@ -393,7 +407,14 @@ int search_threads(int n)
 {
     int had = nthreads;
     while (nthreads < n) {
+#ifdef __linux__
+        size_t big = (size_t)2 << 20, room = (sizeof(Search) + big - 1) & ~(big - 1);
+        Search *S = aligned_alloc(big, room);
+        if (S)
+            madvise(S, room, MADV_HUGEPAGE);
+#else
         Search *S = aligned_alloc(_Alignof(Search), sizeof *S);
+#endif
         if (!S) {
             while (nthreads > had)
                 free(threads[--nthreads]);
@@ -413,6 +434,9 @@ void search_init(void)
     for (int i = 0; i < NOPTS; i++)
         opt_default[i] = *OPTS[i].var;
     lmr_init();
+#ifdef __linux__
+    madvise(&main_thread, sizeof main_thread, MADV_HUGEPAGE);   /* before the histories are written */
+#endif
     tt_resize(64);
     search_clear();
 }
