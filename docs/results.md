@@ -718,3 +718,35 @@ the same box. 5+0.05 on a real clock, 42 workers, 5,000 pairs, fixed size:
 
 The new engine also has the AVX-512 code of 54f39c6, which a Mac does not use. The gain
 on other machines is not measured.
+
+### A third round, and a tuning that gave nothing
+
+Round 3 is another 2 hours of self-play, played by `b2n`, with 69.9M training positions.
+Both nets start from the weights of `b2n` and train with `--lr 2e-4`. The matches have the
+same settings as in the first two rounds, and the engine is still 9a01a54:
+
+| Net | Trained on | Epochs | Opponent | W / D / L | Elo | Ptnml |
+|---|---|---|---|---|---|---|
+| `b3ft_97f302bccfd3`, from b2n | rounds 2 and 3 | 4 | b2n | 484 / 1,048 / 468 | +2.78 +/- 6.43 | 1 / 167 / 647 / 185 / 0 |
+| `b3n_bd500d2f4a54`, from b2n | round 3 | 6 | b2n | 475 / 1,026 / 499 | -4.17 +/- 6.22 | 4 / 161 / 696 / 133 / 6 |
+
+A new net had to win by more than its error margin, so `b2n` stays.
+
+`tools/spsa.py` tuned nine search numbers in 30,000 pairs at 2+0.02 on the node clock, with
+`b2n` and `LMRDeep` (state in `campaigns/m10_spsa.json`):
+
+| Number | Before | Tuned |
+|---|---|---|
+| LMRBase | 75 | 89 |
+| LMRDiv | 170 | 180 |
+| SEEQuiet | 50 | 53 |
+| SEECapt | 100 | 119 |
+| HistMargin | 1500 | 1758 |
+| SingMargin | 20 | 18 |
+| AspWindow | 25 | 29 |
+| CorrCap | 64 | 42 |
+| MarginPct | 80 | 81 |
+
+The tuned numbers against the old ones, 5+0.05 on a real clock, 42 workers, 2,500 pairs,
+fixed size: 1,253 / 2,521 / 1,226, +1.88 +/- 3.98 Elo, ptnml 6 / 385 / 1696 / 402 / 11. That
+is no clear gain either, and the old numbers stay.
