@@ -205,6 +205,9 @@ class Player:
     def close(self):
         try:
             self.send("quit")
+            # on Linux engines before 23.12.2026 do not end while their input is open: exit()
+            # waited for the thread that reads it, and every pair took 5 s longer
+            self.proc.stdin.close()
             self.proc.wait(timeout=5)
         except Exception:
             self.proc.kill()
