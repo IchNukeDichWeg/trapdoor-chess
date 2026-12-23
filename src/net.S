@@ -15,7 +15,10 @@
 #endif
         .globl SYM(net_builtin)
         .globl SYM(net_builtin_end)
+/* the first layer starts 48 bytes into the file; it has to be on a multiple of 64 to be
+ * read in place (src/nnue.c), and then all engines of a machine share its 4 MB */
         .balign 64
+        .skip 16
 SYM(net_builtin):
         .incbin NET_FILE
 SYM(net_builtin_end):

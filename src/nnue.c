@@ -29,6 +29,9 @@
 #elif defined(__AVX2__)
 #include <immintrin.h>
 #define USE_AVX2 1
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__)
+#define USE_AVX512 1
+#endif
 #endif
 
 #define ALIGN _Alignas(64)
@@ -38,13 +41,17 @@ int nnue_loaded;
 
 static int net_h;                            /* H of the loaded net */
 static int32_t scale;
-static int16_t *ft;                          /* [NN_INPUTS][H] */
+static const int16_t *ft;                    /* [NN_INPUTS][H] */
+static int16_t *ft_own;                      /* the same if it is a copy, NULL if it is the built-in net */
 static int16_t *count_row;                   /* [NN_COUNTS][H], the bias added in */
 /* The weights lie in the order the sums read them, so all 16 and all 32
  * outputs grow side by side: w1 four inputs at a time, w2 input by input. */
 typedef struct {
     ALIGN int8_t w1[2 * NN_MAX_H / 4][NN_L1][4];
     ALIGN int16_t w2[NN_L1][NN_L2];
+#if USE_AVX2
+    ALIGN int16_t w2_pairs[NN_L1 / 2][NN_L2][2];   /* w2 again, two inputs at a time for madd */
+#endif
     ALIGN int16_t w3[NN_L2];
     int32_t b1[NN_L1], b2[NN_L2], b3;
 } Stack;
@@ -64,9 +71,9 @@ static int net_id;                           /* counts the nets loaded */
 
 void nnue_unload(void)
 {
-    free(ft);
+    free(ft_own);
     free(count_row);
-    ft = count_row = NULL;
+    ft = ft_own = count_row = NULL;
     nnue_loaded = 0;
 }
 
@@ -134,6 +141,11 @@ static int take_stack(const uint8_t **at, const uint8_t *end, Stack *s)
     if (!take(at, end, s->b2, sizeof s->b2) || !take(at, end, s->w3, sizeof s->w3) ||
         !take(at, end, &s->b3, sizeof s->b3))
         return 0;
+#if USE_AVX2
+    for (int j = 0; j < NN_L1; j++)
+        for (int i = 0; i < NN_L2; i++)
+            s->w2_pairs[j / 2][i][j % 2] = s->w2[j][i];
+#endif
     for (int i = 0; i < NN_L2; i++) {
         most[i] += llabs((long long)s->b2[i]);
         most[NN_L2] += (int64_t)abs(s->w3[i]) * NN_QH;
@@ -152,8 +164,10 @@ static size_t body_size(size_t H)
            NN_STACKS * (NN_L1 * (2 * H + 4) + NN_L2 * (2 * NN_L1 + 4) + 2 * NN_L2 + 4);
 }
 
-/* file: the whole net file, len bytes; name is for the error text */
-static int load(const uint8_t *file, size_t len, const char *name, char *err, int errlen)
+/* file: the whole net file, len bytes; name is for the error text. stays: the bytes stay
+ * where they are, so the first layer (4 MB) is read there and not copied. All engines that
+ * run from one file then share these pages, in memory and in the cache of the CPU. */
+static int load(const uint8_t *file, size_t len, const char *name, int stays, char *err, int errlen)
 {
     NNHeader h;
     const char *why = NULL;
@@ -172,7 +186,9 @@ static int load(const uint8_t *file, size_t len, const char *name, char *err, in
         size_t row = (size_t)H * sizeof(int16_t);
         const uint8_t *data = file + sizeof h;
         size_t size = body_size(h.h);
-        ft = aligned_alloc(64, NN_INPUTS * row);
+        int here = stays && (uintptr_t)data % 64 == 0;
+        ft_own = here ? NULL : aligned_alloc(64, NN_INPUTS * row);
+        ft = here ? (const int16_t *)(const void *)data : ft_own;
         count_row = aligned_alloc(64, NN_COUNTS * row);
         if (!ft || !count_row)
             why = "no memory for the net";
@@ -188,7 +204,10 @@ static int load(const uint8_t *file, size_t len, const char *name, char *err, in
         if (!why) {
             const uint8_t *at = data, *end = data + size;
             int16_t bias[NN_MAX_H];
-            int ok = take(&at, end, ft, NN_INPUTS * row) && take(&at, end, bias, row) &&
+            if (ft_own)
+                memcpy(ft_own, at, NN_INPUTS * row);
+            at += NN_INPUTS * row;      /* the size was checked above */
+            int ok = take(&at, end, bias, row) &&
                      take(&at, end, count_row, NN_COUNTS * row);
             memset(stacks, 0, sizeof stacks);
             for (int s = 0; s < NN_STACKS; s++)
@@ -222,7 +241,7 @@ int nnue_load(const char *path, char *err, int errlen)
         return snprintf(err, errlen, "cannot open %s", path), 0;
     size_t most = sizeof(NNHeader) + body_size(NN_MAX_H) + 1;   /* a longer file is wrong anyway */
     uint8_t *file = malloc(most);
-    int ok = file ? load(file, fread(file, 1, most, f), path, err, errlen)
+    int ok = file ? load(file, fread(file, 1, most, f), path, 0, err, errlen)
                   : (snprintf(err, errlen, "%s: no memory for the net", path), 0);
     free(file);
     fclose(f);
@@ -232,7 +251,7 @@ int nnue_load(const char *path, char *err, int errlen)
 int nnue_load_builtin(char *err, int errlen)
 {
     extern const uint8_t net_builtin[], net_builtin_end[];   /* net.S */
-    return load(net_builtin, (size_t)(net_builtin_end - net_builtin), NN_BUILTIN, err, errlen);
+    return load(net_builtin, (size_t)(net_builtin_end - net_builtin), NN_BUILTIN, 1, err, errlen);
 }
 
 /* makes st empty, with nothing in it from the net before. The countdown is
@@ -288,7 +307,11 @@ INLINE const int16_t *row(const int H, const Rows *r, int pc, int sq)
 /* out and also = in + the rows add[] - the rows sub[]; all three may be the
  * same. A piece of the sum that fits the registers takes every row before the
  * next piece, so v is read and written once, however many rows there are. */
+#if USE_AVX512
+typedef uint16_t Vec __attribute__((vector_size(64), aligned(2), may_alias));
+#else
 typedef uint16_t Vec __attribute__((vector_size(32), aligned(2), may_alias));
+#endif
 #define LANES ((int)(sizeof(Vec) / sizeof(int16_t)))
 #define VEC(v, i) (*(Vec *)((int16_t *)(v) + (i)))
 #define TILE (BLOCK * 2)
@@ -463,6 +486,16 @@ INLINE void activate(const int H, const int16_t *v, const int16_t *cd, uint8_t *
         x = vuzp2q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi));
         vst1q_u8(out + i, vshrq_n_u8(x, 1));
     }
+#elif USE_AVX512
+    const __m512i zero = _mm512_setzero_si512(), one = _mm512_set1_epi16(NN_QA);
+    for (int i = 0; i < H; i += 32) {
+        __m512i a = _mm512_load_si512(v + i);
+        if (cd)
+            a = _mm512_add_epi16(a, _mm512_load_si512(cd + i));
+        a = _mm512_min_epi16(_mm512_max_epi16(a, zero), one);
+        _mm256_store_si256((__m256i *)(out + i),
+                           _mm512_cvtepi16_epi8(_mm512_srli_epi16(_mm512_mullo_epi16(a, a), 9)));
+    }
 #elif USE_AVX2
     const __m256i zero = _mm256_setzero_si256(), one = _mm256_set1_epi16(NN_QA);
     for (int i = 0; i < H; i += 32) {
@@ -516,8 +549,28 @@ INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], i
         int32x4_t s = vaddq_s32(vaddq_s32(a[0][i], a[1][i]), vaddq_s32(a[2][i], a[3][i]));
         vst1q_s32(out + 4 * i, vaddq_s32(vld1q_s32(out + 4 * i), s));
     }
+#elif USE_AVX512
+    /* the 16 outputs are one register, so a group of four inputs is one step */
+    __m512i a[4];
+    for (int k = 0; k < 4; k++)
+        a[k] = _mm512_setzero_si512();
+    for (int g = 0; g < 2 * H / 4; g += 4)
+        for (int k = 0; k < 4; k++) {
+            int32_t four;
+            memcpy(&four, u + 4 * (g + k), 4);
+            __m512i x = _mm512_set1_epi32(four), y = _mm512_load_si512(w[g + k]);
+#ifdef __AVX512VNNI__
+            a[k] = _mm512_dpbusd_epi32(a[k], x, y);
+#else
+            a[k] = _mm512_add_epi32(a[k], _mm512_madd_epi16(_mm512_maddubs_epi16(x, y), _mm512_set1_epi16(1)));
+#endif
+        }
+    _mm512_storeu_si512(out, _mm512_add_epi32(_mm512_loadu_si512(out),
+        _mm512_add_epi32(_mm512_add_epi32(a[0], a[1]), _mm512_add_epi32(a[2], a[3]))));
 #elif USE_AVX2
+#ifndef __AVXVNNI__
     const __m256i ones = _mm256_set1_epi16(1);
+#endif
     __m256i a[4][2];
     for (int k = 0; k < 4; k++)
         a[k][0] = a[k][1] = _mm256_setzero_si256();
@@ -527,9 +580,12 @@ INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], i
             memcpy(&four, u + 4 * (g + k), 4);
             __m256i x = _mm256_set1_epi32(four);
             for (int i = 0; i < 2; i++) {
-                __m256i m = _mm256_maddubs_epi16(
-                    x, _mm256_load_si256((const __m256i *)w[g + k][8 * i]));
-                a[k][i] = _mm256_add_epi32(a[k][i], _mm256_madd_epi16(m, ones));
+                __m256i y = _mm256_load_si256((const __m256i *)w[g + k][8 * i]);
+#ifdef __AVXVNNI__
+                a[k][i] = _mm256_dpbusd_avx_epi32(a[k][i], x, y);
+#else
+                a[k][i] = _mm256_add_epi32(a[k][i], _mm256_madd_epi16(_mm256_maddubs_epi16(x, y), ones));
+#endif
             }
         }
     for (int i = 0; i < 2; i++) {
@@ -545,15 +601,55 @@ INLINE void layer1(const int H, const uint8_t *u, const int8_t (*w)[NN_L1][4], i
 #endif
 }
 
-/* u is the side to move's half, then the other's. The loops over 16 and 32
+#if USE_AVX2
+/* The second and third layer. madd multiplies 16-bit pairs and adds each pair, in one
+ * instruction; compilers widen every number to 32 bits first. take_stack has checked
+ * that no sum leaves 32 bits. Returns the last sum, without b3. */
+INLINE int32_t layers23(const int32_t *s1, const Stack *st)
+{
+    const __m256i zero = _mm256_setzero_si256(), top = _mm256_set1_epi32(NN_QH);
+    __m256i lo = _mm256_loadu_si256((const __m256i *)s1), hi = _mm256_loadu_si256((const __m256i *)(s1 + 8));
+    lo = _mm256_min_epi32(_mm256_max_epi32(lo, zero), top);
+    hi = _mm256_min_epi32(_mm256_max_epi32(hi, zero), top);
+    ALIGN int32_t pair[NN_L1 / 2];      /* two inputs of 16 bits each */
+    _mm256_store_si256((__m256i *)pair, _mm256_permute4x64_epi64(_mm256_packus_epi32(lo, hi), 0xD8));
+    __m256i s[4], sum;
+    for (int i = 0; i < 4; i++)
+        s[i] = _mm256_loadu_si256((const __m256i *)(st->b2 + 8 * i));
+    for (int j = 0; j < NN_L1 / 2; j++) {
+        __m256i x = _mm256_set1_epi32(pair[j]);
+        for (int i = 0; i < 4; i++)
+            s[i] = _mm256_add_epi32(s[i], _mm256_madd_epi16(
+                x, _mm256_load_si256((const __m256i *)st->w2_pairs[j][8 * i])));
+    }
+    for (int i = 0; i < 4; i++)
+        s[i] = _mm256_min_epi32(_mm256_srli_epi32(_mm256_max_epi32(s[i], zero), 9), top);
+    _Static_assert(NN_QC == 1 << 9, "the shift above");
+    /* packus leaves the quarters in the order 0 2 1 3, so they go back in place */
+    __m256i a = _mm256_permute4x64_epi64(_mm256_packus_epi32(s[0], s[1]), 0xD8);
+    __m256i b = _mm256_permute4x64_epi64(_mm256_packus_epi32(s[2], s[3]), 0xD8);
+    sum = _mm256_add_epi32(_mm256_madd_epi16(a, _mm256_load_si256((const __m256i *)st->w3)),
+                           _mm256_madd_epi16(b, _mm256_load_si256((const __m256i *)(st->w3 + 16))));
+    __m128i q = _mm_add_epi32(_mm256_castsi256_si128(sum), _mm256_extracti128_si256(sum, 1));
+    q = _mm_add_epi32(q, _mm_shuffle_epi32(q, 0x4E));
+    q = _mm_add_epi32(q, _mm_shuffle_epi32(q, 0xB1));
+    return _mm_cvtsi128_si32(q);
+}
+#endif
+
+/* u is the side to move's half, then the other's. Without AVX2 the loops over 16 and 32
  * outputs are left to the compiler, which turns them into vector code. */
 INLINE int small_layers(const int H, const uint8_t *u, const Stack *st)
 {
-    int32_t s1[NN_L1], s2[NN_L2], s3 = st->b3;
-    int16_t h1[NN_L1], h2[NN_L2];
+    int32_t s1[NN_L1], s3 = st->b3;
     memcpy(s1, st->b1, sizeof s1);
-    memcpy(s2, st->b2, sizeof s2);
     layer1(H, u, st->w1, s1);
+#if USE_AVX2
+    s3 += layers23(s1, st);
+#else
+    int32_t s2[NN_L2];
+    int16_t h1[NN_L1], h2[NN_L2];
+    memcpy(s2, st->b2, sizeof s2);
     for (int i = 0; i < NN_L1; i++)
         h1[i] = (int16_t)(s1[i] < 0 ? 0 : s1[i] > NN_QH ? NN_QH : s1[i]);
     for (int j = 0; j < NN_L1; j++)
@@ -565,6 +661,7 @@ INLINE int small_layers(const int H, const uint8_t *u, const Stack *st)
     }
     for (int i = 0; i < NN_L2; i++)
         s3 += h2[i] * st->w3[i];
+#endif
     int64_t v = (int64_t)s3 * scale / ((int64_t)NN_QH * NN_QC);
     return (int)(v > NN_MAX_SCORE ? NN_MAX_SCORE : v < -NN_MAX_SCORE ? -NN_MAX_SCORE : v);
 }
