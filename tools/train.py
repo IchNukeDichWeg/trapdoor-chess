@@ -73,8 +73,43 @@ def library():
     lib.nd_eval.argtypes, lib.nd_eval.restype = [s, p, p, i, p], s
     lib.nd_batch.argtypes, lib.nd_batch.restype = [p, p, i, p, f, f, p, p, p, p, p], None
     lib.nd_groups.argtypes, lib.nd_groups.restype = [p, p, i, p], None
+    lib.nd_sum.argtypes, lib.nd_sum.restype = [p, p, p, i, i, i, i], None
+    lib.nd_sum_back.argtypes, lib.nd_sum_back.restype = [p, p, p, i, i, i, i, i], None
     lib.nd_init()
     return lib
+
+
+def cpu_sum(torch, lib, threads):
+    """F.embedding_bag(idx, table, mode="sum", padding_idx=INPUTS) with all threads forward and
+    backward. PyTorch's own took a third of a training step on a CPU with 56 cores."""
+    pool = concurrent.futures.ThreadPoolExecutor(threads)
+
+    def each(f, jobs):
+        for done in [pool.submit(f, *j) for j in jobs]:
+            done.result()
+
+    class Sum(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, idx, table):
+            ctx.save_for_backward(idx)
+            ctx.rows = table.shape[0]
+            n, h = len(idx), table.shape[1]
+            out, table = torch.empty(n, h), table.contiguous()
+            cuts = [n * t // threads for t in range(threads + 1)]
+            each(lib.nd_sum, [(idx.data_ptr(), table.data_ptr(), out.data_ptr(), h, INPUTS, a, b)
+                              for a, b in zip(cuts, cuts[1:])])
+            return out
+
+        @staticmethod
+        def backward(ctx, grad):
+            idx, = ctx.saved_tensors
+            n, h = grad.shape
+            grad, back = grad.contiguous(), torch.zeros(ctx.rows, h)
+            each(lib.nd_sum_back, [(idx.data_ptr(), grad.data_ptr(), back.data_ptr(), h, INPUTS, n, t, threads)
+                                   for t in range(threads)])
+            return None, back
+
+    return Sum.apply
 
 
 class Progress:
@@ -219,7 +254,9 @@ def fit_k(lib, raw, k):
 
 # ---- model ----------------------------------------------------------------
 
-def build_model(torch, h, factor=False):
+def build_model(torch, h, factor=False, bag=None):
+    """bag: cpu_sum(), for training on a CPU. Then rows are also picked with a product and
+    not by index, because the gradient of an index runs on one core there."""
     nn, F = torch.nn, torch.nn.functional
 
     class Net(nn.Module):
@@ -264,12 +301,15 @@ def build_model(torch, h, factor=False):
             return x + (torch.round(x * scale) / scale - x).detach()
 
         def half(self, idx, row):
-            v = F.embedding_bag(idx, self.steps(self.table(), QA), mode="sum", padding_idx=INPUTS) + row
+            table = self.steps(self.table(), QA)
+            v = (bag(idx, table) if bag else F.embedding_bag(idx, table, mode="sum", padding_idx=INPUTS)) + row
             x = v.clamp(0, 1) ** 2
             # the engine rounds down to whole steps of 1 / QU
             return x + (torch.floor(x * (QA * QA / 512)) / QU - x).detach()
 
         def forward(self, us, them, count, stack):
+            if bag:
+                return self.forward_cpu(us, them, count, stack)
             n, row = len(stack), self.steps(self.bias, QA) + self.steps(self.count, QA)[count]
             pick = torch.arange(n, device=stack.device)
             x = torch.cat([self.half(us, row), self.half(them, row)], 1)
@@ -278,6 +318,17 @@ def build_model(torch, h, factor=False):
             h2 = (h1 @ self.w2.reshape(STACKS * L2, -1).T).view(n, STACKS, L2)[pick, stack]
             h2 = (h2 + self.b2[stack]).clamp(0, 1)
             return (h2 * self.w3[stack]).sum(1) + self.b3[stack]
+
+        def forward_cpu(self, us, them, count, stack):
+            n = len(stack)
+            c, s = F.one_hot(count.long(), COUNTS).float(), F.one_hot(stack.long(), STACKS).float()
+            row, of = self.steps(self.bias, QA) + c @ self.steps(self.count, QA), s.unsqueeze(2)
+            x = torch.cat([self.half(us, row), self.half(them, row)], 1)
+            h1 = ((x @ self.steps(self.w1, QB).reshape(STACKS * L1, -1).T).view(n, STACKS, L1) * of).sum(1)
+            h1 = (h1 + s @ self.b1).clamp(0, 1)
+            h2 = ((h1 @ self.w2.reshape(STACKS * L2, -1).T).view(n, STACKS, L2) * of).sum(1)
+            h2 = (h2 + s @ self.b2).clamp(0, 1)
+            return (h2 * (s @ self.w3)).sum(1) + s @ self.b3
 
         @torch.no_grad()
         def clip(self):
@@ -386,12 +437,14 @@ def cmd_run(a):
     if not a.probe:
         os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
-    net = build_model(torch, a.hidden, a.factor).to(device)
+    bag = cpu_sum(torch, lib, torch.get_num_threads()) if device == "cpu" else None
+    net = build_model(torch, a.hidden, a.factor, bag).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
     recipe = {k: getattr(a, k) for k in ("hidden", "batch", "epochs", "lr", "wd", "k", "reach",
                                          "far", "seed", "limit")}
     recipe["score_k"] = getattr(a, "score_k", None)
     recipe["factor"] = a.factor
+    recipe["init"] = os.path.basename(os.path.dirname(os.path.abspath(a.init))) if a.init else None
     recipe["pack"] = pack_hash      # not the name: the file behind it can change
     start, best, best_w, curve = 0, float("inf"), None, []
     saved = 0
@@ -399,6 +452,7 @@ def cmd_run(a):
         ck = torch.load(last, map_location="cpu", weights_only=True)
         ck["recipe"].setdefault("score_k", None)     # runs from before --calibrate
         ck["recipe"].setdefault("factor", False)
+        ck["recipe"].setdefault("init", None)
         if ck["recipe"] != recipe:
             sys.exit(f"--resume needs the settings of the first run: {ck['recipe']}")
         net.load_state_dict(ck["net"])
@@ -416,6 +470,15 @@ def cmd_run(a):
         return (torch.sigmoid(net(us, them, count, stack) * (SCALE / a.k)) - target) ** 2
 
     source, val_source = Batches(lib, train, a), Batches(lib, val, a)
+    if a.init and not a.resume:
+        w = torch.load(a.init, map_location="cpu", weights_only=True)["best_w"]
+        if a.factor:                        # the rows are complete, nothing is left to share
+            w["shared"] = w.get("shared", torch.zeros(2 * 768, a.hidden))
+        net.load_state_dict(w)
+        with torch.no_grad():
+            parts = [loss_of(to_device(x)).sum().item() for x in val_source.go(val_order, a.batch)]
+        print(f"starts from {os.path.basename(os.path.dirname(os.path.abspath(a.init)))}: val {sum(parts) / len(val_order):.6f}",
+              flush=True)
     if a.probe:
         probe(a, net, opt, loss_of, to_device, source, n_train, device)
         return
@@ -571,6 +634,8 @@ def main():
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--factor", action="store_true", help="share first-layer rows between king buckets")
     s.add_argument("--limit", type=int, default=0, help="only the first N training positions")
+    s.add_argument("--init", metavar="LAST.PT", help="start from the best weights of another run with the same --hidden, "
+                   "not from random ones; wants a smaller --lr and fewer --epochs")
     s.add_argument("--resume", action="store_true")
     s.add_argument("--probe", type=float, metavar="SECONDS", default=0,
                    help="only measure the speed for so long; writes nothing")

@@ -288,6 +288,41 @@ void nd_groups(const Sample *all, const int64_t *idx, int n, int32_t *group)
         group[i] = group_of(all[idx[i]].countdown, popcount(all[idx[i]].occ));
 }
 
+/* The first layer for the trainer on a CPU, where PyTorch does it on one core. idx is
+ * [n][32], table [rows][h]; row number `none` is empty. nd_sum adds up the rows of the
+ * samples lo..hi. nd_sum_back adds each sample's gradient to its rows, only those with
+ * row % parts == part, so that threads with other parts never write the same row. */
+void nd_sum(const int32_t *restrict idx, const float *restrict table, float *restrict out, int h, int none, int lo, int hi)
+{
+    for (int i = lo; i < hi; i++) {
+        float *restrict o = out + (size_t)i * h;
+        memset(o, 0, sizeof *o * h);
+        for (int k = 0; k < 32; k++) {
+            int r = idx[i * 32 + k];
+            if (r == none)
+                continue;
+            const float *restrict w = table + (size_t)r * h;
+            for (int j = 0; j < h; j++)
+                o[j] += w[j];
+        }
+    }
+}
+
+void nd_sum_back(const int32_t *restrict idx, const float *restrict grad, float *restrict table, int h, int none, int n,
+                 int part, int parts)
+{
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < 32; k++) {
+            int r = idx[i * 32 + k];
+            if (r == none || r % parts != part)
+                continue;
+            const float *restrict g = grad + (size_t)i * h;
+            float *restrict w = table + (size_t)r * h;
+            for (int j = 0; j < h; j++)
+                w[j] += g[j];
+        }
+}
+
 /* Inputs and targets of samples idx[0..n). us and them are [n][32] feature
  * numbers, filled up with NN_INPUTS. The target is a win rate: the search
  * score through a sigmoid of width k[group], blended with the game result. The
