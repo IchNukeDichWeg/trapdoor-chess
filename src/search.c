@@ -1495,7 +1495,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     checks = checks_of(p);
                     k = only_checks(p, &checks, ml + n, NULL, k);
                 }
-                score_quiets(S, p, ml + n, sc + n, k, ply, THR);
+                if (k)   /* else no map of threats for nothing */
+                    score_quiets(S, p, ml + n, sc + n, k, ply, THR);
                 n += k;
                 stage = GEN_DONE;
                 m = i < n ? pick(ml, sc, n, i) : 0;
