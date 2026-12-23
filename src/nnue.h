@@ -96,6 +96,7 @@ typedef struct {
     _Alignas(64) int16_t v[2][NN_MAX_H];
     _Alignas(64) uint8_t board[64];
     int8_t view[2];                          /* bucket * 2 + mirrored */
+    char apart[896];     /* a slot and the one a ply up are 1024 bytes apart modulo 4096 */
 } NNSlot;
 
 /* First-layer sums to start from (nnue.c says how). One for every thread that
