@@ -11,11 +11,15 @@ export const DEFAULTS = {
   arrows: true,          // the engine's arrows on the board
 };
 
-export const prefs = { ...DEFAULTS };
-try {
-  const old = JSON.parse(localStorage.getItem("prefs")) || {};
-  for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) prefs[k] = old[k];
-} catch { /* a new browser */ }
+function load() {
+  const p = { ...DEFAULTS };
+  try {
+    const old = JSON.parse(localStorage.getItem("prefs")) || {};
+    for (const k in DEFAULTS) if (typeof old[k] === typeof DEFAULTS[k]) p[k] = old[k];
+  } catch { /* a new browser */ }
+  return p;
+}
+export const prefs = load();
 
 const watchers = [];
 export const onPref = f => { watchers.push(f); };      // f(name) after a change
@@ -25,3 +29,10 @@ export function setPref(name, value) {
   try { localStorage.setItem("prefs", JSON.stringify(prefs)); } catch { /* private window */ }
   for (const f of watchers) f(name);
 }
+
+// a change in another tab counts here too; without this the older tab would write its own back
+window.addEventListener("storage", e => {
+  if (e.key !== "prefs" && e.key !== null) return;
+  const p = load();
+  for (const k in p) if (p[k] !== prefs[k]) { prefs[k] = p[k]; for (const f of watchers) f(k); }
+});

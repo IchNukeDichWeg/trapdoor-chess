@@ -778,7 +778,10 @@ def make_server(engine, port):
     """(server, close): close ends the engines too."""
     lab = Lab(engine)
     play, analysis, lots = Play(lab), Analysis(lab), Lots(lab)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(lab, play, analysis, lots))
+    # the page asks for about 20 files at once; with the default of 5 waiting connections some are
+    # refused and the page stays empty
+    kind = type("Server", (http.server.ThreadingHTTPServer,), {"request_queue_size": 128})
+    server = kind(("127.0.0.1", port), make_handler(lab, play, analysis, lots))
     server.daemon_threads = True
     server.analysis, server.lots = analysis, lots       # for tests/test_play.py
 
