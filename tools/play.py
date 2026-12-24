@@ -710,11 +710,11 @@ class Lots:
         with self.lock:
             if self.sim and self.sim.running:
                 raise ValueError("a simulation is running already")
-            # Ctrl-C is for the server. A worker ignores it, but only once it has started, so this
-            # thread holds it back, and its processes inherit that. The tracker process has to be
-            # there before: starting it would let the signal through again.
+            # Ctrl-C and SIGHUP are for the server. A worker ignores them, but only once it has started, so this
+            # thread holds them back, and its processes inherit that. The tracker process has to be
+            # there before: starting it would let SIGINT through again.
             multiprocessing.resource_tracker.ensure_running()
-            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGHUP})
             try:
                 sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
             finally:
@@ -1038,6 +1038,10 @@ def main():
             signal.signal(s, signal.SIG_IGN)
         if close:
             close()
+        if left := multiprocessing.active_children():       # a worker that died in a bad moment locks the others
+            for p in left:
+                p.kill()
+            os._exit(0)
 
 
 if __name__ == "__main__":

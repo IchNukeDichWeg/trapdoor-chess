@@ -30,8 +30,13 @@ PLAYERS = {}            # one worker's engines: (path, options, side) -> Player
 
 
 def quiet():
-    """Ctrl-C is for the server, which then ends the workers."""
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    """Ctrl-C and a closed terminal are for the server, which then ends the workers. If it was
+    killed itself, nobody would end them before their game is over."""
+    for s in (signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, signal.SIG_IGN)
+    server = multiprocessing.parent_process()
+    if server:
+        threading.Thread(target=lambda: (server.join(), os._exit(1)), daemon=True).start()
 
 
 def player(slot, spec):
