@@ -5,6 +5,7 @@ free and open source, made for the chess.com variant with the shrinking board, a
 your own computer.
 
 **[Download for macOS](https://github.com/IchNukeDichWeg/trapdoor-chess/releases/latest)** ·
+[Windows](#windows) · [Linux](#linux-or-from-source) ·
 [Rules](docs/rules.md) · [Match results](docs/results.md)
 
 ![Trap Door Chess analysis board with engine lines and a game review after the rim has dropped](docs/play.png)
@@ -57,9 +58,29 @@ python3 tools/play.py
 The first line allows the engine, because Apple has not signed it. The second one opens the
 analysis board in your browser.
 
+### Windows
+
+It runs in WSL, the Linux system for Windows. Open PowerShell as administrator and install it:
+
+```powershell
+wsl --install
+```
+
+Restart Windows if it asks for it, open **Ubuntu** from the Start menu and run:
+
+```bash
+sudo apt update && sudo apt install -y git make gcc python3
+git clone https://github.com/IchNukeDichWeg/trapdoor-chess.git
+cd trapdoor-chess
+make release
+python3 tools/play.py
+```
+
+Then open http://127.0.0.1:8765 in your Windows browser. There is no native `.exe` yet.
+
 ### Linux, or from source
 
-You also need `make` and clang or gcc. There is no Windows build.
+You need Python 3.11 or newer, `make` and clang or gcc.
 
 ```bash
 git clone https://github.com/IchNukeDichWeg/trapdoor-chess.git
