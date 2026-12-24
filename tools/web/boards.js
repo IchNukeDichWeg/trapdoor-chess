@@ -7,17 +7,17 @@ import { onPref, prefs } from "./prefs.js";
 // (board.css adds the strength); void is a square that has fallen; dot marks where a piece can go.
 // The dark squares stay light enough for a black piece, and every coordinate has 4.5:1.
 const COLOURS = {
-  wood: { light: "#e9dcc2", dark: "#b08b62", coordLight: "#4a3015", coordDark: "#1c1004",
+  wood: { light: "#e9dcc2", dark: "#b08b62", coordLight: "#3f2810", coordDark: "#1c1004",
     last: "rgba(214, 206, 70, .5)", select: "rgba(84, 150, 84, .6)", rim: "#b01818", void: "#1a1613", dot: "rgba(24, 16, 8, .42)", arrow: "#1f6b45" },
-  walnut: { light: "#dcc3a0", dark: "#94674a", coordLight: "#40240f", coordDark: "#fff6e8",
+  walnut: { light: "#dcc3a0", dark: "#94674a", coordLight: "#180c02", coordDark: "#fff6e8",
     last: "rgba(158, 124, 10, .55)", select: "rgba(52, 122, 74, .7)", rim: "#a81414", void: "#17110e", dot: "rgba(20, 12, 6, .45)", arrow: "#17603c" },
-  green: { light: "#e8ebd6", dark: "#7c9c6b", coordLight: "#2c4120", coordDark: "#0c1607",
+  green: { light: "#e8ebd6", dark: "#7c9c6b", coordLight: "#243719", coordDark: "#0c1607",
     last: "rgba(232, 214, 60, .55)", select: "rgba(58, 138, 168, .55)", rim: "#b81c1c", void: "#121611", dot: "rgba(14, 24, 10, .42)", arrow: "#1d4f8c" },
-  blue: { light: "#e0e7ed", dark: "#86a2ba", coordLight: "#27425a", coordDark: "#081624",
+  blue: { light: "#e0e7ed", dark: "#86a2ba", coordLight: "#16304a", coordDark: "#081624",
     last: "rgba(226, 208, 74, .5)", select: "rgba(70, 158, 108, .6)", rim: "#b81c2c", void: "#101418", dot: "rgba(10, 22, 34, .42)", arrow: "#1f6b45" },
-  purple: { light: "#e8e2ee", dark: "#a08fb8", coordLight: "#43315c", coordDark: "#150a22",
+  purple: { light: "#e8e2ee", dark: "#a08fb8", coordLight: "#35244c", coordDark: "#150a22",
     last: "rgba(222, 200, 78, .5)", select: "rgba(76, 160, 120, .6)", rim: "#b0152f", void: "#151218", dot: "rgba(24, 12, 36, .42)", arrow: "#1f6b45" },
-  grey: { light: "#dededc", dark: "#9b9d9f", coordLight: "#38393b", coordDark: "#111213",
+  grey: { light: "#dededc", dark: "#9b9d9f", coordLight: "#2c2d2f", coordDark: "#111213",
     last: "rgba(212, 198, 70, .5)", select: "rgba(74, 146, 178, .55)", rim: "#b81c1c", void: "#131415", dot: "rgba(16, 16, 18, .42)", arrow: "#1f6b45" },
   contrast: { light: "#ffffff", dark: "#767676", coordLight: "#000000", coordDark: "#ffffff",
     last: "rgba(0, 112, 214, .5)", select: "rgba(0, 124, 52, .65)", rim: "#d00000", void: "#000000", dot: "rgba(0, 0, 0, .6)", arrow: "#004fb0" },

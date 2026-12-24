@@ -29,6 +29,7 @@
 #settings .switches label { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; cursor: pointer; }
 #settings .switches label > span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 #settings .switches .name { color: var(--text); font-size: 14px; }
+@media (pointer: coarse) { #settings .options label, #settings .switches label { min-height: 42px; } #settings .options label { justify-content: center; } }
 @media (max-width: 420px) { #settings .squares { --size: 224px; grid-template-columns: 28px 28px; grid-auto-rows: 28px; } }
 
 /* help */

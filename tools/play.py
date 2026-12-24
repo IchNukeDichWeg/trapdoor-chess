@@ -756,6 +756,12 @@ class Lots:
             self.kept.add(sim, {"names": names, "same": not sim.swap, "root": root, "moves": moves, "line": list(at[2]),
                                 "clock": clock, "movetime": ms, "vary": vary, "window": window})
 
+    def forget(self, req):
+        with self.lock:
+            self.kept.forget(req.get("run"))
+            if self.sim and not self.sim.running and all(sim is not self.sim for _, sim, _ in self.kept.runs):
+                self.sim = None         # its games take memory
+
     def state(self):
         runs = self.kept.state()
         return {**(runs[0] if runs else {"running": False, "done": 0, "total": 0}), "runs": runs}
@@ -846,7 +852,7 @@ def make_handler(lab, play, analysis, lots):
              "/api/analysis/stop": done(lambda req: analysis.stop(), analysis.state),
              "/api/sim/start": done(lots.start, lots.state),
              "/api/sim/stop": done(lambda req: lots.sim and lots.sim.stop(), lots.state),
-             "/api/sim/forget": done(lambda req: lots.kept.forget(req.get("run")), lots.state),
+             "/api/sim/forget": done(lots.forget, lots.state),
              "/api/sim/explore": explore, "/api/sim/game": game}
     for what in ("move", "undo", "resign", "pause", "retry"):
         posts["/api/play/" + what] = done(lambda req, what=what: play.act(what, req), play.state)
@@ -923,7 +929,7 @@ def make_handler(lab, play, analysis, lots):
                 return self.answer(gets[path])
             if path in posts:
                 return self.reply(405, {"error": "this needs a POST"}, Allow="POST")
-            if path == "/api/sim.pgn" and lots.sim:
+            if path == "/api/sim.pgn":
                 try:
                     sim, about = lots.kept.pick(self.path.partition("run=")[2])
                 except ValueError as e:

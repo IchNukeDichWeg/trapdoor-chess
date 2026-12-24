@@ -1,7 +1,7 @@
 // analyse.js -- replay a game or a position with the engine beside it
 
-import { api, copy, count, dot, el, field, guard, numberField, remember, scoreText, select, share, span, toast, value, wdlBar } from "./util.js";
-import { flipped, pieceEl } from "./board.js";
+import { $, api, copy, count, dot, el, field, guard, numberField, refocus, remember, scoreText, select, share, span, toast, value, wdlBar } from "./util.js";
+import { flipped, inSight, pieceEl } from "./board.js";
 import { prefs } from "./prefs.js";
 import { Tree, keepInView } from "./tree.js";
 
@@ -61,7 +61,7 @@ export function makeAnalyse(app, root) {
   const howMany = el("span");
   const settings = el("details.inner", {}, el("summary", {}, "Engine settings"),
     el("div.fields.three", {}, ...E.fields.slice(1), field("Seconds", secs, "The engine stops after this time")));
-  const engine = el("div.card.engine", {}, el("div.row", {}, score, state, toggle), chances, lines,
+  const engine = el("div.card.engine", {}, el("div.row", {}, el("h2.unseen", {}, "Engine"), score, state, toggle), chances, lines,
     el("div.row.stepper", {}, el("span.small.muted", { title: "How many of the best moves to show" }, "Lines"), fewer, howMany, more), settings);
   settings.addEventListener("change", guard(() => { era++; draw(); return restart(); }));
   function setLines(by) {
@@ -84,7 +84,7 @@ export function makeAnalyse(app, root) {
   const prevBad = el("button", { onclick: guard(() => jump(-1)) }, "Previous mistake");
   const nextBad = el("button", { onclick: guard(() => jump(1)) }, "Next mistake");
   const report = el("div.report", {}, graph, said, el("div.row", {}, prevBad, nextBad), table);
-  const moves = el("div.card.game", {}, title, list, report, progress,
+  const moves = el("div.card.game", {}, el("h2.unseen", {}, "Moves"), title, list, report, progress,
     el("div.row", {}, review, el("label.tick.per", {}, per, "seconds per move"), plan));
 
   // position and files ---------------------------------------------------------------------
@@ -242,6 +242,8 @@ export function makeAnalyse(app, root) {
     picker.hidden = games.length < 2;
     input.open = !g.moves.length && !g.fen;
     await moved();
+    inSight();
+    refocus($("board"));
     return true;
   }
 
@@ -554,6 +556,7 @@ export function makeAnalyse(app, root) {
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("class", "graph");
+    svg.setAttribute("aria-hidden", "true");         // the list of the moves has the same
     put("area", `M0 ${H}` + pts.map((p, i) => `L${x(i).toFixed(2)} ${y(p.share).toFixed(1)}`).join("") + `L${x(pts.length - 1)} ${H}Z`);
     put("half", `M0 ${H / 2}H${W}`);
     let fall = 0;
@@ -624,7 +627,7 @@ export function makeAnalyse(app, root) {
     el("div.fields.three", {}, field("To move", turn), field("Move number", no, "The rim drops after Black's 12th move"), field("The rim drops", fall, "The same as the move number, counted in half-moves. A half-move is one move by one side")),
     el("div.fields", {}, ...[["White may castle", "KQ"], ["Black may castle", "kq"]].map(([t, both]) => el("div.row", {}, el("span.small.muted", {}, t),
       ...[...both].map((c, i) => el("label.tick", { title: i ? "Queenside" : "Kingside" }, rights[c], i ? "O-O-O" : "O-O"))))),
-    verdict, el("div.row", {}, use, el("button", { onclick: () => { edit = null; if (after) return leaveEdit(null); restart(); draw(); } }, "Cancel")));
+    verdict, el("div.row", {}, use, el("button", { onclick: () => { edit = null; if (after) return leaveEdit(null); restart(); draw(); refocus($("board")); } }, "Cancel")));
   no.addEventListener("input", () => drawEdit());
   turn.addEventListener("change", () => drawEdit());
   fall.addEventListener("change", () => { no.value = fall.value; drawEdit(); });
@@ -666,6 +669,8 @@ export function makeAnalyse(app, root) {
     restart();
     draw();
     editor.scrollIntoView({ block: "nearest" });
+    inSight();
+    palette.firstElementChild.focus({ preventScroll: true });
   }
 
   function editFen() {

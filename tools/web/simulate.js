@@ -3,7 +3,7 @@
 // of one simulation (the board steps through the moves that were played). The server keeps the
 // last simulations; run is the one on show, or null for the form.
 
-import { api, el, field, guard, numberField, remember, select, span, value, wdlBar, toast } from "./util.js";
+import { api, el, field, guard, numberField, refocus, remember, select, span, value, wdlBar, toast } from "./util.js";
 import { Tree } from "./tree.js";
 import { prefs } from "./prefs.js";
 
@@ -15,6 +15,7 @@ const WHY = { "King exploded": "King fell with the rim", "Kings exploded": "Both
   "Insufficient material": "Too few pieces to win" };
 const RESULTS = [["", "Every result"], ["1-0", "White won"], ["1/2-1/2", "Draw"], ["0-1", "Black won"]];
 const FEW = 20;         // fewer different games than this: the score of a move is mostly luck
+const ENOUGH = 30;      // from so many different games on there is a verdict
 const PAGE = 50;        // games in the list at once
 
 const why = x => WHY[x] || x;
@@ -183,7 +184,7 @@ export function makeSimulate(app, root) {
   // the results ---------------------------------------------------------------------------
   const top = el("div"), stop = el("button", { onclick: guard(async () => { await api("sim/stop", {}); await refresh(); }) }, "Stop");
   const state = el("div.small.muted"), meter = el("div.meter", {}, el("div")), head = el("div");
-  const again = el("button.main", { onclick: guard(() => { tree.at = tree.root; showForm(); }) }, "New simulation");
+  const again = el("button.main", { onclick: guard(() => { tree.at = tree.root; showForm(); refocus(go); }) }, "New simulation");
   const result = el("div.card.sim-result", {}, top, state, meter, head, el("div.row", {}, stop, again));
 
   const crumbs = el("div.sim-crumbs"), table = el("div"), hint = note();
@@ -207,9 +208,11 @@ export function makeSimulate(app, root) {
   root.append(form, result, next, how, listed, compare);
 
   // a list that changes between press and release would swallow the click
-  let pressed = false;
-  root.addEventListener("pointerdown", () => { pressed = true; });
-  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => { pressed = false; });
+  let pressed = 0, late = false;          // late: an answer came in between and is not drawn yet
+  const release = () => { clearTimeout(pressed); pressed = 0; if (late) { late = false; draw(); } };
+  // the menu of a select takes the release away, so a press ends by itself too
+  root.addEventListener("pointerdown", () => { clearTimeout(pressed); pressed = setTimeout(release, 2000); });
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => { if (pressed) setTimeout(release); });     // the click comes first
 
   async function open(id, s = S) {
     const r = s.runs.find(x => x.id === id), t = await fresh(r.fen, { fen: r.root, moves: r.moves });
@@ -220,6 +223,7 @@ export function makeSimulate(app, root) {
     seen = drawn = byResult.value = byWhy.value = "";
     skip = 0;
     await refresh();
+    refocus(stop.hidden ? again : stop);
   }
 
   // ask the server and draw; an answer to an older question is not used
@@ -270,7 +274,7 @@ export function makeSimulate(app, root) {
     form.hidden = !!r;
     for (const c of [result, next, how, listed]) c.hidden = !r;
     if (r) { result.hidden = false; next.hidden = how.hidden = listed.hidden = !X || !r.done; }
-    if (pressed) return;                  // the next answer draws again
+    if (pressed) { late = true; return; }
     drawRuns();
     if (!r) return drawForm();
     drawResult(r);
@@ -288,20 +292,17 @@ export function makeSimulate(app, root) {
     shape();
   }
 
-  // White's part of the points, in words; the words come from the margin alone
-  function verdict(w, m) {
-    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}%`;
-    if (lo > 0.5) return ["White is better here", `With 95% certainty White's true score is ${text}.`];
-    if (hi < 0.5) return ["Black is better here", `With 95% certainty White's true score is ${text}.`];
-    if (m <= 0.05) return ["About equal", `White's true score is ${text}.`];
-    return ["Too few games to say", `White's true score can be anywhere ${text}. Four times as many different games halve the margin.`];
-  }
-
-  // two different engines: the first question is which one did better
-  function versus(w, m) {
-    const [lo, hi] = range(w, m);
-    return [lo > 0.5 ? "A is stronger here" : hi < 0.5 ? "B is stronger here" : m <= 0.05 ? "A and B are about equal" : "Too few games to say",
-      `A won ${w[0]}, drew ${w[1]} and lost ${w[2]}. With 95% certainty its true score is between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}%.`];
+  // White's part of the points in words, or A's if the engines differ: that is the first question then
+  function verdict(r) {
+    const [w, m, who, x, y, better] = r.same ? [r.white, r.white_margin, "White's", "White", "Black", "better"] : [r.a, r.a_margin, "A's", "A", "B", "stronger"];
+    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}%.`, ahead = lo > 0.5 ? x : hi < 0.5 ? y : "";
+    const won = r.same ? "" : `A won ${w[0]}, drew ${w[1]} and lost ${w[2]}. `, now = r.running ? ", so far" : "";
+    if (r.done > 1 && r.distinct === 1) return ["The same game every time" + now, `The engine played one game ${r.done} times. It says little about the position.`];
+    if (r.distinct < ENOUGH) return [ahead ? `${ahead} looks ${better} so far` : "Too few games to say" + now,
+      won + `Only ${many(r.distinct, "different game")}: too early for a verdict, which needs ${ENOUGH}. ${who} true score can be anywhere ${text}`];
+    if (ahead) return [`${ahead} is ${better} here${now}`, won + `With 95% certainty ${who} true score is ${text}`];
+    if (m <= 0.05) return [(r.same ? "About equal" : "A and B are about equal") + now, won + `${who} true score is ${text}`];
+    return ["Too few games to say" + now, won + `${who} true score can be anywhere ${text} Four times as many different games halve the margin.`];
   }
 
   const place = r => r.line.length ? numbered(r) : r.root === app.info.start ? "Start position" : r.fen;
@@ -326,9 +327,8 @@ export function makeSimulate(app, root) {
     if (r.error) out.push(el("p.sim-note.bad", {}, "The simulation ended early: " + r.error));
     else if (r.faults) out.push(el("p.sim-note.bad", {}, `${many(r.faults, "game")} ended with an engine error and ${r.faults === 1 ? "does" : "do"} not count: ${r.fault}`));
     if (!r.done) { fill(head, out, !r.running && !r.error && note("No game was finished.")); return; }
-    const [w, d, l] = r.white, [title, text] = r.distinct === 1 && r.done > 1 ? ["The same game every time", `The engine played one game ${r.done} times. It says little about the position.`]
-      : r.same ? verdict(r.white, r.white_margin) : versus(r.a, r.a_margin);
-    out.push(el("div.status", {}, title + (r.running ? ", so far" : "")), note(text), wdlBar(w, d, l),
+    const [w, d, l] = r.white, [title, text] = verdict(r);
+    out.push(el("div.status", {}, title), note(text), wdlBar(w, d, l),
       el("div.sim-three", {}, el("span", {}, `White wins ${w}`), el("span", {}, `Draws ${d}`), el("span", {}, `Black wins ${l}`)),
       line("White's score", r.white, r.white_margin, "Wins count 1, draws a half"));
     if (!r.same) out.push(line("A's score against B", r.a, r.a_margin, "A had White in every second game"),
@@ -354,7 +354,7 @@ export function makeSimulate(app, root) {
     fill(crumbs, step(tree.root, "Start"), path.map(m => { const { no, white } = tree.number(m.ply); return step(m, `${white ? no + ". " : m.ply === 1 ? no + "... " : ""}${m.san}`); }),
       el("span.muted", {}, many(X.n, "game")));
     fill(table, rows.length ? el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th.num", {}, "Games"), el("th.num", { title: "White's score with its 95% margin" }, "White's score"), el("th", {}, "")),
-      rows.map(m => el("tr.go" + (m.distinct < FEW ? ".sim-few" : ""), { onclick: guard(() => play(m.uci)) },
+      rows.map(m => el("tr.go" + (m.distinct < FEW ? ".sim-few" : ""), { onclick: guard(async () => { await play(m.uci); refocus(table.querySelector("button") || crumbs.querySelector("button")); }) },
         el("td", {}, el("button.sim-link", { "data-key": m.uci }, m.san)), el("td.num", {}, String(sum(m.wdl))), el("td.num", {}, scored(m.wdl, m.margin)), el("td.sim-bar", {}, wdlBar(...m.wdl, () => ""))))) : "");
     hint.textContent = !X.n ? "No game went this way. You can simulate from here."
       : !rows.length ? "The games ended here."

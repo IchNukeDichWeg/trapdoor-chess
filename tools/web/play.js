@@ -1,6 +1,6 @@
 // play.js -- a game against the engine. The server has the game and the clocks.
 
-import { api, clockText, copy, dot, el, field, guard, numberField, remember, scoreText, count, share, value } from "./util.js";
+import { api, clockText, copy, dot, el, field, guard, keyed, numberField, remember, scoreText, count, share, value } from "./util.js";
 import * as board from "./board.js";
 import { pieceEl } from "./pieces.js";
 import { sound } from "./sound.js";
@@ -136,7 +136,7 @@ export function makePlay(app, root) {
     el("span", {}, "Resign this game?"), el("button.resign", { onclick: act("resign") }, "Resign"), stay);
   const older = el("div.row.older", {}, el("span.muted.small", {}, "An earlier position is shown."),
     el("button", { onclick: () => { view = null; draw(); } }, "Back to the last move"));
-  const game = el("div.card.game", {}, el("div", {}, status, why), buttons, sure, list, older,      // older under the list: the moves stay under the pointer
+  const game = el("div.card.game", {}, el("div", {}, el("h2.unseen", {}, "Game"), status, why), buttons, sure, list, older,      // older under the list: the moves stay under the pointer
     el("div.row.foot", {}, el("label.tick", {}, showEval, "Show what the engine thinks"), copyPgn), info);
   root.append(form, game);
   showEval.addEventListener("change", () => draw());
@@ -201,12 +201,15 @@ export function makePlay(app, root) {
     form.hidden = true;
     lostGame = null;
     await take(s);
+    board.inSight();
+    if (keyed()) document.getElementById("board").focus({ preventScroll: true });      // its button is gone
   }
 
   function act(what) {
     return guard(async () => {
+      const sured = asking;
       asking = false;
-      try { await take(await api("play/" + what, { game: G.id })); }
+      try { await take(await api("play/" + what, { game: G.id })); if (sured && keyed() && G.result) B.rematch.focus(); }
       catch (e) { await again(true); if (!lostGame) throw e; }
     });
   }
@@ -369,7 +372,8 @@ export function makePlay(app, root) {
     const live = view === null, pos = live ? G : view.pos, my = G.turn === G.you, over = Boolean(G.result);
     const upto = live ? G.moves : tree.moves(view);
     app.stage({ pos: live ? G : { ...pos, legal: [] }, last: upto.at(-1) || "",
-      movable: live && my && started() && !over && !G.paused, onMove: mine,
+      movable: live && my && started() && !over && !G.paused,
+      onMove: started() && !over ? mine : null,       // without it a finger on the board scrolls the page
       chance: showEval.checked && live ? share(G.score) : null, ...strips(follow(tree.start, upto)) });
     game.hidden = !form.hidden;
     back.hidden = !started();
