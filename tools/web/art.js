@@ -19,8 +19,8 @@ const path = (d, more) => `<path d="${d}" ${more}/>`;
 // classic: turned wood, a line around it and lines at the joints
 const FOOT = "L 73 77 C 76 79 77 81 77 84 L 77 88 L 50 88";
 const CLASSIC = {
-  p: { body: both("50 21 C 56.6 21 61.5 26 61.5 32.2 C 61.5 36 59.8 39.2 57 41.2 L 62.5 42.5 C 65 44 65 47.5 62 48.8 L 57.5 49.5 C 58.5 60 62 67 68 72 C 72.5 75.5 74 79 74 83 L 74 88 L 50 88"),
-       lines: "M42.5 49.5H57.5M29 79.5H71" },
+  p: { body: both("50 19 C 57.6 19 63 24.6 63 31.5 C 63 35.6 61.2 39 58.2 41.2 L 64 42.5 C 67 44 67 48 64 49.5 L 59 50.2 C 60 60 63.5 66 70 71.5 C 74.5 75 76 79 76 83 L 76 88 L 50 88"),
+       lines: "M41 50.2H59M27 78.5H73" },
   r: { body: both("50 20 L 55.5 20 L 55.5 26 L 63.5 26 L 63.5 20 L 73 20 L 73 34 L 65.5 41 L 67 66 L 73 72 " + FOOT),
        lines: "M27 34H73M34.5 41H65.5M33 66H67M27 77H73" },
   n: { body: "M27 77C27 64 43 60 45.5 48C40 53 35 53 31 57C28 61.5 24 62.5 20.5 60C16.5 57.5 16 53 18 49C22 42 26 37 28 30C29 26 31 23.5 33.5 21L33 11.5L42 17C44 15 46 12.5 48 10.5L51.5 17.5C68 22 77 40 73 77C76 79 77 81 77 84L77 88H23V84C23 81 24 79 27 77Z",
@@ -35,7 +35,7 @@ const CLASSIC = {
 };
 function classic(p, white) {
   const s = CLASSIC[p], ink = white ? "#1c1c1f" : "#f2efe8";
-  return (white ? "" : path(s.body, 'fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="6.5"'))
+  return (white ? "" : path(s.body, 'fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="6.8"'))
     + path(s.body, `fill="${white ? "#fff" : "#2b2b2f"}" stroke="${white ? "#1c1c1f" : "#0d0d0f"}" stroke-width="3.4"`)
     + path(s.lines, `fill="none" stroke="${ink}" stroke-width="${white ? 2.8 : 2.4}"`)
     + (s.dots ? path(s.dots, `fill="${ink}"`) : "");
@@ -55,15 +55,15 @@ const HORSE_SHADE = "M42 18C64 18 76 38 72 71H56C64 50 58 30 42 18Z";
 function flat(p, white) {
   const parts = p === "n" ? [HORSE, both(BAR)] : FLAT[p].map(both), whole = parts.join("");
   const shade = p === "n" ? HORSE_SHADE + "M" + BAR + "Z" : FLAT[p].map(h => "M" + h + "Z").join("");
-  return path(whole, `fill="none" stroke="${white ? "#2a2a2e" : "#fff"}" stroke-opacity="${white ? 1 : .55}" stroke-width="5"`)
-    + path(whole, `fill="${white ? "#fdfcf9" : "#46464d"}"`) + path(shade, `fill="${white ? "#d5d1c8" : "#26262a"}"`)
+  return path(whole, `fill="none" stroke="${white ? "#2a2a2e" : "#fff"}" stroke-opacity="${white ? 1 : .8}" stroke-width="5"`)
+    + path(whole, `fill="${white ? "#fdfcf9" : "#3d3d44"}"`) + path(shade, `fill="${white ? "#d5d1c8" : "#222226"}"`)
     + (p === "n" ? path(ball(35, 33, 3), `fill="${white ? "#2a2a2e" : "#fff"}"`) : "")
     + (p === "b" ? path("M53 42L62 30", `fill="none" stroke="${white ? "#2a2a2e" : "#fff"}" stroke-width="4"`) : "");
 }
 
 // geometric: straight edges and circles only
 const GEOMETRIC = {
-  p: ball(50, 42, 13) + "M50 60L73 88H27Z",
+  p: ball(50, 38, 14) + "M43 55H57L74 88H26Z",
   r: "M24 24H38V34H43V24H57V34H62V24H76V48H69V88H31V48H24Z",
   n: "M30 88L48 54L30 62L18 50L34 26V12L48 22L74 46V88Z",
   b: "M50 12L72 46L60 66L72 88H28L40 66L28 46Z",

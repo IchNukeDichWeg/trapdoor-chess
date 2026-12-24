@@ -1,7 +1,7 @@
 // pieces.js -- the piece sets
 
 import { el } from "./util.js";
-import { prefs } from "./prefs.js";
+import { onPref, prefs } from "./prefs.js";
 import { ART } from "./art.js";
 
 const GLYPH = { k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F" };
@@ -15,16 +15,30 @@ export const SETS = [["classic", "Classic"], ["flat", "Flat"], ["geometric", "Ge
 const made = new Map();
 function build(p, set) {
   const white = p === p.toUpperCase(), k = p.toLowerCase();
-  const e = el("span.pc." + (white ? "W" : "B"), { role: "img", "aria-label": (white ? "white " : "black ") + NAME[k] });
-  if (!ART[set]) { e.textContent = GLYPH[k] + "\uFE0E"; return e; }
-  e.innerHTML = '<svg viewBox="0 0 100 100" width="1.200em" height="1.200em" style="display:block;margin:-.1em" aria-hidden="true"'
-    + ' stroke-linejoin="round" stroke-linecap="round">' + ART[set](k, white) + "</svg>";
+  const e = el("span.pc." + (white ? "W" : "B"));
+  e.style.cssText = "display:inline-block;vertical-align:middle";     // in the middle of a button too
+  e.setAttribute("role", "img");
+  e.setAttribute("aria-label", (white ? "white " : "black ") + NAME[k]);
+  if (ART[set]) {
+    e.innerHTML = '<svg viewBox="0 0 100 100" width="1.2em" height="1.2em" style="display:block;margin:-.1em" aria-hidden="true"'
+      + ' stroke-linejoin="round" stroke-linecap="round">' + ART[set](k, white) + "</svg>";
+  } else {
+    e.append(el("span", {}, GLYPH[k] + "\uFE0E"));
+    if (!white) e.firstChild.style.textShadow = "0 0 1px #fff, 0 0 2px #fffa";    // else it sinks into the dark boards
+  }
   return e;
 }
 
-export function pieceEl(p, set = prefs.pieces) {
-  if (!SETS.some(s => s[0] === set)) set = SETS[0][0];     // a set that is gone
-  const key = set + p;
-  if (!made.has(key)) made.set(key, build(p, set));
-  return made.get(key).cloneNode(true);
+// set: only for a preview; without it the piece follows the settings
+export function pieceEl(p, set) {
+  const name = SETS.some(s => s[0] === (set || prefs.pieces)) ? set || prefs.pieces : SETS[0][0];     // a saved set can be gone
+  if (!made.has(name + p)) made.set(name + p, build(p, name));
+  const e = made.get(name + p).cloneNode(true);
+  if (!set) e.dataset.piece = p;
+  return e;
 }
+
+// a new set shows at once everywhere, also in lists that are built only one time
+onPref(name => {
+  if (name === "pieces") for (const e of document.querySelectorAll(".pc[data-piece]")) e.replaceChildren(...pieceEl(e.dataset.piece).childNodes);
+});
