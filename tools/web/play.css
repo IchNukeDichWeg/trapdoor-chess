@@ -23,6 +23,10 @@
 
 .game { display: flex; flex-direction: column; gap: 12px; }
 .game > .row { margin-top: 0; }
+.why { min-height: 19px; }                   /* a line that comes and goes must not move the buttons */
+.game .foot { justify-content: space-between; min-height: 36px; }
+.foot .quiet { margin-right: -11px; }               /* its text ends where the panel ends */
+section[data-tab=play] .moves { max-height: max(270px, 100dvh - 450px); }
 .game .thought:empty { display: none; }
 button.resign { background: var(--danger); color: var(--panel); font-weight: 600; }
 button.resign:hover:not(:disabled) { background: var(--danger); text-decoration: underline; }

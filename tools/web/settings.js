@@ -11,8 +11,8 @@ const SWITCHES = [
   ["coords", "Coordinates", "Letters and numbers on the board"],
   ["dots", "Move dots", "Show where a piece can go"],
   ["animate", "Animation", "Pieces glide to their square"],
-  ["sound", "Sound", "Moves, captures, the drop, the end"],
-  ["arrows", "Engine arrows", "The engine's moves on the board"],
+  ["sound", "Sound", "Moves, captures and the drop in a game"],
+  ["arrows", "Engine arrows", "The best moves in Analyse and Simulate"],
 ];
 
 // one choice of many: real radio buttons, so the arrow keys work by themselves
@@ -47,7 +47,7 @@ function build() {
       choice("pieces", "Pieces", SETS, piecePreview),
       el("div.switches", {}, SWITCHES.map(([k, name, hint]) => el("label", {},
         el("span", {}, el("span.name", {}, name), el("span.hint", {}, hint)),
-        el("input", { type: "checkbox", role: "switch", name: k, onchange: e => {
+        el("input", { type: "checkbox", name: k, onchange: e => {
           setPref(k, e.target.checked);
           if (k === "sound") sound("move");       // hear what was turned on
         } })))),
