@@ -52,6 +52,7 @@ app.go = name => {
   }
   document.querySelector("aside").scrollTop = 0;
   if (location.hash !== "#" + name) history[location.hash ? "pushState" : "replaceState"](null, "", "#" + name);
+  document.title = `${document.querySelector(`#tabs [data-tab=${name}]`).textContent} - Trap Door Chess`;
   return app.pages[name].enter();
 };
 
@@ -64,7 +65,13 @@ $("open-settings").onclick = openSettings;
 $("open-help").onclick = openHelp;
 onPref(name => { if (name === "theme") window.applyTheme(prefs.theme); });
 onPref(() => page() && page().draw());
+// the bar of the browser gets the colour of the header, also when the theme changes
+const barColour = () => requestAnimationFrame(() => { document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue("--panel").trim(); });
+barColour();
+onPref(barColour);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", barColour);
 window.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]")) return;      // the keys belong to the open window
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
   const way = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "first", ArrowDown: "last" }[e.key];
   if (way) { e.preventDefault(); step(way); }
