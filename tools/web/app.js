@@ -50,6 +50,7 @@ app.go = name => {
     else s.classList.toggle("on", s.dataset.tab === name);
   }
   history.replaceState(null, "", "#" + name);
+  document.title = `${document.querySelector(`#tabs [data-tab=${name}]`).textContent} - Trap Door Chess`;
   return app.pages[name].enter();
 };
 
@@ -61,7 +62,13 @@ $("flip").onclick = flip;
 $("open-settings").onclick = openSettings;
 $("open-help").onclick = openHelp;
 onPref(() => page() && page().draw());
+// the bar of the browser gets the colour of the header, also when the theme changes
+const barColour = () => requestAnimationFrame(() => { document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).getPropertyValue("--panel").trim(); });
+barColour();
+onPref(barColour);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", barColour);
 window.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]")) return;      // the keys belong to the open window
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
   const way = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "first", ArrowDown: "last" }[e.key];
   if (way) { e.preventDefault(); step(way); }

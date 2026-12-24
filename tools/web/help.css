@@ -1,1 +1,46 @@
 /* the settings and help windows */
+
+/* help */
+#help { width: min(780px, 100vw - 24px); height: min(660px, 100dvh - 24px); max-width: none; max-height: none; padding: 0; overflow: hidden;
+        background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+#help::backdrop { background: #0008; }
+#help .window { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 160px minmax(0, 1fr); }
+#help .top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--line); }
+#help h2 { margin: 0; font-size: 17px; }
+#help nav { display: flex; flex-direction: column; gap: 2px; padding: 12px; }
+#help nav button { text-align: left; background: none; border-color: transparent; color: var(--muted); }
+#help nav button:hover { color: var(--text); }
+#help nav button.on { background: var(--panel2); color: var(--text); }
+#help .text { overflow-y: auto; padding: 16px 24px 24px 12px; line-height: 1.5; }
+#help .text:focus-visible { outline-offset: -2px; }
+#help .text > :first-child { margin-top: 0; }
+#help h3 { margin: 20px 0 6px; font-size: 15px; }
+#help p { margin: 0 0 10px; max-width: 62ch; }
+#help ul { margin: 0; padding-left: 20px; max-width: 62ch; }
+#help li + li { margin-top: 5px; }
+#help .pair { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 14px 0 4px; }
+#help figure { --size: 224px; margin: 0; width: var(--size); }
+#help .board { touch-action: auto; }
+#help .pc { cursor: default; }
+#help figcaption { margin-top: 7px; font-size: 13px; color: var(--muted); }
+#help table { width: auto; font-size: inherit; }
+#help td, #help th { border: 0; }
+#help th { padding: 4px 24px 4px 0; font-size: 13px; font-weight: 400; white-space: nowrap; color: var(--muted); }
+#help table + p { margin-top: 10px; }
+#help kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
+#help dl { margin: 0; max-width: 62ch; }
+#help dt { font-weight: 600; }
+#help dd { margin: 0 0 12px; }
+@media (max-width: 640px) {
+  #help .window { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #help .top { padding: 8px 8px 8px 16px; }
+  #help nav { flex-flow: row wrap; padding: 8px 8px 4px; }
+  #help nav button { padding: 6px 9px; }
+  #help .text { padding: 12px 16px 24px; }
+}
+
+/* the line for new players; its left edge is the text of the panel below it */
+.hint { margin: 0; padding: 12px 20px 0; font-size: 13px; color: var(--muted); }
+.hint button { padding: 2px 4px; font-size: inherit; background: none; border-color: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.hint button + button { margin-left: 6px; color: var(--muted); }
+@media (max-width: 599px) { .hint { padding: 12px 14px 0; } }
