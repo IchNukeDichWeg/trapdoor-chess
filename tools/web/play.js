@@ -128,7 +128,7 @@ export function makePlay(app, root) {
   form.hidden = true;
 
   // the game ------------------------------------------------------------------------------
-  const status = el("div.status", { role: "status" }), why = el("div.muted.small"), list = el("div"), info = el("div.small.thought");
+  const status = el("div.status", { role: "status" }), why = el("div.why.muted.small"), list = el("div"), info = el("div.small.thought");
   const B = {
     retry: el("button.main", { onclick: act("retry") }, "Try again"),
     undo: el("button", { onclick: act("undo") }, "Take back"),
@@ -138,16 +138,16 @@ export function makePlay(app, root) {
     fresh: el("button", { onclick: () => { form.hidden = false; draw(); form.querySelector("input:checked").focus(); } }, "New game"),
     analyse: el("button", { onclick: guard(() => analyse(G)) }, "Analyse"),
     again: el("button", { onclick: act("undo"), title: "Play on from before your last move" }, "Take back"),
-    pgn: el("button", { onclick: guard(async () => copy((await api("pgn", { fen: G.start, moves: G.moves, headers: headers(G) })).pgn, "PGN")) }, "Copy PGN"),
   };
+  const copyPgn = el("button.quiet", { onclick: guard(async () => copy((await api("pgn", { fen: G.start, moves: G.moves, headers: headers(G) })).pgn, "PGN")) }, "Copy PGN");
   const buttons = el("div.row", {}, ...Object.values(B));
   const stay = el("button", { onclick: () => ask(false) }, "Keep playing");
   const sure = el("div.row", { hidden: true, onkeydown: e => { if (e.key === "Escape") ask(false); } },
     el("span", {}, "Resign this game?"), el("button.resign", { onclick: act("resign") }, "Resign"), stay);
   const older = el("div.row.older", {}, el("span.muted.small", {}, "An earlier position is shown."),
     el("button", { onclick: () => { view = null; draw(); } }, "Back to the last move"));
-  const game = el("div.card.game", {}, el("div", {}, status, why), older, buttons, sure, list,
-    el("label.tick", {}, showEval, "Show what the engine thinks"), info);
+  const game = el("div.card.game", {}, el("div", {}, status, why), buttons, sure, list, older,      // older under the list: the moves stay under the pointer
+    el("div.row.foot", {}, el("label.tick", {}, showEval, "Show what the engine thinks"), copyPgn), info);
   root.append(form, game);
   showEval.addEventListener("change", () => draw());
 
@@ -398,7 +398,7 @@ export function makePlay(app, root) {
     if (status.textContent !== head) status.textContent = head;      // a screen reader says it once
     status.classList.toggle("over", over);
     why.textContent = text;
-    why.className = !over && (gone || G.error) ? "bad small" : "muted small";
+    why.className = !over && (gone || G.error) ? "why bad small" : "why muted small";
     older.hidden = live;
 
     const n = G.moves.length - G.first;     // your moves: every second one, back from now
@@ -412,8 +412,8 @@ export function makePlay(app, root) {
     B.pause.hidden = !G.clocks || over || Boolean(G.error);
     B.pause.textContent = G.paused ? "Continue" : pausing ? "Do not pause" : "Pause";
     B.resign.hidden = over;
-    B.analyse.hidden = B.pgn.hidden = !over && !G.paused;
-    B.analyse.disabled = B.pgn.disabled = !G.moves.length;
+    B.analyse.hidden = copyPgn.hidden = !over && !G.paused;
+    B.analyse.disabled = copyPgn.disabled = !G.moves.length;
 
     const at = view || tree.main().at(-1) || tree.root, had = list.dataset.of, key = treeOf + "|" + at.ply;
     if (had !== key) {
