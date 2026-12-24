@@ -9,6 +9,7 @@
 .newgame summary span { color: var(--text); }
 .hint { font-size: 13px; color: var(--muted); padding-top: 6px; }
 .newgame .bad:empty { display: none; }
+.newgame .notice { padding-left: 10px; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 
 .choice { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }

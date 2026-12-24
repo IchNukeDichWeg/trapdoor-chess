@@ -358,7 +358,7 @@ class Lab:
             pc = pos.piece_at(s)
             board.append(None if pc is None else
                          (td.PIECE_CHARS[pc[1]].upper() if pc[0] == td.WHITE else td.PIECE_CHARS[pc[1]]))
-        check = td.sq_name(pos.king_sq(pos.turn)) if not st and pos.in_check() else None
+        check = td.sq_name(pos.king_sq(pos.turn)) if (not st or st[1] == "Checkmate") and pos.in_check() else None
         return {"board": board, "turn": "w" if pos.turn == td.WHITE else "b", "start": fen, "moves": list(moves),
                 "san": list(sans), "legal": [] if st else [td.move_uci(m) for m in pos.legal_moves()],
                 "countdown": pos.countdown, "dropped": pos.dropped, "check": check, "fen": pos.fen(),

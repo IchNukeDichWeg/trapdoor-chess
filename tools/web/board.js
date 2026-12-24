@@ -8,7 +8,7 @@ export { pieceEl };
 const FILES = "abcdefgh";
 const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 const name = s => FILES[s % 8] + (Math.floor(s / 8) + 1);
-const index = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
+export const index = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
 const inPlace = u => u.slice(0, 2) === u.slice(2, 4);
 const isWhite = p => p === p.toUpperCase();
@@ -84,8 +84,8 @@ function options(from, to) {
   return own.filter(u => FILES.indexOf(u[2]) - FILES.indexOf(from[0]) === way);
 }
 
-// the board after a legal move
-function after(b, uci) {
+// the board after a legal move, without the drop
+export function after(b, uci) {
   b = [...b];
   if (inPlace(uci)) {
     const s = index(uci);

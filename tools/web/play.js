@@ -36,25 +36,15 @@ function choice(name, text, options, start, columns) {
 // what the moves did to the board: every lost piece, and what the last move was. The server
 // only tells the position after them
 function follow(start, moves) {
-  const b = [...start.board], lost = [];
-  const at = n => n.charCodeAt(0) - 97 + 8 * (n[1] - 1);
-  let last = {};
+  let b = start.board, last = {};
+  const lost = [];
   moves.forEach((uci, i) => {
-    last = {};
-    let u = uci;
-    const as = (p, k) => colour(p) === "w" ? k.toUpperCase() : k;
-    if (u.slice(0, 2) === u.slice(2, 4)) { b[at(u)] = as(b[at(u)], u[4]); last.promote = true; u = u.slice(5); }
-    const from = at(u), to = at(u.slice(2)), p = b[from], pawn = p.toLowerCase() === "p";
-    const hit = pawn && from % 8 !== to % 8 && !b[to] ? from - from % 8 + to % 8 : to;     // en passant
-    if (b[hit]) { lost.push({ p: b[hit], fell: false }); last.capture = true; }
-    b[hit] = b[from] = null;
-    b[to] = u[4] ? as(p, u[4]) : p;
-    if (u[4]) last.promote = true;
-    if (p.toLowerCase() === "k" && Math.abs(from - to) === 2) {      // castling
-      const [r, s] = to > from ? [from + 3, from + 1] : [from - 4, from - 1];
-      b[s] = b[r];
-      b[r] = null;
-    }
+    const next = board.after(b, uci), side = colour(b[board.index(uci)]);
+    // the only piece of the other side that a move changes is the one it takes
+    const hit = b.find((p, s) => p && colour(p) !== side && next[s] !== p);
+    last = { promote: uci.length % 4 === 1, capture: Boolean(hit) };
+    if (hit) lost.push({ p: hit, fell: false });
+    b = next;
     if (!start.dropped && i + 1 === start.countdown) {
       last.drop = true;
       for (let s = 0; s < 64; s++) if (b[s] && (s % 8 === 0 || s % 8 === 7 || s < 8 || s > 55)) { lost.push({ p: b[s], fell: true }); b[s] = null; }
@@ -228,7 +218,11 @@ export function makePlay(app, root) {
 
   // a new state from the server
   async function take(s, all = false) {
-    if (G && s.at < G.at) return;       // an older answer that came late
+    const now = [s.start, ...s.moves].join(), late = () => G && s.at < G.at;       // an older answer
+    if (late()) return;
+    // asked for before anything changes: the page never stands between two games
+    const first = treeOf === now ? null : tree && tree.start.start === s.start ? tree.start : s.moves.length ? await api("position", { fen: s.start }) : s;
+    if (late()) return;
     const old = G, same = old && old.id === s.id, was = gone;
     if (old && started() && !s.settings.color) { lostGame = old; form.hidden = false; }
     G = s;
@@ -241,10 +235,7 @@ export function makePlay(app, root) {
       board.show({ flipped: s.you === "b" });
     }
     if (s.result) asking = pausing = false;
-    const now = [s.start, ...s.moves].join();
-    if (treeOf !== now) {
-      const first = tree && tree.start.start === s.start ? tree.start : s.moves.length ? await api("position", { fen: s.start }) : s;
-      if (G !== s) return;
+    if (first && treeOf !== now) {
       tree = new Tree(first);
       let n = tree.root;
       s.moves.forEach((uci, i) => { n = tree.add(n, uci, s.san[i]); });
@@ -276,7 +267,7 @@ export function makePlay(app, root) {
 
   function poll() {
     clearTimeout(timer);
-    if (app.tab !== "play" || !G) return;
+    if (!G || (app.tab !== "play" && !pausing)) return;      // a pause that was asked for comes from every page
     const engine = G.turn !== G.you;
     if (!gone && (G.result || G.paused || G.error || (!engine && !G.ticking))) return;
     const ms = gone ? 2000 : engine ? 150 : Math.min(700, Math.max(30, left(G.you) * 1000 + 20));
@@ -368,6 +359,7 @@ export function makePlay(app, root) {
     const whose = lost ? "Your" : "The engine's";
     return { "King exploded": whose + " king fell with the rim.", "Kings exploded": "Both kings fell with the rim.",
       "King captured": whose + " king was taken.", "Time forfeit": whose + " time ran out.", Resigned: "You resigned.",
+      "Time forfeit against a lone king": (G.turn === G.you ? "Your" : "The engine's") + " time ran out, but a lone king cannot win.",
       Checkmate: "Checkmate.", Stalemate: "Stalemate: there is no legal move.", "Threefold repetition": "The same position came up three times.",
       "50-move rule": "50 moves without a capture or a pawn move.", "Insufficient material": "Too few pieces are left to win." }[G.termination] || G.termination;
   }
@@ -457,7 +449,7 @@ export function makePlay(app, root) {
       if (!G) form.hidden = Boolean(s.settings.color);
       await take(s, true);
     },
-    leave() { clearTimeout(timer); },
+    leave() { if (!pausing) clearTimeout(timer); },
     draw,
     async step(way) {
       const all = [tree.root, ...tree.main()], i = view ? all.indexOf(view) : all.length - 1;
