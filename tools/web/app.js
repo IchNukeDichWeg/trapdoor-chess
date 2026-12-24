@@ -4,7 +4,7 @@ import { $, api, el, field, guard, numberField, select, toast } from "./util.js"
 import * as board from "./board.js";
 import { openHelp } from "./help.js";
 import { openSettings } from "./settings.js";
-import { onPref } from "./prefs.js";
+import { onPref, prefs } from "./prefs.js";
 import { makePlay } from "./play.js";
 import { makeAnalyse } from "./analyse.js";
 import { makeSimulate } from "./simulate.js";
@@ -47,9 +47,11 @@ app.go = name => {
   app.tab = name;
   for (const s of document.querySelectorAll("[data-tab]")) {
     if (s.tagName === "SECTION") s.hidden = s.dataset.tab !== name;
-    else s.classList.toggle("on", s.dataset.tab === name);
+    else if (s.dataset.tab === name) s.setAttribute("aria-current", "page");
+    else s.removeAttribute("aria-current");
   }
-  history.replaceState(null, "", "#" + name);
+  document.querySelector("aside").scrollTop = 0;
+  if (location.hash !== "#" + name) history[location.hash ? "pushState" : "replaceState"](null, "", "#" + name);
   return app.pages[name].enter();
 };
 
@@ -60,6 +62,7 @@ const flip = () => { board.show({ flipped: !board.flipped() }); page().draw(); }
 $("flip").onclick = flip;
 $("open-settings").onclick = openSettings;
 $("open-help").onclick = openHelp;
+onPref(name => { if (name === "theme") window.applyTheme(prefs.theme); });
 onPref(() => page() && page().draw());
 window.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -74,8 +77,9 @@ guard(async () => {
   $("engine").textContent = app.info.name;
   const section = n => document.querySelector(`section[data-tab=${n}]`);
   app.pages = { play: makePlay(app, section("play")), analyse: makeAnalyse(app, section("analyse")), simulate: makeSimulate(app, section("simulate")) };
-  for (const b of document.querySelectorAll("#tabs button")) b.onclick = guard(() => app.go(b.dataset.tab));
   const want = location.hash.slice(1);
+  // the tabs are links: a click, the back button and a typed address all end here
+  window.addEventListener("hashchange", guard(() => { const to = location.hash.slice(1); if (app.pages[to]) return app.go(to); }));
   await app.go(app.pages[want] ? want : "play");
 })();
 window.addEventListener("unhandledrejection", e => toast(e.reason && e.reason.message || "error"));
