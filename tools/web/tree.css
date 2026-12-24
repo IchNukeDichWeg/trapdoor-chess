@@ -5,6 +5,9 @@
 .moves .no { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .moves .gap { padding-left: 6px; color: var(--muted); }
 .moves .mv { padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.moves .mv:hover { background: var(--panel2); }
+.moves .mv.cur { background: var(--accent); color: var(--on-accent); }
+.moves .mv.cur span { color: inherit; }
 .moves .mv:focus-visible { outline-offset: -2px; }
 .moves .mv.cur:focus-visible { outline-color: var(--text); }
 .moves .nag { margin-left: 1px; }
