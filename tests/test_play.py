@@ -611,6 +611,18 @@ def simulation(c, lots):
     c("/api/sim/stop", {})
     s = c.until("/api/sim", lambda s: not s["running"])
     check("stop", time.monotonic() - t < 5 and s["done"] < 500, s["done"])
+    # a worker dies: in its game, or while it waits for one that does not come any more
+    for what, games, ready in (("in a game", 500, 3), ("while it waits", 2, 1)):
+        c("/api/sim/start", {"games": games, "workers": 2, "movetime": 5 if games > 2 else 20, "vary": 6})
+        c.until("/api/sim", lambda s: s["done"] >= ready, 60)
+        hit = multiprocessing.active_children()[:1 if games > 2 else 2]
+        for p in hit:
+            os.kill(p.pid, signal.SIGKILL)
+        s = c.until("/api/sim", lambda s: not s["running"], 10)
+        check(f"a worker killed {what} ends the simulation, its games stay", s["error"] and ready <= s["done"] < games
+              and len(c("/api/sim/explore", {"moves": []})["games"]) == min(s["done"], 50), (s["done"], s["error"]))
+    c("/api/sim/forget", {"run": s["runs"][0]["id"]})
+    check("the newest simulation can be removed, and its memory", lots.sim is None and all(r["id"] != s["id"] for r in c("/api/sim")["runs"]))
 
 
 def kept_simulations(c):

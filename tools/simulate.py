@@ -127,10 +127,10 @@ def play_one(job):
             return end(loss, f"Engine failure ({e})")
         pos = game.pos
         children = pos.legal_children()
-        m = next((mv for mv, _ in children if td.move_uci(mv) == u), None)
+        m, child = next((x for x in children if td.move_uci(x[0]) == u), (None, None))
         if m is None:
             return end(loss, f"Illegal move {u or '(none)'}")
-        sans.append(pgn.san(pos, m, children))
+        sans.append(pgn.san(pos, m, child))
         game.push_uci(u)
         moves.append(u)
 
@@ -184,12 +184,15 @@ class Simulation:
         self.stopping = threading.Event()
         # spawn: the server has threads, and a fork would copy their locks
         self.pool = multiprocessing.get_context("spawn").Pool(workers, quiet)
+        self.first = list(self.pool._pool)      # Pool puts a new worker in the place of a dead one and says nothing
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
         it = self.pool.imap_unordered(play_one, self.jobs)
         try:
             while len(self.games) + self.faults < self.total and not self.stopping.is_set():
+                if any(p.exitcode is not None for p in self.first):     # its game never comes
+                    raise RuntimeError("one of its processes was ended from outside. The finished games are kept.")
                 try:
                     g = it.next(timeout=0.2)
                 except multiprocessing.TimeoutError:
@@ -198,10 +201,21 @@ class Simulation:
         except Exception as e:      # an engine that cannot start stops all
             self.error = str(e) or type(e).__name__
         finally:
-            self.pool.terminate()   # the engines end when their input closes
-            self.pool.join()
+            self.close()
             self.jobs = self.jobs[:1]
             self.t1 = time.monotonic()
+
+    def close(self):
+        """End the workers; the engines end when their input closes."""
+        def end():
+            self.pool.terminate()
+            self.pool.join()
+        t = threading.Thread(target=end, daemon=True)
+        t.start()
+        t.join(3)
+        if t.is_alive():        # a worker that was killed while it waited for a game kept the lock of the queue
+            for p in self.pool._pool:
+                p.kill()
 
     def add(self, g):
         if g["why"].startswith(FAULTS):
