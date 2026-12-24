@@ -90,6 +90,8 @@ export function remember(name, inputs) {
 }
 // "2,5" is a number too
 export const value = i => i.value.trim().replace(",", ".");
+// the text of a whole number: "20,000" is 20000, as the pages write it
+export const whole = i => value(i).replace(/[\s.,'\u2019](?=\d{3}(\D|$))/g, "");
 
 export function wdlBar(w, d, l, text) {
   const n = w + d + l || 1;

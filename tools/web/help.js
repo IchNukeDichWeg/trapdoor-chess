@@ -99,7 +99,8 @@ const PARTS = [
     list("The game you play, the analysis by the engine and the last simulations are in the memory of the program that shows this page (tools/play.py). They are gone when you stop it.",
       "A game that you open in Analyse is only in the page, with its variations and comments. It is gone when you load the page again.",
       "To keep a game, open it in Analyse and choose Copy or save. Simulated games can be downloaded as one PGN file.",
-      "Your settings stay in this browser. If you delete the browser data of this page, they go back to normal."),
+      "The game on the Analyse page stays in this browser with its variations and comments, until you open another one.",
+      "Your settings stay in this browser too. If you delete the browser data of this page, they go back to normal."),
   ]],
 ];
 

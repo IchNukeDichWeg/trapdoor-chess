@@ -10,6 +10,7 @@ import { makeAnalyse } from "./analyse.js";
 import { makeSimulate } from "./simulate.js";
 
 const app = { info: null, tab: null, pages: {} };
+const turned = {};       // every page keeps its own side of the board
 
 // the settings of an engine; which: the ones a page wants
 app.engineFields = (which, text = {}) => {
@@ -43,8 +44,9 @@ app.stage = ({ pos, last = "", movable = false, onMove = null, arrows = [], chan
 
 app.go = name => {
   if (app.tab === name) return;
-  if (app.tab) app.pages[app.tab].leave();
+  if (app.tab) { app.pages[app.tab].leave(); turned[app.tab] = board.flipped(); }
   app.tab = name;
+  board.show({ flipped: !!turned[name] });
   for (const s of document.querySelectorAll("[data-tab]")) {
     if (s.tagName === "SECTION") s.hidden = s.dataset.tab !== name;
     else if (s.dataset.tab === name) s.setAttribute("aria-current", "page");

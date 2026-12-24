@@ -3,7 +3,7 @@
 // of one simulation (the board steps through the moves that were played). The server keeps the
 // last simulations; run is the one on show, or null for the form.
 
-import { api, el, field, guard, numberField, remember, select, span, value, wdlBar, toast } from "./util.js";
+import { api, el, field, guard, numberField, remember, select, span, value, wdlBar, whole, toast } from "./util.js";
 import { Tree } from "./tree.js";
 import { prefs } from "./prefs.js";
 
@@ -26,8 +26,6 @@ const scored = (w, m) => `${pct(mean(w))}%` + (m === null ? "" : ` \u00b1\u00a0$
 const range = (w, m) => [Math.max(0, mean(w) - m), Math.min(1, mean(w) + m)];
 // an estimate does not know the seconds after the first minutes
 const about = s => s < 90 || s >= 3600 ? span(Math.max(1, s)) : Math.round(s / 60) + " min";
-// a whole number; the page itself writes 20,000
-const whole = i => value(i).replace(/[\s.,'\u2019](?=\d{3}(\D|$))/g, "");
 const note = (...kids) => el("p.sim-note", {}, ...kids);
 
 // the 95% range on a line from 0 to 100%, with a mark at 50 %

@@ -1,7 +1,7 @@
 // analyse.js -- replay a game or a position with the engine beside it
 
-import { api, copy, count, dot, el, field, guard, numberField, remember, scoreText, select, share, span, toast, value, wdlBar } from "./util.js";
-import { flipped, pieceEl } from "./board.js";
+import { api, copy, count, dot, el, field, guard, numberField, remember, scoreText, select, share, span, toast, value, wdlBar, whole } from "./util.js";
+import { flipped, pieceEl, show as board } from "./board.js";
 import { prefs } from "./prefs.js";
 import { Tree, keepInView } from "./tree.js";
 
@@ -30,13 +30,15 @@ export function makeAnalyse(app, root) {
   // the number of the last question; an answer to an older one is not drawn. It begins with the
   // time: two windows, or a page that was loaded again, then never use the same number
   let asked = Date.now(), liveId = 0, reviewId = 0, opened = 0, before = null;
+  let staged = "";        // what is on the board
+  let silent = false;     // the server does not answer
   let era = 0;            // the engine settings changed so many times: older results do not count
 
   // the engine ----------------------------------------------------------------------------
   const E = app.engineFields(["multipv", "threads", "hash", "net", "depth", "nodes"]);
   const secs = numberField({ placeholder: "no limit" });
   remember("analyse", { ...E.inputs, secs });
-  const wanted = () => Math.min(MAX_LINES, Math.max(1, Math.floor(Number(value(E.inputs.multipv))) || 1));
+  const wanted = () => Math.min(MAX_LINES, Math.max(1, Math.floor(Number(whole(E.inputs.multipv))) || 1));
   const toggle = el("button", { onclick: guard(() => { on = !on; draw(); return restart(); }) });
   const score = el("div.score"), state = el("div.muted.small.state"), chances = el("div.chances"), lines = el("div");
   const more = el("button", { title: "Show one line more", "aria-label": "Show one line more", onclick: guard(() => setLines(1)) }, "+");
@@ -98,7 +100,7 @@ export function makeAnalyse(app, root) {
   const input = el("details.card.open", { open: true }, el("summary", {}, "Open a game or a position"), text, file, el("div.row", {},
     open, el("button", { onclick: () => file.click(), title: "Or drop a file anywhere on this page" }, "Open file"),
     el("button", { onclick: startEdit }, "Set up board"),
-    el("button", { onclick: guard(() => load({ headers: {}, fen: "", moves: [] })) }, "Start position")));
+    el("button", { onclick: guard(() => load({ headers: {}, fen: "", moves: [], flipped: false })) }, "Start position")));
 
   const filter = el("input", { type: "text", placeholder: "Filter by name, event, date or result", "aria-label": "Filter the games", oninput: () => drawPicker() });
   const picked = el("div.scroll.games"), pickHead = el("h2");
@@ -176,6 +178,7 @@ export function makeAnalyse(app, root) {
     game = -1;
     filter.value = "";
     text.value = "";
+    board({ flipped: false });
     await show(0, t);
   }
 
@@ -232,6 +235,7 @@ export function makeAnalyse(app, root) {
     A = before = R = edit = after = null;
     tree = t;
     headers = { ...g.headers };
+    if ("flipped" in g) board({ flipped: g.flipped });
     line = [];
     notice.hidden = true;
     if (!fromFile) games = [];
@@ -241,8 +245,36 @@ export function makeAnalyse(app, root) {
     return true;
   }
 
+  // the game stays in this browser, so a reload does not lose it ----------------------------
+  let keeping = 0;
+  function keep() { if (!keeping) keeping = setTimeout(store, 1000); }
+  function store() {
+    if (!keeping) return;
+    clearTimeout(keeping);
+    keeping = 0;
+    try {
+      const text = JSON.stringify({ headers, tree: tree.data(), at: tree.moves() });
+      if (text.length < 1e6) localStorage.setItem("game", text); else localStorage.removeItem("game");
+    } catch { /* full, or a private window */ }
+  }
+  window.addEventListener("pagehide", store);
+
+  // the first game of this page: the one from the last time, if it can still be read
+  async function begin() {
+    try {
+      const old = JSON.parse(localStorage.getItem("game"));
+      if (old) {
+        await api("pgn", old);          // the server knows whether every move is legal
+        if (!await load({ headers: old.headers, tree: old.tree, moves: old.tree.line })) return;
+        for (const uci of old.at) tree.at = tree.at.kids.find(k => k.uci === uci) || tree.at;
+        return await moved();
+      }
+    } catch { /* broken: begin with the start position */ }
+    await load({ headers: {}, fen: "", moves: [] });
+  }
+
   // the live analysis ---------------------------------------------------------------------
-  async function moved() { liveId = 0; await tree.position(); draw(); restart(); }
+  async function moved() { liveId = 0; keep(); await tree.position(); draw(); restart(); }
   function go(node) { tree.at = node; return moved(); }
 
   function restart() {
@@ -258,7 +290,7 @@ export function makeAnalyse(app, root) {
       if (A && A.running) A = await api("analysis/stop", {});
       return draw();
     }
-    const v = Object.fromEntries(Object.entries(E.inputs).map(([k, i]) => [k, value(i)]));
+    const v = Object.fromEntries(Object.entries(E.inputs).map(([k, i]) => [k, k === "net" ? i.value : whole(i)]));
     const mine = liveId = ++asked;
     try {
       const s = secs.value.trim() ? Number(value(secs)) : 1;
@@ -277,7 +309,18 @@ export function makeAnalyse(app, root) {
     clearTimeout(timer);
     timer = setTimeout(guard(async () => {
       if (app.tab !== "analyse") return;
-      const live = liveId, rev = reviewId, a = await api("analysis"), was = R && R.running;
+      const live = liveId, rev = reviewId, was = R && R.running;
+      let a;
+      try { a = await api("analysis"); } catch (e) {        // it may be there again soon
+        if (!silent) toast(e.message);
+        silent = true;
+        return poll(2000);
+      }
+      silent = false;
+      if (!a.kind && live === liveId && rev === reviewId && (live || rev && was)) {        // a new server knows nothing of it
+        if (was) { R = { ...R, running: false }; A = null; toast("The server was started again, so the review ended"); draw(); }
+        return restart();
+      }
       if (a.id !== (a.kind === "review" ? reviewId : liveId)) {
         // nothing was asked here meanwhile, so the question came from elsewhere
         if (live === liveId && rev === reviewId && (live || rev && was)) {
@@ -318,9 +361,12 @@ export function makeAnalyse(app, root) {
     let a;
     try {
       a = await api("analysis/review", { fen: tree.start.start, moves: now.map(n => n.uci), movetime: Math.round(s * 1000),
-        net: E.inputs.net.value, threads: value(E.inputs.threads), hash: value(E.inputs.hash), id: mine });
+        net: E.inputs.net.value, threads: whole(E.inputs.threads), hash: whole(E.inputs.hash), id: mine });
     } catch (e) { if (reviewId === mine) { reviewId = 0; restart(); } throw e; }
-    if (reviewId !== mine) return;
+    if (reviewId !== mine) {        // another game was opened meanwhile: nobody waits for this one
+      if (!reviewId) { A = a; restart(); }
+      return;
+    }
     line = now;
     A = R = a;
     draw();
@@ -395,7 +441,7 @@ export function makeAnalyse(app, root) {
     const box = tree.list(guard(go), n => {
       const k = line.indexOf(n), g = k >= 0 && !(n.nags || []).some(x => x < 7) && grade(loss(k + 1));     // a mark of the file or the user stays
       return g ? el("span." + g[1], { title: `${g[1]}: gave away ${percent(loss(k + 1))} of the expected score` }, g[2]) : null;
-    }, guard(() => tree.at === listAt ? draw() : moved()));       // a mark or a comment does not disturb the engine
+    }, guard(() => { if (tree.at !== listAt) return moved(); keep(); draw(); }));       // a mark or a comment does not disturb the engine
     const shown = any ? box : el("div.small.muted", {}, "Move a piece on the board, or open a game below.");
     if (list.firstChild !== shown) list.replaceChildren(shown);
     if (tree.at === listAt) box.scrollTop = top;
@@ -405,7 +451,6 @@ export function makeAnalyse(app, root) {
   }
 
   // the part that changes five times a second while the engine thinks
-  let staged = "";
   function results() {
     const live = on && A && A.kind === "live" && A.id === liveId ? A.lines : [], node = tree.at, s = node.seen;
     // a search that begins again does not replace a deeper one of the same position
@@ -423,7 +468,7 @@ export function makeAnalyse(app, root) {
     const key = JSON.stringify([chance, arrows]);
     if (key !== staged) {
       staged = key;
-      const name = (c, elo) => headers[c] ? [el("b", {}, headers[c]), el("span.muted.small", {}, headers[elo] || "")] : null;
+      const name = (c, elo) => headers[c] && headers[c] !== "?" ? [el("b", {}, headers[c]), el("span.muted.small", {}, headers[elo] || "")] : null;
       app.stage({ pos, last: node.uci, movable: true, chance, white: name("White", "WhiteElo"), black: name("Black", "BlackElo"), arrows,
         onMove: async uci => { await tree.play(uci); await moved(); } });
     }
@@ -665,7 +710,7 @@ export function makeAnalyse(app, root) {
 
   function startEdit() {
     const p = after ? after.pos : tree.at.pos, f = p.fen.split(" ");
-    edit = { board: [...p.board], piece: null, asked: 0, fen: "" };
+    edit = { board: [...p.board], piece: null, asked: 0, fen: "", from: p.fen };
     turn.value = p.turn;
     no.value = p.number;
     for (const c in rights) rights[c].checked = f[2].includes(c);
@@ -685,7 +730,9 @@ export function makeAnalyse(app, root) {
       out.push(s + (gap || ""));
     }
     const cr = [..."KQkq"].filter(c => rights[c].checked && !rights[c].disabled).join("") || "-";
-    return `${out.join("/")} ${turn.value} ${cr} - 0 ${no.value.trim()}`;
+    const now = [out.join("/"), turn.value, cr, "-", "0", no.value.trim()], was = edit.from.split(" ");
+    // nothing changed: the en passant square and the half-move clock count too
+    return [0, 1, 2, 5].every(i => now[i] === was[i]) ? edit.from : now.join(" ");
   }
 
   function drawEdit() {
@@ -708,7 +755,8 @@ export function makeAnalyse(app, root) {
   // why the position cannot be used, in the words of the page
   function reason(error, b) {
     const kings = c => b.filter(p => p === c).length, side = turn.value === "w" ? ["White", "Black"] : ["Black", "White"];
-    for (const [c, name] of [["K", "White"], ["k", "Black"]]) if (kings(c) !== 1) return kings(c) ? `${name} has ${kings(c)} kings. Each side needs one.` : `${name} has no king.`;
+    for (const [c, name] of [["K", "White"], ["k", "Black"]]) if (kings(c) !== 1)
+      return kings(c) ? `${name} has ${kings(c)} kings. Each side needs one.` : edit.board.includes(c) ? `${name}'s king stands on the rim, which has dropped.` : `${name} has no king.`;
     if (!error) return "";
     if (/not to move is in check/.test(error)) return `${side[1]}'s king is in check, but it is ${side[0]}'s turn.`;
     return error;
@@ -738,7 +786,7 @@ export function makeAnalyse(app, root) {
 
   return {
     async enter() {
-      if (!tree) await load({ headers: {}, fen: "", moves: [] });
+      if (!tree) await begin();
       else { draw(); if (R && R.running) poll(); else restart(); }
     },
     leave() { clearTimeout(timer); clearTimeout(wait); hidePreview(); if (after) edit = after = null; if (on && !(R && R.running)) api("analysis/stop", {}).catch(() => {}); },
@@ -749,7 +797,7 @@ export function makeAnalyse(app, root) {
       if (to !== tree.at) await go(to);
     },
     async setUp(pos, done) {        // the editor for another page; the game here stays
-      tree = tree || await Tree.of("");
+      if (!tree) await begin();
       await app.go("analyse");
       after = { pos, done };
       startEdit();
@@ -758,7 +806,7 @@ export function makeAnalyse(app, root) {
       edit = null;
       tree = tree || await Tree.of("");
       await app.go("analyse");
-      await load(g);
+      await load({ flipped: false, ...g });
     },
   };
 }

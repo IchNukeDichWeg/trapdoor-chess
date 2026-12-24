@@ -1,6 +1,6 @@
 // play.js -- a game against the engine. The server has the game and the clocks.
 
-import { api, clockText, copy, dot, el, field, guard, numberField, remember, scoreText, count, share, value } from "./util.js";
+import { api, clockText, copy, dot, el, field, guard, numberField, remember, scoreText, count, share, value, whole } from "./util.js";
 import * as board from "./board.js";
 import { pieceEl } from "./pieces.js";
 import { sound } from "./sound.js";
@@ -165,7 +165,7 @@ export function makePlay(app, root) {
     return { White: g.you === "w" ? me : it, Black: g.you === "w" ? it : me, Date: `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`,
       Result: g.result || "*", ...(g.termination ? { Termination: g.termination } : {}), ...(tc ? { TimeControl: `${tc.base}+${tc.inc}` } : {}) };
   }
-  const analyse = g => app.pages.analyse.open({ fen: g.start, moves: g.moves, headers: headers(g) });
+  const analyse = g => app.pages.analyse.open({ fen: g.start, moves: g.moves, headers: headers(g), flipped: g.you === "b" });
 
   function bad(input, text) { return Object.assign(new Error(text), { input }); }
 
@@ -176,8 +176,8 @@ export function makePlay(app, root) {
     return x * factor;
   }
 
-  function whole(input, name, high) {      // empty: the server's default. "20,000" is 20000 here, not 20
-    const text = input.value.trim(), x = Number(/^\d{1,3}([,.' ]\d{3})+$/.test(text) ? text.replace(/\D/g, "") : text);
+  function amount(input, name, high) {      // empty: the server's default
+    const text = whole(input), x = Number(text);
     if (text === "") return "";
     if (!Number.isInteger(x) || x < 1 || x > high) throw bad(input, `${name}: enter a whole number from 1 to ${grouped(high)}.`);
     return x;
@@ -185,13 +185,13 @@ export function makePlay(app, root) {
 
   async function begin() {
     const t = time.value, req = { color: color.value === "r" ? (Math.random() < 0.5 ? "w" : "b") : color.value, net: E.inputs.net.value,
-      threads: whole(E.inputs.threads, "Threads", Math.min(128, app.info.cores)), hash: whole(E.inputs.hash, "Memory", app.info.max_hash),
+      threads: amount(E.inputs.threads, "Threads", Math.min(128, app.info.cores)), hash: amount(E.inputs.hash, "Memory", app.info.max_hash),
       fen: start.value.trim() };
     if (t === "none") req.movetime = Math.round(number(move, "Engine seconds per move", 0.01, 600, 1000));
     else if (t === "own") req.clock = { base: number(base, "Minutes", 0.01, 600, 60), inc: number(inc, "Extra seconds per move", 0, 600) };
     else { const [b, i] = t.split("+"); req.clock = { base: Number(b), inc: Number(i) }; }
     if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine extra seconds per move", 0, 600) };
-    if (level.value === "own") Object.assign(req, { nodes: whole(E.inputs.nodes, "Positions per move", 1e12), depth: whole(E.inputs.depth, "Depth", 100) });
+    if (level.value === "own") Object.assign(req, { nodes: amount(E.inputs.nodes, "Positions per move", 1e12), depth: amount(E.inputs.depth, "Depth", 100) });
     else req.nodes = level.value;
     if (req.fen) {
       let p;

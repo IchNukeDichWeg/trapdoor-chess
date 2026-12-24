@@ -154,7 +154,7 @@ export class Tree {
       }
     }
     const cur = this.at.line && box.nodes.includes(this.at) ? this.at.line : null;
-    if (box.cur !== cur) {
+    if (box.cur !== cur || !box.stop) {
       if (box.cur) { box.cur.classList.remove("cur"); box.cur.removeAttribute("aria-current"); }
       if (cur) { cur.classList.add("cur"); cur.setAttribute("aria-current", "true"); }
       box.cur = cur;
