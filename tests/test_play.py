@@ -591,6 +591,24 @@ def analysis(c, analyser):
           and s["points"][3]["share"] == 0 and s["points"][4]["share"] == 0 and s["points"][3]["best"] == "d8h4", s["points"])
 
 
+def forced_reply(c):
+    """After Nd5+ Black has one move. The engine answers a movetime there at depth 1, and the review
+    gave the check two question marks for a score that nobody had looked at."""
+    fen = "8/2ppkpp1/1p1b4/8/3Rn3/2N5/1PP1KPP1/8 w - - 4 14"
+    c("/api/analysis/review", {"fen": fen, "moves": ["c3d5", "e7e6"], "movetime": 100, "id": 31})
+    p = c.until("/api/analysis", lambda s: not s["running"], 60)["points"]
+    check("review: a check with one answer is not a blunder", len(p) == 3 and p[1]["depth"] > 5 and p[0]["share"] - p[1]["share"] < 0.1, p)
+    c("/api/analysis/live", {"fen": fen, "moves": ["c3d5"], "movetime": 100, "id": 32})
+    l = c.until("/api/analysis", lambda s: not s["running"], 60)["lines"]
+    check("analysis for some seconds looks at a forced move too", l and l[0]["depth"] > 5, l)
+    c("/api/analysis/live", {"fen": fen, "moves": ["c3d5"], "movetime": 5000, "nodes": 500, "id": 33})
+    l = c.until("/api/analysis", lambda s: not s["running"], 4)["lines"]
+    check("and a limit of positions still holds there", l and l[0]["nodes"] < 5000, l)
+    c("/api/analysis/live", {"fen": fen, "moves": ["c3d5"], "movetime": 50, "nodes": 10**9, "id": 34})
+    s = c.until("/api/analysis", lambda s: not s["running"], 4)
+    check("the smaller limit counts", not s["running"] and s["lines"], s)
+
+
 def simulation(c, lots):
     c("/api/sim/start", {"games": 12, "workers": 2, "clock": {"base": 0.3, "inc": 0.01}, "a": {}, "b": {"nodes": 30}})
     c("/api/sim/start", {"games": 1, "movetime": 1}, 400)
@@ -752,6 +770,7 @@ def main():
         clocks(c)
         crashes(c, server)
         analysis(c, server.analysis)
+        forced_reply(c)
         pages(c, server)
         simulation(c, server.lots)
         first_plies(c)

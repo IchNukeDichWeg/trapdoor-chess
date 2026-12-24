@@ -401,6 +401,14 @@ def limits(req):
     return out
 
 
+def pace(at, ms):
+    """The go words for ms milliseconds. With one legal move the engine answers a movetime at once,
+    at depth 1, which is right in a game. But where a score is wanted that one is a guess, and the
+    move before gets the blame: a good check was a blunder in the review. Nodes have no such rule;
+    2,000 for each millisecond take less than that time here."""
+    return f" nodes {2000 * ms}" if len(at[0].legal_children()) == 1 else f" movetime {ms}"
+
+
 def time_control(req):
     """(base, increment) in seconds, or None"""
     if not req:
@@ -647,7 +655,11 @@ class Analysis:
         options = self.lab.options(req, MultiPV=number(req.get("multipv"), 1, 20, 1), UCI_ShowWDL="true")
         go = "go" + limits(req)
         if (ms := number(req.get("movetime"), 10, 86400000)) is not None:
-            go += f" movetime {ms}"
+            one = pace(at, ms)
+            if "nodes" in one and "nodes" in go:        # both limits are nodes now: the smaller one counts
+                most = min(int(go.split()[2]), 2000 * ms)
+                go, one = re.sub(r"nodes \d+", f"nodes {most}", go), ""
+            go += one
         if go == "go":
             go += " infinite"
         white = at[0].turn == td.WHITE
@@ -676,7 +688,7 @@ class Analysis:
                     job["points"].append({"kind": "end", "score": 0, "share": share, "best": None})
                     break
                 white, last = at[0].turn == td.WHITE, {}
-                best = self.engine.search(options, fen, moves[:n], f"go movetime {ms}",
+                best = self.engine.search(options, fen, moves[:n], "go" + pace(at, ms),
                                           lambda k: last.update(report(k, white)), cancel, n == 0)
                 if best is None or cancel.is_set():
                     return
