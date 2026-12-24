@@ -1,7 +1,7 @@
 /* The colours. Green is the floor that stays, red (--danger) is the rim and everything that
    falls or fails. index.html sets data-theme before the first paint. */
 :root {
-  color-scheme: light;
+  color-scheme: only light;     /* only: the automatic dark mode of a browser swapped the colours of the squares */
   --bg: #e9ecea; --panel: #f9faf9; --panel2: #e4e8e5; --text: #1b201d; --muted: #56605a;
   --line: #d5dad6; --edge: #8a948d;                /* --edge: the border of a field */
   --accent: #21664a; --accent2: #1a523b; --on-accent: #ffffff; --danger: #b02f28; --good: #2a7044;

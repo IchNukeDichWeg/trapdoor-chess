@@ -89,6 +89,7 @@ const PARTS = [
     ["FEN", "One line of text that describes a position."],
     ["PGN", "The usual text format for whole games. Most chess programs can read it."],
     ["Score", "How good the position is for White, in pawns: +1.00 is about one pawn better, -1.00 one pawn worse. #3 means that White mates in 3 moves, -#3 that Black does."],
+    ["White's score in Simulate", "The share of the points that White won: a win counts 1, a draw a half. 50% is equal. The number after \u00b1 is the 95% margin."],
     ["Depth", "How far the engine looks ahead, in half-moves. A half-move is one move by one side."],
     ["Positions (nodes)", "How many positions the engine looks at while it thinks. Fewer make it weaker."],
     ["Lines", "How many of the best moves the engine shows, each with the moves it expects next."],
@@ -99,9 +100,8 @@ const PARTS = [
   ["data", "Your data", () => [
     p("The page and the engine run on this computer. Nothing goes to the internet, and there is no account."),
     list("The game you play, the analysis by the engine and the last simulations are in the memory of the program that shows this page (tools/play.py). They are gone when you stop it.",
-      "A game that you open in Analyse is only in the page, with its variations and comments. It is gone when you load the page again.",
       "To keep a game, open it in Analyse and choose Copy or save. Simulated games can be downloaded as one PGN file.",
-      "The game on the Analyse page stays in this browser with its variations and comments, until you open another one.",
+      "The game on the Analyse page stays in this browser with its variations and comments, until you open another one. The review of a game is not kept when you load the page again.",
       "Your settings stay in this browser too. If you delete the browser data of this page, they go back to normal."),
   ]],
 ];

@@ -36,6 +36,8 @@ export function toast(text, fine = false) {
   timer = setTimeout(() => { $("toast").className = ""; }, fine ? 1800 : 6000);
 }
 
+export const hush = () => { $("toast").className = ""; };
+
 // the last thing the user did was a key: then the focus must not get lost with a button that goes away
 let byKey = false;
 window.addEventListener("keydown", () => { byKey = true; }, true);
@@ -43,7 +45,7 @@ window.addEventListener("pointerdown", () => { byKey = false; }, true);
 export const keyed = () => byKey;
 export function refocus(e) {
   const now = document.activeElement;
-  if (e && byKey && (now === document.body || !now.checkVisibility())) e.focus({ preventScroll: true });
+  if (e && byKey && (now === document.body || !now.getClientRects().length)) e.focus({ preventScroll: true });
 }
 
 export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
@@ -87,27 +89,35 @@ export function select(options, value) {
   return s;
 }
 export function remember(name, inputs) {
-  let old = {};
-  try { old = JSON.parse(localStorage.getItem(name)) || {}; } catch { /* a new browser */ }
+  const read = () => {
+    try { const x = JSON.parse(localStorage.getItem(name)); return x && typeof x === "object" ? x : {}; } catch { return {}; }     // a new browser
+  };
+  const old = read();
   for (const [k, i] of Object.entries(inputs)) {
     const p = i.type === "checkbox" ? "checked" : "value", before = i[p];
     if (k in old) { i[p] = old[k]; if (i.tagName === "SELECT" && i.selectedIndex < 0) i[p] = before; }
     i.addEventListener("change", () => {
-      old[k] = i[p];
-      try { localStorage.setItem(name, JSON.stringify(old)); } catch { /* private window */ }
+      // read it again: another window may have changed another field
+      try { localStorage.setItem(name, JSON.stringify({ ...read(), [k]: i[p] })); } catch { /* private window */ }
     });
   }
 }
-// "2,5" is a number too
-export const value = i => i.value.trim().replace(",", ".");
+// "2,5" is a number too, and "36,000" is 36000: the pages write their limits that way
+export const value = i => i.value.trim().replace(/^([1-9]\d{0,2})((?:,\d{3})+)(?=\.|$)/, (_, a, b) => a + b.replaceAll(",", "")).replace(",", ".");
 // the text of a whole number: "20,000" is 20000, as the pages write it
 export const whole = i => value(i).replace(/[\s.,'\u2019](?=\d{3}(\D|$))/g, "");
 
+// the ways a game can end, for lists and titles; Play says it in a sentence of its own
+const ENDS = { "King exploded": "King fell with the rim", "Kings exploded": "Both kings fell with the rim", "King captured": "King taken",
+  "Threefold repetition": "Same position three times", "Time forfeit": "Out of time", "Time forfeit against a lone king": "Out of time against a lone king",
+  "Insufficient material": "Too few pieces to win", "Stopped after 400 plies": "Stopped after 200 moves, a draw" };
+export const why = x => ENDS[x] || x || "";
+
 export function wdlBar(w, d, l, text) {
   const n = w + d + l || 1;
-  return el("div.wdl", { title: `White wins ${w}, draws ${d}, Black wins ${l}` },
+  return el("div.wdl", { title: text === "%" ? `White wins ${w / 10}%, draws ${d / 10}%, Black wins ${l / 10}%` : `White wins ${w}, draws ${d}, Black wins ${l}` },
     [["w", w], ["d", d], ["l", l]].map(([c, x]) => {
-      const e = el("div." + c, {}, x / n > 0.12 ? text ? text(x, n) : Math.round(100 * x / n) + "%" : "");
+      const e = el("div." + c, {}, x / n > 0.12 ? typeof text === "function" ? text(x, n) : Math.round(100 * x / n) + "%" : "");
       e.style.width = 100 * x / n + "%";
       return e;
     }));

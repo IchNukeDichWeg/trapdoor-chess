@@ -58,8 +58,24 @@ app.go = name => {
   if (location.hash !== "#" + name) history[location.hash ? "pushState" : "replaceState"](null, "", "#" + name);
   document.title = `${document.querySelector(`#tabs [data-tab=${name}]`).textContent} - Trap Door Chess`;
   if (keyed()) document.querySelector(`#tabs [data-tab=${name}]`).focus();       // the button that led here is not shown now
-  return app.pages[name].enter();
+  return enter(name);
 };
+
+// a page cannot begin without the server: say so, and try until it is there
+let entering = 0;
+async function enter(name) {
+  const mine = ++entering;          // of the pages that wait only the last one goes on
+  for (;;) {
+    try { await app.pages[name].enter(); window.trouble(""); return; }
+    catch (e) {
+      if (!e.lost) throw e;
+      if (mine !== entering) return;
+      window.trouble(e.message);
+      await new Promise(r => setTimeout(r, 2000));
+      if (mine !== entering) return;
+    }
+  }
+}
 
 const page = () => app.pages[app.tab];
 const step = guard(way => page().step(way));

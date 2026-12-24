@@ -174,7 +174,7 @@ export class Tree {
   }
 
   build(edit) {
-    const box = el("div.moves", { role: "group" });
+    const box = el("div.moves", { role: "group", translate: false });
     box.setAttribute("aria-label", "Moves");
     Object.assign(box, { nodes: [], edit: !!edit, cur: null, stop: null, top: 0, more: null });
     const move = n => {
@@ -252,7 +252,7 @@ export class Tree {
       if (!m || e.metaKey || e.ctrlKey || e.altKey) return;
       const i = box.nodes.indexOf(m.node), to = { ArrowDown: i + 1, ArrowUp: i - 1 }[e.key];
       if (e.key === "Enter" || e.key === " ") box.go(m.node);
-      else if (e.key === "m" && box.changed) menu(this, box, m.node, m);
+      else if (e.key.toLowerCase() === "m" && box.changed) menu(this, box, m.node, m);
       else if (to === undefined) return;
       else if (box.nodes[to]) { stop(box, box.nodes[to].line); box.stop.focus(); }
       e.preventDefault();
