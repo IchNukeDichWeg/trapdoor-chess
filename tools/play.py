@@ -732,7 +732,8 @@ class Lots:
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
             sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
             net = r.get("net") or "built-in net"
-            names.append(", ".join([name] + [net] * (net != "built-in net") + [f"{r[k]} {k}" for k in ("nodes", "depth") if r.get(k)]))
+            handicap = [text.format(int(r[k])) for k, text in (("nodes", "{:,} positions a move"), ("depth", "depth {}")) if r.get(k)]
+            names.append(", ".join([name] + [net] * (net != "built-in net") + handicap))
         games = number(req.get("games"), 1, 20000, 200)
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)
