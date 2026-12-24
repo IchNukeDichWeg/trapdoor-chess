@@ -65,7 +65,7 @@ export function makeSimulate(app, root) {
   const over = el("div.small.bad"), crowded = el("div.small.bad");
   const handicaps = el("details.inner", {}, el("summary", {}, "Different engines or handicaps"),
     note("Give one side fewer positions or less depth, another version or another neural net. If A and B differ, they swap colours after every game."),
-    el("div.small", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("div.small", {}, "Engine B"), el("div.fields", {}, ...B.fields));
+    el("h3.side", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("h3.side", {}, "Engine B"), el("div.fields", {}, ...B.fields));
   // the browser kept them from the last visit: nobody should play with a handicap and not see it
   const sides = [A.inputs, B.inputs];
   handicaps.open = sides.some(f => f.nodes.value || f.depth.value || f.engine.selectedIndex || f.net.selectedIndex);

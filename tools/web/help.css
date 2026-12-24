@@ -1,17 +1,17 @@
 /* the settings and help windows */
 
-#settings { width: min(94vw, 480px); max-height: min(92vh, 780px); padding: 0; overflow: auto; overscroll-behavior: contain;
+#settings { width: min(94vw, 480px); max-height: min(100dvh - 32px, 780px); padding: 0; overflow: auto; overscroll-behavior: contain;
             background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 #settings::backdrop { background: rgba(0, 0, 0, .5); }
 #settings .head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between;
                   padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-#settings h2 { margin: 0; font-size: 17px; }
 #settings .body { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 18px; }
 #settings .body > button { align-self: flex-start; }
 #settings fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #settings legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
 #settings .options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 #settings .pick-theme .options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#settings .pick-theme .options label { background: var(--panel2); border-color: transparent; color: var(--text); }
 #settings .options label { position: relative; align-items: center; justify-content: center; gap: 6px; padding: 7px 3px; cursor: pointer;
                            border: 1px solid var(--line); border-radius: 6px; text-align: center; }
 #settings .options label:hover { background: var(--panel2); }
@@ -20,19 +20,15 @@
 /* the button itself is not seen, but the keys and screen readers still find it */
 #settings input[type=radio] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 #settings .squares { --size: 256px; display: grid; grid-template-columns: 32px 32px; grid-auto-rows: 32px; border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+@media (min-width: 480px) { #settings .pick-pieces .options { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 #settings .pick-board .squares { grid-template-columns: 26px 26px; grid-auto-rows: 26px; }
 #settings .squares > span { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; }
 #settings .squares .l { background: var(--light); }
 #settings .squares .d { background: var(--dark); }
 #settings .switches { display: flex; flex-direction: column; }
-#settings .switches label { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; cursor: pointer; }
+#settings .switches label { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; cursor: pointer; }
 #settings .switches label > span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 #settings .switches .name { color: var(--text); font-size: 14px; }
-#settings .switches input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 34px; height: 16px; margin: 0 4px 0 0; padding: 0;
-                            background: none; border: 1px solid var(--muted); border-radius: 8px; cursor: pointer; }
-#settings .switches input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 10px; border-radius: 5px; background: var(--muted); }
-#settings .switches input:checked { background: var(--accent); border-color: var(--accent); }
-#settings .switches input:checked::after { left: 16px; background: var(--on-accent, #1b1408); }
 @media (max-width: 420px) { #settings .squares { --size: 224px; grid-template-columns: 28px 28px; grid-auto-rows: 28px; } }
 
 /* help */
@@ -41,7 +37,6 @@
 #help::backdrop { background: #0008; }
 #help .window { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 160px minmax(0, 1fr); }
 #help .top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 12px 24px; border-bottom: 1px solid var(--line); }
-#help h2 { margin: 0; font-size: 17px; }
 #help nav { display: flex; flex-direction: column; gap: 2px; padding: 12px; }
 #help nav button { text-align: left; background: none; border-color: transparent; color: var(--muted); }
 #help nav button:hover { color: var(--text); }
@@ -61,6 +56,7 @@
 #help table { width: auto; font-size: inherit; }
 #help td, #help th { border: 0; }
 #help th { padding: 4px 24px 4px 0; font-size: 13px; font-weight: 400; white-space: nowrap; color: var(--muted); }
+@media (min-width: 641px) { #help th { min-width: 180px; } }      /* two tables, one left edge */
 #help table + p { margin-top: 10px; }
 #help kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
 #help dl { margin: 0; max-width: 62ch; }
