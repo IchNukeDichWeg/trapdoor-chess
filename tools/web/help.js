@@ -77,6 +77,8 @@ const PARTS = [
     h("Moving"),
     p("Drag a piece, or click it and then click the square."),
     p("With the keyboard: press Tab until the board has the focus, choose a square with the arrow keys, pick the piece up with Enter and put it down with Enter."),
+    p("In the list of moves the up and down arrows choose a move and Enter goes to it. In Analyse, M opens its menu: marks, comment, delete. "
+      + "The button with three dots beside the current move opens it too."),
     h("Arrows and circles"),
     table([["Right-drag", "Draw an arrow"], ["Right-click", "Draw a circle"], ["Shift", "Hold it for red"], ["Alt", "Hold it for blue (Option on a Mac)"], ["Shift + Alt", "Hold both for yellow"]]),
     p("Draw the same arrow or circle again to remove it. A click on the board removes all of them."),

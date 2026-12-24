@@ -36,6 +36,12 @@ export function toast(text, fine = false) {
   timer = setTimeout(() => { $("toast").className = ""; }, fine ? 1800 : 6000);
 }
 
+// the last thing the user did was a key: then the focus must not get lost with a button that goes away
+let byKey = false;
+window.addEventListener("keydown", () => { byKey = true; }, true);
+window.addEventListener("pointerdown", () => { byKey = false; }, true);
+export const keyed = () => byKey;
+
 export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
 
 export async function copy(text, what) {

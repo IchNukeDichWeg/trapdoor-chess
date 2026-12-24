@@ -14,7 +14,7 @@
 /* The layers: squares, the engine's arrows (1), pieces (2), what the user drew (3), a gliding piece (4), the picker (6) */
 .sq { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .sq.l { background-color: var(--light); } .sq.d { background-color: var(--dark); }
-.sq .coord { position: absolute; font-size: clamp(9px, calc(var(--size) / 54), 13px); line-height: 1.2; font-weight: 600; pointer-events: none; }
+.sq .coord { position: absolute; font-size: clamp(11px, calc(var(--size) / 54), 13px); line-height: 1.2; font-weight: 600; pointer-events: none; }
 .sq .coord.f { right: 4%; bottom: 1%; } .sq .coord.r { left: 4%; top: 2%; }
 .sq.l .coord { color: var(--coord-light, #6b4a26); } .sq.d .coord { color: var(--coord-dark, #2b1a08); }
 .board.bare .coord { display: none; }

@@ -62,7 +62,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .stage .strip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage .evalbar, .card .wdl { outline: 1px solid var(--edge); outline-offset: -1px; }   /* White's part is as light as the page */
 .under { display: flex; align-items: center; gap: 16px; padding-left: 24px; margin-top: 2px; }
-.under .door { flex: 1; min-width: 0; padding: 0; }
+.under .door { flex: 1; min-width: 0; padding: 0; line-height: 1.25; }
+.under .door span { white-space: normal; }
 .under .nav { padding: 0; gap: 2px; flex-wrap: nowrap; margin-right: -9px; }
 .nav svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nav button { padding: 8px 9px; }
@@ -99,7 +100,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 textarea { display: block; resize: vertical; min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
-button { cursor: pointer; white-space: nowrap; font-weight: 500; }
+button { cursor: pointer; white-space: nowrap; font-weight: 500; touch-action: manipulation; }   /* two quick taps are two clicks, no zoom */
 button:hover:not(:disabled) { background: var(--line); }
 button.main { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.main:hover:not(:disabled) { background: var(--accent2); }
@@ -159,10 +160,32 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .under .door { flex: none; }
   .card { padding: 16px 14px; }
 }
+/* a phone on its side: the board stays in sight on the left, the page scrolls the panel beside it */
+@media (min-width: 640px) and (max-width: 899px) and (max-height: 499px) {
+  :root { --side: minmax(0, 1fr); --fit: max(240px, min(100dvh - 138px, 100vw - 404px)); }
+  main { display: grid; grid-template-columns: auto var(--side); }
+  .stage { position: sticky; top: 0; align-self: start; margin: 0 16px; padding: 2px 0 0; }
+  .stage .strip { height: 34px; min-height: 0; }
+  .under { flex-direction: column-reverse; align-items: stretch; gap: 0; }
+  .under .nav { justify-content: space-between; margin: 0 -9px; }
+  .under .meter { display: none; }
+  .choice label { font-size: 13px; }
+  aside { border-top: 0; border-left: 1px solid var(--line); }
+}
+@media (max-width: 349px) { header { padding-left: 8px; } header button.quiet { padding: 6px; } }
 @media (pointer: coarse) {
   button, select, input, textarea { min-height: 42px; }
-  input, select, textarea { font-size: 16px; }          /* below 16px iOS zooms into the field */
+  summary, label.tick { min-height: 40px; }
+  input, select, textarea, input.mono { font-size: 16px; }          /* below 16px iOS zooms into the field */
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+/* the system's own colours: what shows by its colour alone keeps it, and a choice gets a mark of its own */
+@media (forced-colors: active) {
+  .board, .evalbar, .wdl, .meter div, .progress div, .palette button, #settings .switches input, .mini, .squares, .tray, .sim-range, .graph, #pick, .drag, .fall { forced-color-adjust: none; }
+  button.main, #tabs a[aria-current], .mv.cur, .gamerow.cur { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .choice label:has(:checked), .options label:has(:checked), button.on { outline: 3px solid Highlight; outline-offset: -3px; }
+  .meter, .progress { outline: 1px solid CanvasText; }
+  .strip .clock.on { outline: 2px solid Highlight; }
 }

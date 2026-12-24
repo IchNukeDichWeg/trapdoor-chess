@@ -1,6 +1,6 @@
 // app.js -- the tabs and what they share
 
-import { $, api, el, field, guard, numberField, select, toast } from "./util.js";
+import { $, api, el, field, guard, keyed, numberField, select, toast } from "./util.js";
 import * as board from "./board.js";
 import { openHelp } from "./help.js";
 import { openSettings } from "./settings.js";
@@ -51,8 +51,10 @@ app.go = name => {
     else s.removeAttribute("aria-current");
   }
   document.querySelector("aside").scrollTop = 0;
+  window.scrollTo(0, 0);
   if (location.hash !== "#" + name) history[location.hash ? "pushState" : "replaceState"](null, "", "#" + name);
   document.title = `${document.querySelector(`#tabs [data-tab=${name}]`).textContent} - Trap Door Chess`;
+  if (keyed()) document.querySelector(`#tabs [data-tab=${name}]`).focus();       // the button that led here is not shown now
   return app.pages[name].enter();
 };
 

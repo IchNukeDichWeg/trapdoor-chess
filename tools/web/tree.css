@@ -31,6 +31,9 @@
 .movemenu textarea { min-height: 72px; font: inherit; font-size: 14px; }
 .movemenu .row { margin-top: 8px; }
 @media (pointer: coarse) {
-  .moves .mv { padding-top: 6px; padding-bottom: 6px; }
-  .moves .more { padding: 6px 12px; }
+  .movemenu textarea { font-size: 16px; }
+  .moves .mv { padding: 9px 10px; }
+  .moves .var .mv { padding: 7px 6px; }
+  .moves .var { line-height: 2.4; }
+  .moves .more { min-width: 42px; padding: 9px 12px; }
 }
