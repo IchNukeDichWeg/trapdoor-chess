@@ -206,9 +206,11 @@ export function makeSimulate(app, root) {
   root.append(form, result, next, how, listed, compare);
 
   // a list that changes between press and release would swallow the click
-  let pressed = false;
-  root.addEventListener("pointerdown", () => { pressed = true; });
-  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => { pressed = false; });
+  let pressed = 0, late = false;          // late: an answer came in between and is not drawn yet
+  const release = () => { clearTimeout(pressed); pressed = 0; if (late) { late = false; draw(); } };
+  // the menu of a select takes the release away, so a press ends by itself too
+  root.addEventListener("pointerdown", () => { clearTimeout(pressed); pressed = setTimeout(release, 2000); });
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => { if (pressed) setTimeout(release); });     // the click comes first
 
   async function open(id, s = S) {
     const r = s.runs.find(x => x.id === id), t = await fresh(r.fen, { fen: r.root, moves: r.moves });
@@ -269,7 +271,7 @@ export function makeSimulate(app, root) {
     form.hidden = !!r;
     for (const c of [result, next, how, listed]) c.hidden = !r;
     if (r) { result.hidden = false; next.hidden = how.hidden = listed.hidden = !X || !r.done; }
-    if (pressed) return;                  // the next answer draws again
+    if (pressed) { late = true; return; }
     drawRuns();
     if (!r) return drawForm();
     drawResult(r);
