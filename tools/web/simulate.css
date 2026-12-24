@@ -6,6 +6,7 @@
 .sim-form .fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .sim-form details .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .sim-form details .small { margin-top: 10px; }
+.sim-form .side { margin: 16px 0 8px; }
 .sim-form .fields + .fields { margin-top: 10px; }
 
 /* a move or a game that is a button: the whole row takes the click, this one the keyboard */
@@ -15,6 +16,7 @@
 .sim-crumbs .muted { margin-left: auto; }
 .sim-sort { margin-left: auto; display: flex; gap: 6px; }
 .sim-sort button { font-size: 13px; padding: 3px 9px; }
+@media (pointer: fine) { .sim-sort button { min-height: 30px; } }
 .sim-few td { color: var(--muted); }
 .sim-few .wdl { opacity: .4; }
 .sim-bar { width: 27%; padding-left: 10px; }
@@ -35,13 +37,15 @@
 
 .sim-games a { margin-left: auto; color: var(--accent); font-size: 13px; }
 .sim-games h2, .sim-sort { margin-bottom: 0; }
-.sim-games .scroll { margin: 10px 0; }
+.sim-games .scroll { max-height: max(280px, 42dvh); margin: 10px 0; }
 .sim-line { max-width: 0; width: 60%; }
 .sim-line > * { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-run { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px auto; gap: 0 12px; align-items: center; padding: 6px 8px; margin: 0 -8px;
   font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; border-radius: 6px; }
 .sim-run > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-run > .small { grid-column: 1 / -1; }
+.sim-run > .sim-link ~ .sim-link { color: var(--muted); font-size: 13px; }
+.sim-run > .sim-link ~ .sim-link:hover { color: var(--text); text-decoration: underline; }
 .sim-run:hover, .sim-run.sim-now { background: var(--panel2); }
 section[data-tab=simulate] .num { white-space: nowrap; }
 .sim-games td:nth-child(2) { white-space: nowrap; }

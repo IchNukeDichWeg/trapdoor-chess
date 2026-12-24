@@ -70,7 +70,7 @@ export function makeSimulate(app, root) {
     el("div.row", {}, go, guess), busy,
     el("details.inner", {}, el("summary", {}, "Different engines or handicaps"),
       note("Give one side fewer positions or less depth, another version or another evaluation. If A and B differ, they swap colours after every game."),
-      el("div.small", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("div.small", {}, "Engine B"), el("div.fields", {}, ...B.fields)),
+      el("h3.side", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("h3.side", {}, "Engine B"), el("div.fields", {}, ...B.fields)),
     el("details.inner", {}, el("summary", {}, "Variety and games at once"),
       note("Without variety the engine would repeat the same game. So in the first half-moves (a half-move is one move by one side) it picks at random among the moves it finds almost as good as the best one."),
       el("div.fields", {}, field("Random half-moves", vary, "0 to 40. With 0 most games are the same."),
