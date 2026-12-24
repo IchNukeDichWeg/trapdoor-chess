@@ -8,6 +8,7 @@ import os
 import random
 import sys
 import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -216,6 +217,22 @@ def broken():
     check("3,000 random texts", True)
 
 
+def no_freeze():
+    """Text that made a pattern go over the same characters again and again: seconds, or hours."""
+    n = 20000
+    for name, text in {
+            "open commands": "1. e4 {" + "[%a" * n + "} *", "a long command": "1. e4 {[%" + "a" * n * 5 + "} *",
+            "spaces in a command": "1. e4 {[%a" + " " * n * 5 + "} *", "a tag of spaces": "[A x" + (" " * 3000 + "x") * 3 + "\n\n1. e4 *",
+            "digits": "9" * n * 4 + "\n\n1. e4 *", "marks": "1. e4 " + "!" * n * 4 + "x *", "a long number": "9" * n + ". e4 *",
+            "open comments": "* {\n" * n * 8, "comments that end far away": '* {\n\n[Event "a"]\n' * n + "}", "spaces": "1 " + " " * n * 5 + "x *",
+            "empty lines": "\n \n" * n * 2 + "1. e4 *", "open brackets": "[" * n * 5, "open quotes": '[A "' + "\\" * n * 5 + "\n"}.items():
+        t = time.monotonic()
+        for heads, body in pgn.split_games(text)[:50]:
+            pgn.read_tree(START, body)
+        t = time.monotonic() - t
+        check(f"no freeze: {name}", t < 1, f"{t:.1f} s")
+
+
 def handlers(c):
     text = '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 {hi} (1. d4 d5 (1... -- 2. c4)) e5 $1 1-0'
     g = c("/api/import", {"text": text})["games"][0]
@@ -251,6 +268,7 @@ def main():
     round_trip()
     real_files()
     broken()
+    no_freeze()
     server, close = play.make_server(os.path.abspath(sys.argv[1]), 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

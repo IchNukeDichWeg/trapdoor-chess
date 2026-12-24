@@ -163,10 +163,12 @@ def find_move(pos, text, children=None):
 PARTS = re.compile(r"""(?P<brace>\{) | (?P<skip>;[^\n]* | ^%[^\n]*) | (?P<paren>[()])
     | (?P<tag>^[ \t]*\[[ \t]*\w+[ \t][^\n]*) | (?P<result>(?<![\w/-])(?:1-0|0-1|1/2-1/2|\*)(?![\w/-]))
     | (?P<first>(?<=\n)[ \t]*\n[ \t]*(?=1[ \t]*\.(?!\s*\.)))""", re.M | re.X)
-NEXT = re.compile(r"(?:\s+|\{[^}]*\}|;[^\n]*|^%[^\n]*)*", re.M)
-MOVE_TEXT = re.compile(r"\d+\s*\.|(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|0-0)(?![\w/])")
+# A pattern must not go over the same text again from every place in it, or a bad file stops the
+# whole server for minutes: re holds the interpreter while it searches.
+GAP = re.compile(r"(?:\s+|;[^\n]*|^%[^\n]*)*", re.M)
+MOVE_TEXT = re.compile(r"(?<!\d)\d+\s*\.|(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|0-0)(?![\w/])")
 TAG = re.compile(r'\s*\[\s*(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]')
-ODD_TAG = re.compile(r"\s*\[\s*([A-Z]\w*)\s+(.*?)\s*\]?\s*$")        # a quote is missing, or one too many
+ODD_TAG = re.compile(r"\s*\[\s*([A-Z]\w*)\s+")        # a quote is missing, or one too many
 EVENT = re.compile(r'\n[ \t]*\n[ \t]*\[Event\s+"')
 
 
@@ -179,7 +181,10 @@ def tags(line):
     if out and not line[i:].strip():
         return out
     k = ODD_TAG.match(line)
-    return [(k[1], re.sub(r'\\(["\\])', r"\1", re.sub("^[\"'\u201c\u201d\u201e]|[\"'\u201c\u201d]$", "", k[2])))] if k else []
+    if not k:
+        return []
+    text = line[k.end():].strip().removesuffix("]").rstrip()
+    return [(k[1], re.sub(r'\\(["\\])', r"\1", re.sub("^[\"'\u201c\u201d\u201e]|[\"'\u201c\u201d]$", "", text)))]
 
 
 def split_games(text):
@@ -188,7 +193,17 @@ def split_games(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     games, headers, body = [], {}, []
     i = begin = depth = 0
-    events = [k.start() + 1 for k in EVENT.finditer(text)]
+    events, last = [k.start() + 1 for k in EVENT.finditer(text)], text.rfind("}")
+
+    def past(i):
+        """The place after the comment that is open at i. One without its end stops before the
+        next game; without any end it is the rest of the line, as in read_tree."""
+        e = bisect.bisect(events, i)
+        event = events[e] if e < len(events) else len(text)
+        end = text.find("}", i, event) if i <= last else -1
+        if end >= 0:
+            return end + 1
+        return event if event < len(text) else text.find("\n", i) + 1 or len(text)
 
     def close():
         if headers or "".join(body).strip():
@@ -200,12 +215,7 @@ def split_games(text):
         i = k.end()
         what = k.lastgroup
         if what == "brace":
-            end = text.find("}", i)
-            e = bisect.bisect(events, i)
-            if e < len(events) and (end < 0 or events[e] < end):
-                i = events[e]   # a comment without its end stops before the next game
-            else:               # without any end: the rest of the line, as in read_tree
-                i = end + 1 if end >= 0 else (text.find("\n", i) + 1 or len(text))
+            i = past(i)
         elif what == "paren":
             depth = max(0, depth + (1 if k[0] == "(" else -1))
         elif what == "tag":
@@ -218,7 +228,9 @@ def split_games(text):
                 headers.update(found)
                 begin, depth = i, 0
         elif what == "result" and not depth:
-            after = NEXT.match(text, i).end()
+            after = GAP.match(text, i).end()
+            while text.startswith("{", after):
+                after = GAP.match(text, past(after + 1)).end()
             if MOVE_TEXT.match(text, after):
                 body.append(text[begin:after])
                 close()
@@ -241,7 +253,7 @@ TOKENS = re.compile(r"""(?P<skip>;[^\n]*|^%[^\n]*) | (?P<open>\() | (?P<close>\)
     | (?P<result>(?:1-0|0-1|1/2-1/2|\*)(?![\w/-])) | (?P<null>0000(?!\d))
     | (?P<number>\d+(?:(?:\s*[.\u2026])+|(?=[\sa-hKQRBNO]|$)))
     | (?P<word>(?:e\.p\.|[^\s(){};$,.\u2026])+(?:\([QRBNqrbn]\))?) | (?P<stray>\}) | (?P<gap>[\s,.\u2026]+)""", re.M | re.X)
-COMMAND = re.compile(r"\[%(\w+)\s*([^\]]*)\]")
+COMMAND = re.compile(r"\[%(\w+)\b([^\[\]]*)\]")
 DEEPEST = 60        # variations in variations; JSON and write_tree go down once for each
 
 
@@ -311,7 +323,7 @@ class Line:
 
     def fits(self, number):
         dots = number.count(".") + 2 * number.count("\u2026")
-        return int(re.match(r"\d+", number)[0]) == self.pos.fullmove and (dots > 1) == (self.pos.turn == td.BLACK)
+        return int(re.match(r"\d+", number)[0][:9]) == self.pos.fullmove and (dots > 1) == (self.pos.turn == td.BLACK)
 
 
 def read_tree(fen, text, ended=None, variations=True):
@@ -441,8 +453,8 @@ def read_tree(fen, text, ended=None, variations=True):
             problem(t, "is a comment without an end" if t == "{" else "has no beginning", at)
         else:
             word, nags = t, []
-            if k := re.search(r"[!?]+$", word):
-                word, sign = word[:k.start()], k[0]
+            if sign := t[len(t.rstrip("!?")):]:
+                word = t[:-len(sign)]
                 nags.append(MARKS.get(sign) or MARKS[sign[:2]])
             sign = next((s for s in sorted(SIGNS, key=len, reverse=True) if word.endswith(s)), None)
             if sign and (word == sign or (sign != "N" and re.search(r"\d|O$", word[:-len(sign)]))):
