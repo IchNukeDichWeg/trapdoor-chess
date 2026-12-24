@@ -337,6 +337,7 @@ the committed record of the frozen builds.
 | v1.2 | e7f757a (five search changes and the speed patches of the second audit) | 52,087 |
 | v1.3 | f970201 (the browser pages, the same search as v1.2) | 52,087 |
 | v1.3.1 | a614026 (the pages start with an ad blocker too) | 52,087 |
+| v1.3.2 | 248990f (Simulate picks its random first moves from a real search) | 52,087 |
 
 The engines before v1.0 start with the hand-written eval, v1.0 and later ones with
 their built-in net. To compare only the search, give both sides the same net with
