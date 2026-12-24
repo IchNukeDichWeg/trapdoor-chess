@@ -22,6 +22,7 @@
   background: repeating-linear-gradient(45deg, var(--hatch) 0 5px, transparent 5px 11px); }
 .sq.void { background-color: var(--void, #1a1613); } .sq.void .coord { color: #888; }
 .sq.last { box-shadow: inset 0 0 0 99px var(--last, rgba(214, 206, 70, .5)); }
+.sq.void.last { box-shadow: none; }
 .sq.sel, .sq.over { box-shadow: inset 0 0 0 99px var(--select, rgba(84, 150, 84, .6)); }
 .sq.check { box-shadow: inset 0 0 0 99px rgba(214, 40, 40, .7); }
 .sq.over::after, .sq.cur::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; border: calc(var(--size) / 170) solid #fff; }
@@ -33,12 +34,12 @@
 .pc.W { color: #fbfaf7; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 2px #000, 0 2px 3px #0007; }
 .pc.B { color: #1d1d1f; text-shadow: 0 0 1px #fff4, 0 2px 3px #0006; }
 .pc.drag { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 50; transform: translate(-50%, -50%) scale(1.1); cursor: grabbing; }
-.pc.drag.touch { transform: translate(-50%, -115%) scale(1.5); }       /* above the finger */
+.pc.drag.touch { transform: translate(-50%, -140%) scale(1.5); }       /* above the finger */
 .sq.left .pc { opacity: .35; }
 #arrows, #ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 #arrows path { fill: var(--arrow, #1f6b45); stroke: #fff9; stroke-width: .02; }
 #ink { z-index: 3; overflow: hidden; }
-#ink g { --c: #2c9a3f; opacity: .85; }
+#ink g { --c: #5fa512; opacity: .85; }
 #ink .red { --c: #d23b30; } #ink .blue { --c: #2a75d6; } #ink .yellow { --c: #efb008; }
 #ink .open { opacity: .55; }
 #ink circle, #ink polyline { fill: none; stroke: var(--c); stroke-width: .07; }
@@ -62,6 +63,6 @@
 #pick { position: absolute; inset: 0; background: #0007; display: none; z-index: 6; border-radius: 4px; touch-action: none; }
 #pick.on { display: block; }
 #pick > div { position: absolute; width: 12.5%; display: flex; }
-#pick button { flex: 1; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--panel2); display: flex; align-items: center; justify-content: center; }
-#pick button:hover, #pick button:focus-visible { background: var(--light); }
+#pick button { flex: 1; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--light); display: flex; align-items: center; justify-content: center; }
+#pick button:hover, #pick button:focus-visible { background: var(--dark); }
 #pick button:focus-visible { outline-offset: -3px; }

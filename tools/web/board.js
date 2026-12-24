@@ -218,7 +218,7 @@ function render(still = null) {
   const over = drag && drag.moved ? drag.over : null;
   const old = drawn.board, moved = !old || now.some((p, s) => (p || null) !== (old[s] || null));
   const drops = P.dropped && !drawn.dropped && old && !S.edit;
-  const pairs = moved && old ? glides(old, now, uci, drops) : null;
+  const pairs = old && (moved || drops) ? glides(old, now, uci, drops) : null;
   if (drops && pairs && lively()) startFall(S.last ? after(old, S.last) : old);
   if (!P.dropped) endFall();
 
