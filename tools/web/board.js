@@ -1,14 +1,14 @@
 // board.js -- the board: shows a position, lets the user move or place pieces
 
 import { $, el } from "./util.js";
+import { pieceEl } from "./pieces.js";
+export { pieceEl };
 
-const GLYPH = { k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F" };
 const FILES = "abcdefgh";
 const name = s => FILES[s % 8] + (Math.floor(s / 8) + 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
 const inPlace = u => u.slice(0, 2) === u.slice(2, 4);
 
-export const pieceEl = p => el("span.pc." + (p === p.toUpperCase() ? "W" : "B"), {}, GLYPH[p.toLowerCase()] + "\uFE0E");
 
 const S = { pos: null, flipped: false, movable: false, onMove: null, last: "", arrows: [], edit: null };
 let sel = null, drag = null;

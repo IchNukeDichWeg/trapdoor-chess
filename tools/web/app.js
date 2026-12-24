@@ -2,6 +2,9 @@
 
 import { $, api, el, field, guard, numberField, select, toast } from "./util.js";
 import * as board from "./board.js";
+import { openHelp } from "./help.js";
+import { openSettings } from "./settings.js";
+import { onPref } from "./prefs.js";
 import { makePlay } from "./play.js";
 import { makeAnalyse } from "./analyse.js";
 import { makeSimulate } from "./simulate.js";
@@ -55,10 +58,14 @@ const step = guard(way => page().step(way));
 for (const way of ["first", "prev", "next", "last"]) $(way).onclick = () => step(way);
 const flip = () => { board.show({ flipped: !board.flipped() }); page().draw(); };
 $("flip").onclick = flip;
+$("open-settings").onclick = openSettings;
+$("open-help").onclick = openHelp;
+onPref(() => page() && page().draw());
 window.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
   const way = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "first", ArrowDown: "last" }[e.key];
   if (way) { e.preventDefault(); step(way); }
+  else if (e.key === "?") openHelp();
   else if (e.key === "f" || e.key === "F") flip();
 });
 
