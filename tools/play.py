@@ -87,7 +87,7 @@ def number(value, low, high, default=None, kind=int):
     except (TypeError, ValueError, OverflowError):
         raise ValueError(f"Enter a number instead of {str(value)[:40]!r}.") from None
     if not low <= value <= high:
-        raise ValueError(f"{str(value)[:20]} is out of range. Enter a number from {low:,.12g} to {high:,.12g}.")
+        raise ValueError(f"{str(value)[:20]} is out of range. Enter a number from {low:,.15g} to {high:,.15g}.")
     return value
 
 
