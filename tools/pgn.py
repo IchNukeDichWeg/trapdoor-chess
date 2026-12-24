@@ -111,13 +111,19 @@ def split_games(text):
 
 def tokens(text):
     """The moves and the result in a move text, without comments and variations."""
-    text = re.sub(r"\{[^}]*\}", " ", text)
-    text = re.sub(r";[^\n]*", " ", text)
-    while True:             # variations can hold variations
-        shorter = re.sub(r"\([^()]*\)", " ", text)
-        if shorter == text:
-            break
-        text = shorter
+    out, opened = [], []        # variations can hold variations: where each open one began in out
+    # one pass: a damaged file with a million brackets must not take minutes
+    for k in re.finditer(r"\{[^}]*(\}|$)|;[^\n]*|[()]|[^{;()]+", text):
+        part = k[0]
+        if part[0] in "{;":
+            part = " "
+        elif part == ")" and opened:
+            del out[opened.pop():]
+            part = " "
+        elif part == "(":
+            opened.append(len(out))
+        out.append(part)
+    text = "".join(out)
     text = re.sub(r"\$\d+|\be\.p\.", " ", text)
     text = re.sub(r"(?<![\w/-])\d+\.+", " ", text)
     return [t for t in text.split() if re.search(r"[A-Za-z0-9*]", t)]

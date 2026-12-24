@@ -1,8 +1,8 @@
 """tools/play.py -- play against the engine, analyse and simulate in a browser, on this machine.
 
-    python3 tools/play.py [--port 8765] [--engine build/trapdoor]
+    python3 tools/play.py [--port 8765] [--engine build/trapdoor] [--no-open]
 
-then open http://127.0.0.1:8765. The pages are in tools/web. The oracle (oracle/trapdoor.py)
+It opens http://127.0.0.1:8765 in the browser if it runs in a terminal. The pages are in tools/web. The oracle (oracle/trapdoor.py)
 referees, as in tools/match.py: a page only proposes moves, and the engine only answers.
 The server listens on 127.0.0.1 only, keeps one game, one analysis and one simulation at a
 time, and forgets them when it ends.
@@ -10,15 +10,21 @@ time, and forgets them when it ends.
 
 import argparse
 import collections
+import errno
 import glob
 import http.server
 import json
+import math
+import multiprocessing.resource_tracker
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
 import time
+import traceback
+import webbrowser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "oracle"))
@@ -29,10 +35,17 @@ from match import insufficient  # noqa: E402
 from simulate import VARY_NODES, Simulation  # noqa: E402
 
 WEB = os.path.join(ROOT, "tools", "web")
-TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".txt": "text/plain",
+         ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+         ".webmanifest": "application/manifest+json"}
+# everything comes from this server; styles set by a script (el.style) work, style="" in HTML does not
+CSP = ("default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';"
+       " frame-ancestors 'none'")
 CORES = os.cpu_count() or 1
 MAX_HASH = 4096
 MAX_BODY = 8 << 20
+MAX_PLIES = 2000    # of one game: the longest known game of chess has 538
+HANG = 5            # seconds an engine has to end its search after "stop" before it is killed
 UNSEEN = 90         # an endless analysis stops when no page asked for it for this many seconds;
                     # browsers let a hidden page ask only once a minute
 INFO = re.compile(r"info depth (\d+)(?: multipv (\d+))? score (cp|mate) (-?\d+)(?: wdl (\d+) (\d+) (\d+))?"
@@ -44,12 +57,38 @@ def number(value, low, high, default=None, kind=int):
     if value in (None, ""):
         return default
     try:
+        if isinstance(value, bool):         # int(True) is 1
+            raise TypeError
         value = kind(value)
     except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{value!r} is not a number") from None
+        raise ValueError(f"{repr(value)[:40]} is not a number") from None
     if not low <= value <= high:
-        raise ValueError(f"{value:g} is not between {low:g} and {high:g}")
+        raise ValueError(f"{str(value)[:20]} is not between {low:g} and {high:g}")
     return value
+
+
+def moves_of(req):
+    """The moves in a request, as a list of texts; walk() decides whether they are legal."""
+    moves = req.get("moves") or []
+    if not isinstance(moves, list) or not all(isinstance(m, str) for m in moves):
+        raise ValueError("moves is not a list of moves like e2e4")
+    return moves
+
+
+def parse(data):
+    """The JSON object in data. Python also reads NaN and Infinity, and makes 1e999 infinite;
+    no page could read them in an answer."""
+    def finite(text):
+        if not math.isfinite(x := float(text)):
+            raise ValueError(f"{text[:20]} is not a number")
+        return x
+    try:
+        req = json.loads(data or b"{}", parse_constant=finite, parse_float=finite)
+    except RecursionError:
+        raise ValueError("too deep") from None
+    if not isinstance(req, dict):
+        raise ValueError("not an object")
+    return req
 
 
 # ---- the engine -------------------------------------------------------------------------
@@ -62,10 +101,14 @@ class Engine:
         self.lock = threading.Lock()        # one search at a time
         self.gate = threading.Lock()        # go and stop must not cross
         self.proc, self.set, self.going = None, {}, False
+        self.count, self.closed = 0, False      # searches so far; the server ends
 
     def start(self):
         self.proc = subprocess.Popen([self.path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      text=True, bufsize=1, cwd=ROOT)
+        if self.closed:         # end() may have come before the line above
+            self.proc.kill()
+            raise RuntimeError("the server ends")
         self.set = {}
         self.send("uci")
         while self.read() != "uciok":
@@ -122,10 +165,13 @@ class Engine:
                     return None
                 self.send(go)
                 self.going = True
+                self.count += 1
             try:
                 while True:
                     line = self.read()
                     if line.startswith("bestmove"):
+                        if len(line.split()) < 2:
+                            raise RuntimeError("the engine gave no move")
                         return line.split()[1]
                     k = INFO.match(line)
                     if k and on_line:
@@ -140,20 +186,39 @@ class Engine:
 
     def stop(self, cancel):
         with self.gate:
+            again = cancel.is_set()
             cancel.set()
-            if self.going:
+            if self.going and not again:
                 try:
                     self.send("stop")
                 except OSError:
                     pass
+                dog = threading.Timer(HANG, self.kill_hung, (self.count,))
+                dog.daemon = True
+                dog.start()
+
+    def kill_hung(self, count):
+        """The next search would wait for ever for an engine that does not stop."""
+        with self.gate:
+            if self.going and self.count == count:
+                self.proc.kill()
 
     def close(self):
         if self.proc:
             self.proc.kill()
             self.proc.wait()
-            self.proc.stdin.close() if not self.proc.stdin.closed else None
-            self.proc.stdout.close()
+            for pipe in (self.proc.stdin, self.proc.stdout):
+                try:
+                    pipe.close()        # writes what is left: a broken pipe if the engine crashed
+                except OSError:
+                    pass
             self.proc = None
+
+    def end(self):
+        """The server ends: no engine from now on."""
+        self.closed = True
+        if proc := self.proc:
+            proc.kill()
 
 
 class Lab:
@@ -172,7 +237,12 @@ class Lab:
         self.nets = {"built-in net": "<builtin>", "hand-written eval": "<empty>"}
         for path in sorted(glob.glob(os.path.join(ROOT, "nets", "*.nnue"))):
             self.nets[os.path.basename(path)] = path
-        p = subprocess.run([engine], input="uci\nquit\n", capture_output=True, text=True, timeout=30)
+        try:
+            p = subprocess.run([engine], input="uci\nquit\n", capture_output=True, text=True, timeout=30)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"{engine} does not run: {e}") from None
+        if "uciok" not in p.stdout.split():
+            raise RuntimeError(f"{engine} is not a UCI engine")
         self.name = next((l[8:] for l in p.stdout.splitlines() if l.startswith("id name ")), "engine")
         self.checker = Engine(engine)
         self.checked = collections.OrderedDict()
@@ -182,62 +252,68 @@ class Lab:
     def options(self, req, **more):
         """The UCI options in a request, checked."""
         net = req.get("net") or "built-in net"
-        if net not in self.nets:
-            raise ValueError(f"no net {net}")
+        if not isinstance(net, str) or net not in self.nets:
+            raise ValueError(f"no net {str(net)[:40]}")
         return {"EvalFile": self.nets[net], "Hash": number(req.get("hash"), 1, MAX_HASH, 64),
                 "Threads": number(req.get("threads"), 1, min(128, CORES), 1), **more}
 
     def fen(self, text):
         """The position in text as the engine takes it; ValueError if no game can reach it."""
-        text = " ".join(str(text or td.START_FEN).split())
-        if text in self.checked:
-            return self.checked[text]
+        text = td.START_FEN if text in (None, "") else text
+        if not isinstance(text, str) or len(text) > 300:
+            raise ValueError("this is not a FEN")
+        text = " ".join(text.split()) or td.START_FEN
+        if not (text.isascii() and text.isprintable()):
+            raise ValueError("a FEN has only plain letters, digits and signs")
+        if fen := self.checked.get(text):
+            return fen
         fields = text.split()
         if len(fields) < 2 or fields[0].count("/") != 7 or fields[1] not in "wb":
             raise ValueError("a FEN has 8 ranks and the side to move")
         # chess.com adds its rules after the move number, and some programs leave the clocks out
         fields = (fields + ["-", "-", "0", "1"][len(fields) - 2:])[:6] if len(fields) < 6 else fields[:6]
-        with self.guard:
-            with self.checker.lock:
-                try:
-                    self.checker.ready({})
-                    self.checker.position(" ".join(fields), [])
-                except (OSError, RuntimeError):
-                    self.checker.close()
-                    raise ValueError("the engine does not take this position") from None
+        with self.checker.lock:
             try:
-                fen = td.Position(" ".join(fields)).fen()
-            except (ValueError, IndexError) as e:
-                raise ValueError(f"not a position: {e}") from None
+                self.checker.ready({})
+                self.checker.position(" ".join(fields), [])
+            except (OSError, RuntimeError):
+                self.checker.close()
+                raise ValueError("the engine does not take this position") from None
+        try:
+            fen = td.Position(" ".join(fields)).fen()
+        except (ValueError, IndexError) as e:
+            raise ValueError(f"not a position: {e}") from None
+        with self.guard:
             self.checked[text] = fen
             while len(self.checked) > 500:
                 self.checked.popitem(last=False)
         return fen
 
     def walk(self, fen, moves):
-        """(position, keys, san) after moves; ValueError at an illegal move."""
+        """(position, keys, san) after moves; ValueError at an illegal move. The guard is held only
+        for the table: a long game that somebody opens must not stop the clocks of another page."""
         moves = tuple(moves)
-        with self.guard:
-            k = len(moves)
-            while k and (fen, moves[:k]) not in self.lines:
-                k -= 1
-            at = self.lines.get((fen, moves[:k]))
-            if at is None:
-                pos = td.Position(fen)
-                at = (pos, (pos.rep_key(),), ())
-            for i in range(k, len(moves)):
-                pos, keys, sans = at
-                if self.over(at):
-                    raise ValueError("the game is over")
-                children = pos.legal_children()
-                m = next((mv for mv, _ in children if td.move_uci(mv) == moves[i]), None)
-                if m is None:
-                    raise ValueError(f"illegal move {moves[i]}")
-                child = next(c for mv, c in children if mv == m)
-                at = (child, keys + (child.rep_key(),), sans + (pgn.san(pos, m, children),))
+        if len(moves) > MAX_PLIES:
+            raise ValueError(f"a game has at most {MAX_PLIES} plies here")
+        for k in range(len(moves), -1, -1):
+            if at := self.lines.get((fen, moves[:k])):
+                break
+        else:
+            pos = td.Position(fen)
+            at = (pos, (pos.rep_key(),), ())
+        for i in range(k, len(moves)):
+            pos, keys, sans = at
+            if self.over(at):
+                raise ValueError("the game is over")
+            children = pos.legal_children()
+            m, child = next(((mv, c) for mv, c in children if td.move_uci(mv) == moves[i]), (None, None))
+            if m is None:
+                raise ValueError(f"illegal move {moves[i][:12]}")
+            at = (child, keys + (child.rep_key(),), sans + (pgn.san(pos, m, children),))
+            with self.guard:
                 self.lines[fen, moves[:i + 1]] = at
-            while len(self.lines) > 5000:
-                self.lines.popitem(last=False)
+                while len(self.lines) > 5000:
+                    self.lines.popitem(last=False)
         return at
 
     @staticmethod
@@ -264,10 +340,15 @@ class Lab:
                 "countdown": pos.countdown, "dropped": pos.dropped, "check": check, "fen": pos.fen(),
                 "number": pos.fullmove, "result": st[0] if st else None, "termination": st[1] if st else None}
 
-    def line_san(self, fen, moves, pv):
-        """The moves of pv in chess notation."""
-        n = len(moves)
-        return list(self.walk(fen, tuple(moves) + tuple(pv))[2][n:])
+    def line(self, fen, moves, pv):
+        """(pv, pv in chess notation), up to the end of the game: the engine may look past a draw."""
+        while True:
+            try:
+                return pv, list(self.walk(fen, [*moves, *pv])[2][len(moves):])
+            except ValueError:
+                if not pv:
+                    raise
+                pv = pv[:-1]
 
 
 def report(k, white):
@@ -292,6 +373,8 @@ def time_control(req):
     """(base, increment) in seconds, or None"""
     if not req:
         return None
+    if not isinstance(req, dict):
+        raise ValueError("a clock has a base and an increment")
     return (number(req.get("base"), 0.1, 36000, 300, float), number(req.get("inc"), 0, 600, 0, float))
 
 
@@ -307,13 +390,16 @@ class Play:
         self.engine = Engine(lab.engine)
         self.lock = threading.RLock()
         self.cancel = threading.Event()
+        self.at = 0
         self.new({})
 
     def new(self, req):
         fen = self.lab.fen(req.get("fen"))
-        moves = [str(m) for m in req.get("moves") or []]
+        moves = moves_of(req)
         self.lab.walk(fen, moves)
         options = self.lab.options(req, MultiPV=1, UCI_ShowWDL="true")
+        if req.get("color") not in ("w", "b", "", None):
+            raise ValueError("the color is w or b")
         you, engine = time_control(req.get("clock")), None
         if you:
             engine = time_control(req.get("engine_clock")) or you
@@ -327,11 +413,15 @@ class Play:
             self.clock = {"w": you, "b": engine} if self.you == "w" else {"w": engine, "b": you}
             self.left = {c: tc[0] for c, tc in self.clock.items()} if you else None
             self.first = len(moves)     # the game begins here; nobody takes back more
-            self.before = []            # the clocks before every move since then
+            self.before = []            # the clocks at the start of every turn since then
+            self.begun = self.left and dict(self.left)      # and of this turn
             self.scores = [None] * len(moves)
             self.forced, self.error, self.paused, self.fresh = None, None, False, True
             self.settings = {k: req.get(k) for k in ("color", "clock", "engine_clock", "movetime", "nodes", "depth",
                                                      "net", "threads", "hash")}
+            for k, tc in (("clock", you), ("engine_clock", engine)):
+                if req.get(k):
+                    self.settings[k] = tc and {"base": tc[0], "inc": tc[1]}
             self.since = time.monotonic()
             self.go_on()
 
@@ -344,8 +434,9 @@ class Play:
         return "w" if self.lab.walk(self.fen, self.moves)[0].turn == td.WHITE else "b"
 
     def ticking(self):
-        """Both first moves are free, as on chess sites."""
-        return bool(self.left) and not self.paused and not self.over() and len(self.moves) - self.first >= 2
+        """Both first moves are free, as on chess sites. time.monotonic() stands still while the
+        computer sleeps, on macOS and Linux: closing the lid does not cost the game."""
+        return bool(self.left) and not self.paused and not self.error and not self.over() and len(self.moves) - self.first >= 2
 
     def spent(self):
         return time.monotonic() - self.since if self.ticking() else 0
@@ -360,17 +451,22 @@ class Play:
             if self.left[t] - self.spent() <= 0:
                 self.left[t] = 0
                 self.forced = ("0-1" if t == "w" else "1-0", "Time forfeit")
+                # before the drop a lone king can still win: the other one may fall
+                pos = self.lab.walk(self.fen, self.moves)[0]
+                if pos.dropped and not any(pos.bb[1 - pos.turn][:td.KING]):
+                    self.forced = ("1/2-1/2", "Time forfeit against a lone king")
                 self.halt()
 
     # the moves ------------------------------------------------------------------------
     def push(self, uci, score=None):
         self.lab.walk(self.fen, self.moves + [uci])     # ValueError if it is illegal
         t = self.turn()
-        self.before.append(dict(self.left) if self.left else None)
+        self.before.append(self.begun)
         if self.ticking():
             self.left[t] += self.clock[t][1] - self.spent()
         self.moves.append(uci)
         self.scores.append(score)
+        self.begun = self.left and dict(self.left)
         self.since = time.monotonic()
 
     def go_on(self):
@@ -401,10 +497,10 @@ class Play:
                 self.flag()
                 if not self.over():
                     self.push(best, last or None)
-        except (OSError, RuntimeError, ValueError) as e:
+        except Exception as e:      # whatever it is: without an answer the game would hang
             with self.lock:
                 if not cancel.is_set():
-                    self.error = str(e)
+                    self.error = str(e) or type(e).__name__
 
     def act(self, what, req):
         with self.lock:
@@ -412,7 +508,7 @@ class Play:
             if what == "move":
                 if self.over() or self.paused or self.turn() != self.you:
                     raise ValueError("not your move")
-                self.push(str(req.get("uci")))
+                self.push(str(req.get("uci"))[:12])
                 self.go_on()
             elif what == "undo":
                 sides = [self.lab.walk(self.fen, self.moves[:k])[0].turn for k in range(self.first, len(self.moves))]
@@ -422,7 +518,8 @@ class Play:
                     self.halt()
                     n = back[-1]
                     if self.left:
-                        self.left = self.before[n - self.first]
+                        self.begun = self.before[n - self.first]
+                        self.left = dict(self.begun)
                     del self.before[n - self.first:], self.moves[n:], self.scores[n:]
                     self.forced = self.error = None
                     self.since = time.monotonic()
@@ -434,9 +531,12 @@ class Play:
             elif what == "pause":
                 if self.paused:
                     self.paused, self.since = False, time.monotonic()
-                elif self.left and not self.over() and self.turn() == self.you:
+                    self.go_on()
+                elif self.left and not self.over() and not self.error:
                     self.bank()
                     self.paused = True
+                    if self.turn() != self.you:     # it begins its move again when the game goes on
+                        self.halt()
             elif what == "retry" and self.error:
                 self.error = None
                 self.since = time.monotonic()
@@ -456,7 +556,9 @@ class Play:
                 out.update(result=self.forced[0], termination=self.forced[1], legal=[])
             t = self.turn()
             clocks = {c: max(0, v - (self.spent() if c == t else 0)) for c, v in self.left.items()} if self.left else None
-            out.update(at=time.time(), you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
+            # the page drops an answer that is older than the one it has; the time of day may jump back
+            self.at = max(time.time(), self.at + 1e-5)
+            out.update(at=self.at, you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
                        error=self.error, first=self.first, settings=self.settings,
                        score=next((s for s in reversed(self.scores) if s), None))
             return out
@@ -496,14 +598,14 @@ class Analysis:
         def run():
             try:
                 work(job, cancel)
-            except (OSError, RuntimeError, ValueError) as e:
-                job["error"] = str(e)
+            except Exception as e:
+                job["error"] = str(e) or type(e).__name__
             finally:
                 job["running"] = False
         threading.Thread(target=run, daemon=True).start()
 
     def live(self, req):
-        fen, moves = self.lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []]
+        fen, moves = self.lab.fen(req.get("fen")), moves_of(req)
         at = self.lab.walk(fen, moves)
         options = self.lab.options(req, MultiPV=number(req.get("multipv"), 1, 20, 1), UCI_ShowWDL="true")
         go = "go" + limits(req)
@@ -521,7 +623,7 @@ class Analysis:
         self.begin(job, work)
 
     def review(self, req):
-        fen, moves = self.lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []]
+        fen, moves = self.lab.fen(req.get("fen")), moves_of(req)
         self.lab.walk(fen, moves)
         options = self.lab.options(req, MultiPV=1, UCI_ShowWDL="true")
         ms = number(req.get("movetime"), 10, 600000, 200)
@@ -544,9 +646,10 @@ class Analysis:
                 if not last:
                     raise RuntimeError("the engine gave no score")
                 w, d, _ = last["wdl"]
+                pv, san = self.lab.line(fen, moves[:n], last["pv"][:8])
                 job["points"].append({"kind": last["kind"], "score": last["score"], "share": (w + d / 2) / 1000,
                                       "depth": last["depth"], "best": best,
-                                      "san": self.lab.line_san(fen, moves[:n], last["pv"][:8])})
+                                      "san": san})
         self.begin(job, work)
 
     def state(self):
@@ -556,8 +659,8 @@ class Analysis:
         if job["kind"] == "live":
             out["lines"] = []
             for _, l in sorted(dict(job["lines"]).items()):
-                pv = l["pv"][:14]
-                out["lines"].append({**l, "pv": pv, "san": self.lab.line_san(job["fen"], job["moves"], pv)})
+                pv, san = self.lab.line(job["fen"], job["moves"], l["pv"][:14])
+                out["lines"].append({**l, "pv": pv, "san": san})
         elif job["kind"] == "review":
             n, total = len(job["points"]), job["total"]
             took = time.monotonic() - job["t0"]
@@ -575,7 +678,7 @@ class Lots:
         self.lock = threading.Lock()
 
     def start(self, req):
-        moves = [str(m) for m in req.get("moves") or []]
+        moves = moves_of(req)
         at = self.lab.walk(self.lab.fen(req.get("fen")), moves)
         if self.lab.over(at):
             raise ValueError("the game is over in this position")
@@ -585,9 +688,11 @@ class Lots:
         sides, names = [], []
         for who in ("a", "b"):
             r = req.get(who) or {}
+            if not isinstance(r, dict):
+                raise ValueError(f"{who} is not a set of options")
             name = r.get("engine") or "this version"
-            if name not in self.lab.engines:
-                raise ValueError(f"no engine {name}")
+            if not isinstance(name, str) or name not in self.lab.engines:
+                raise ValueError(f"no engine {str(name)[:40]}")
             opts = self.lab.options({**r, "hash": r.get("hash") or 16})
             go = "go" + limits(r) + base
             if go == "go" and not clock:
@@ -604,14 +709,23 @@ class Lots:
         with self.lock:
             if self.sim and self.sim.running:
                 raise ValueError("a simulation is running already")
-            self.names = names
-            self.id += 1
-            self.sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
+            # Ctrl-C is for the server. A worker ignores it, but only once it has started, so this
+            # thread holds it back, and its processes inherit that. The tracker process has to be
+            # there before: starting it would let the signal through again.
+            multiprocessing.resource_tracker.ensure_running()
+            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+            try:
+                sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, old)
+            self.sim, self.names, self.id = sim, names, self.id + 1
 
     def state(self):
-        if not self.sim:
+        with self.lock:
+            sim, names, n = self.sim, self.names, self.id
+        if not sim:
             return {"running": False, "done": 0, "total": 0}
-        return {**self.sim.summary(), "id": self.id, "names": self.names, "same": not self.sim.swap}
+        return {**sim.summary(), "id": n, "names": names, "same": not sim.swap}
 
 
 # ---- http -------------------------------------------------------------------------------
@@ -621,10 +735,12 @@ def make_handler(lab, play, analysis, lots):
         try:
             fen = lab.fen(heads.get("FEN"))
             moves, result, err = pgn.read_moves(fen, body)
-            try:
-                lab.walk(fen, moves)
-            except ValueError as e:     # moves after the end of the game
-                moves, err = [], str(e)
+            for n in range(min(len(moves), MAX_PLIES) + 1):     # a game on paper may go on after a draw
+                if st := lab.over(lab.walk(fen, moves[:n])):
+                    break
+            if n < len(moves):
+                why = f"the game ended ({st[1]})" if st else "the game is too long"
+                moves, err = moves[:n], f"{why}, and the moves after it were left out"
         except ValueError as e:
             fen, moves, result, err = td.START_FEN, [], None, str(e)
         return {"headers": heads, "fen": fen, "moves": moves, "result": result, "error": err}
@@ -656,7 +772,7 @@ def make_handler(lab, play, analysis, lots):
         return {"games": out}
 
     def export(req):
-        fen, moves = lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []]
+        fen, moves = lab.fen(req.get("fen")), moves_of(req)
         lab.walk(fen, moves)
         heads = {str(k): str(v) for k, v in (req.get("headers") or {}).items() if re.fullmatch(r"\w+", str(k))}
         for own in ("FEN", "SetUp", "Variant"):
@@ -664,7 +780,7 @@ def make_handler(lab, play, analysis, lots):
         return {"pgn": pgn.write_game(heads, fen, moves)}
 
     def position(req):
-        return lab.describe(lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []])
+        return lab.describe(lab.fen(req.get("fen")), moves_of(req))
 
     def done(call, state):
         def run(req):
@@ -675,14 +791,18 @@ def make_handler(lab, play, analysis, lots):
     def explore(req):
         if not lots.sim:
             raise ValueError("no simulation yet")
-        return lots.sim.explore([str(m) for m in req.get("moves") or []])
+        return lots.sim.explore(moves_of(req))
 
     def game(req):
         if not lots.sim:
             raise ValueError("no simulation yet")
-        g = lots.sim.games[number(req.get("id"), 0, max(0, len(lots.sim.games) - 1), 0)]
-        w, b = lots.names if g["a_white"] else lots.names[::-1]
-        return {"fen": lots.sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
+        with lots.lock:
+            sim, names = lots.sim, lots.names
+        if not sim.games:
+            raise ValueError("no game has ended yet")
+        g = sim.games[number(req.get("id"), 0, len(sim.games) - 1, 0)]
+        w, b = names if g["a_white"] else names[::-1]
+        return {"fen": sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
                                                                       "Termination": g["why"]}}
 
     info = {"name": lab.name, "engines": list(lab.engines), "nets": list(lab.nets), "cores": CORES,
@@ -700,27 +820,41 @@ def make_handler(lab, play, analysis, lots):
         posts["/api/play/" + what] = done(lambda req, what=what: play.act(what, req), play.state)
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"       # one connection for many requests
+        timeout = 75                        # seconds without a request before it is closed
+        wbufsize = 1 << 16                  # head and body in one packet: two would wait for each other
+        disable_nagle_algorithm = True
+
         def log_message(self, *a):
             pass
 
-        def reply(self, code, body, ctype="application/json", **heads):
+        def reply(self, code, body, ctype="application/json", cache="no-store", **heads):
             data = json.dumps(body).encode() if isinstance(body, dict) else body
             self.send_response(code)
-            self.send_header("Content-Type", ctype + "; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            if code != 304:
+                self.send_header("Content-Type", ctype + ("; charset=utf-8" if not ctype.startswith("image/") else ""))
+                self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", cache)
+            self.send_header("X-Content-Type-Options", "nosniff")
             for k, v in heads.items():
                 self.send_header(k.replace("_", "-"), v)
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.end_headers()
-            self.wfile.write(data)
+            if self.command != "HEAD" and code != 304:
+                self.wfile.write(data)
 
         def answer(self, call):
             try:
-                self.reply(200, call())
+                code, body = 200, call()
             except (ValueError, RuntimeError) as e:
-                self.reply(400, {"error": str(e)})
-            except (TypeError, AttributeError, KeyError, IndexError):
-                self.reply(400, {"error": "bad request"})
+                code, body = 400, {"error": str(e)}
+            except (TypeError, AttributeError, KeyError, IndexError, OverflowError):
+                code, body = 400, {"error": "bad request"}
+            except Exception:
+                traceback.print_exc()
+                code, body = 500, {"error": "an error in the server: see its terminal"}
+            self.reply(code, body)
 
         def allowed(self):
             """Only a page of this server may ask: not one of another site, and not one whose
@@ -733,77 +867,176 @@ def make_handler(lab, play, analysis, lots):
             self.reply(403, {"error": "open the page as http://127.0.0.1:%d" % port})
             return False
 
+        def body(self):
+            """The body of the request, or None after an answer: what is not read here would be
+            taken for the next request, and closing on unread data loses the answer."""
+            n = self.headers.get("Content-Length", "0")
+            if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,15}", n):
+                self.close_connection = True
+                return self.reply(411, {"error": "the request does not say how long it is"})
+            n = int(n)
+            if n <= MAX_BODY:
+                return self.rfile.read(n)
+            self.close_connection = True
+            left = min(n, 32 * MAX_BODY)
+            while left > 0 and (part := self.rfile.read(min(left, 1 << 20))):
+                left -= len(part)
+            return self.reply(413, {"error": "the text is longer than 8 MB"})
+
         def do_GET(self):
-            if not self.allowed():
+            if self.body() is None or not self.allowed():
                 return
             path = self.path.split("?")[0]
             if path in gets:
                 return self.answer(gets[path])
+            if path in posts:
+                return self.reply(405, {"error": "this needs a POST"}, Allow="POST")
             if path == "/api/sim.pgn" and lots.sim:
-                return self.reply(200, lots.sim.pgn(lots.names).encode(), "application/x-chess-pgn",
+                with lots.lock:
+                    sim, names = lots.sim, lots.names
+                return self.reply(200, sim.pgn(names).encode(), "application/x-chess-pgn",
                                   Content_Disposition='attachment; filename="simulation.pgn"')
-            name = "index.html" if path == "/" else path[1:]
-            ext = os.path.splitext(name)[1]
-            if re.fullmatch(r"[a-z]+\.[a-z]+", name) and ext in TYPES and os.path.exists(os.path.join(WEB, name)):
-                with open(os.path.join(WEB, name), "rb") as f:
-                    return self.reply(200, f.read(), TYPES[ext])
-            self.reply(404, {"error": "not found"})
+            self.file("index.html" if path == "/" else path[1:])
+
+        do_HEAD = do_GET
+
+        def file(self, name):
+            """A file of tools/web. The browser keeps it but asks every time, so a new version of
+            the site is seen at once and a reload moves no data."""
+            ext, path = os.path.splitext(name)[1], os.path.join(WEB, name)
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+", name) or ext not in TYPES \
+                    or not os.path.isfile(path):
+                return self.reply(404, {"error": "not found"})
+            with open(path, "rb") as f:
+                st, data = os.fstat(f.fileno()), f.read()
+            heads = {"ETag": f'"{st.st_mtime_ns:x}-{st.st_size:x}"'}
+            if ext == ".html":
+                heads["Content_Security_Policy"] = CSP
+            same = heads["ETag"] in self.headers.get("If-None-Match", "")
+            self.reply(304 if same else 200, data, TYPES[ext], "no-cache", **heads)
 
         def do_POST(self):
-            if not self.allowed():
+            data = self.body()
+            if data is None or not self.allowed():
                 return
-            n = number(self.headers.get("Content-Length"), 0, 1 << 60, 0)
-            if n > MAX_BODY:
-                self.close_connection = True
-                return self.reply(413, {"error": "the text is longer than 8 MB"})
+            path = self.path.split("?")[0]
+            if path in gets:
+                return self.reply(405, {"error": "this needs a GET"}, Allow="GET, HEAD")
+            if path not in posts:
+                return self.reply(404, {"error": "not found"})
             try:
-                req = json.loads(self.rfile.read(n) or b"{}")
-                if not isinstance(req, dict):
-                    raise ValueError("not an object")
+                req = parse(data)
             except ValueError:
                 return self.reply(400, {"error": "bad json"})
-            if self.path not in posts:
-                return self.reply(404, {"error": "not found"})
-            self.answer(lambda: posts[self.path](req))
+            self.answer(lambda: posts[path](req))
+
+        def other(self):
+            if self.body() is not None and self.allowed():
+                self.reply(405, {"error": "only GET, HEAD and POST"}, Allow="GET, HEAD, POST")
+
+        do_PUT = do_DELETE = do_PATCH = do_OPTIONS = other
 
     return Handler
 
 
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128    # a page loads about 20 files at once, and 5 lost some of them
+
+    def handle_error(self, request, client):
+        # a page that was closed or loaded again before its answer is no error
+        if not isinstance(sys.exception(), (ConnectionError, TimeoutError)):
+            super().handle_error(request, client)
+
+
 def make_server(engine, port):
     """(server, close): close ends the engines too."""
-    lab = Lab(engine)
-    play, analysis, lots = Play(lab), Analysis(lab), Lots(lab)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), make_handler(lab, play, analysis, lots))
-    server.daemon_threads = True
-    server.analysis, server.lots = analysis, lots       # for tests/test_play.py
+    server = Server(("127.0.0.1", port), None)      # first: a busy port needs no engine
+    try:
+        lab = Lab(engine)
+        play, analysis, lots = Play(lab), Analysis(lab), Lots(lab)
+    except BaseException:
+        server.server_close()
+        raise
+    server.RequestHandlerClass = make_handler(lab, play, analysis, lots)
+    server.analysis, server.lots, server.play = analysis, lots, play        # for tests/test_play.py
 
     def close():
         server.server_close()
-        if lots.sim:
-            lots.sim.stop()
-            lots.sim.pool.terminate()
         for e in (play.engine, analysis.engine, lab.checker):
-            if e.proc:
-                e.proc.kill()
+            e.end()
+        if sim := lots.sim:
+            sim.stop()          # its thread ends the workers
+            end = time.monotonic() + 5
+            while sim.running and time.monotonic() < end:
+                time.sleep(0.02)
     return server, close
+
+
+def free_port(port):
+    """The next port after port that nobody uses, or None."""
+    for p in range(port + 1, min(port + 100, 65536)):
+        try:
+            Server(("127.0.0.1", p), None).server_close()
+            return p
+        except OSError:
+            pass
+    return None
+
+
+def open_browser(url):
+    try:
+        # a browser for the terminal would take this terminal over
+        if type(webbrowser.get()) is not webbrowser.GenericBrowser:
+            webbrowser.open(url)
+    except (webbrowser.Error, OSError):
+        pass
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, help="default 8765, or the next free one")
     ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    ap.add_argument("--no-open", action="store_true", help="do not open the browser")
     args = ap.parse_args()
     engine = os.path.abspath(args.engine)
-    if not os.path.exists(engine):
+    if not os.path.isfile(engine):
         raise SystemExit(f"{engine} is missing: run make release first")
-    server, close = make_server(engine, args.port)
-    print(f"open http://127.0.0.1:{args.port}  (Ctrl-C stops)")
+    port = 8765 if args.port is None else args.port
+    if not 0 <= port < 65536:
+        raise SystemExit("a port is between 1 and 65535")
+
+    def end(*_):
+        raise KeyboardInterrupt
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, end)
+    close = None
     try:
+        try:
+            server, close = make_server(engine, port)
+        except OSError as e:
+            if e.errno == errno.EACCES:
+                raise SystemExit(f"port {port} needs more rights: take one above 1023") from None
+            if e.errno != errno.EADDRINUSE:
+                raise
+            free = free_port(port)
+            if args.port is not None or free is None:
+                raise SystemExit(f"port {port} is busy" + (f": port {free} is free (--port {free})" if free else "")) from None
+            print(f"Port {port} is busy, perhaps with another window of this program. This one takes port {free}.")
+            server, close = make_server(engine, free)
+        except RuntimeError as e:
+            raise SystemExit(str(e)) from None
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"open {url}  (Ctrl-C stops)", flush=True)
+        if sys.stdout.isatty() and not args.no_open:
+            threading.Thread(target=open_browser, args=(url,), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        close()
+        for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):    # once is enough
+            signal.signal(s, signal.SIG_IGN)
+        if close:
+            close()
 
 
 if __name__ == "__main__":
