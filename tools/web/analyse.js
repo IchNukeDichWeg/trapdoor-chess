@@ -292,7 +292,8 @@ export function makeAnalyse(app, root) {
       A = a;
       if (a.kind === "review") R = a;
       if (a.error) { on = false; if (R) R.running = false; draw(); toast(a.error); return; }
-      if (a.kind === "review") { if (a.points.length !== n || !a.running) draw(); else drawReview(); } else drawLive();
+      if (edit) { /* the editor has the page */ }
+      else if (a.kind === "review") { if (a.points.length !== n || !a.running) draw(); else drawReview(); } else drawLive();
       if (a.running) poll();
       else if (was) restart();
     }), ms);
@@ -519,7 +520,7 @@ export function makeAnalyse(app, root) {
     per.disabled = running;
     const s = Number(value(per));
     plan.textContent = running ? `${pts.length} of ${R.total} positions${R.eta ? ", " + span(R.eta) + " left" : ""}`
-      : R && pts.length <= n && pts.length && pts[pts.length - 1].kind !== "end" ? `Stopped after ${pts.length} of ${n + 1} positions` : total && s > 0 ? "about " + span((total + 1) * s) : "";
+      : R && pts.length <= n && pts.length && pts[pts.length - 1].kind !== "end" ? `Stopped after ${pts.length} of ${n + 1} positions` : total && s > 0 ? "about " + span(Math.max(1, (total + 1) * s)) : "";
     progress.hidden = !running;
     if (running) { bar.style.width = 100 * pts.length / R.total + "%"; progress.setAttribute("aria-valuenow", Math.round(100 * pts.length / R.total)); }
     report.hidden = !pts.length || !n;
@@ -573,7 +574,7 @@ export function makeAnalyse(app, root) {
     svg.addEventListener("pointermove", e => { pointer = e; });
     svg.addEventListener("click", guard(e => { const i = ply(e); return go(i ? line[i - 1] : tree.root); }));
     const name = fall ? el("span.fallname", {}, "drop") : "";
-    if (fall) name.style.left = 100 * fall / n + "%";
+    if (fall) { name.style.left = 100 * fall / n + "%"; name.classList.toggle("before", fall > 0.85 * n); }
     graph.replaceChildren(svg, name, tip, el("div.small.muted", {}, "White's chances. Click to go to a move."));
     if (pointer) hover(pointer);        // the review goes on under a resting pointer
   }
@@ -616,7 +617,8 @@ export function makeAnalyse(app, root) {
       el("button", { onclick: () => { edit.board = [..."RNBQKBNRPPPPPPPP", ...Array(32).fill(null), ..."pppppppprnbqkbnr"]; turn.value = "w"; no.value = 1; for (const c in rights) rights[c].checked = true; drawEdit(); } }, "Start position")),
     el("div.small.muted", {}, "Drag pieces onto the board, or choose one and click squares. Drop a piece beside the board to remove it."),
     el("div.fields.three", {}, field("To move", turn), field("Move number", no, "The floor drops after Black's move 12"), field("The floor drops", fall, "The same as the move number, counted in plies")),
-    el("div.row", {}, el("span.small.muted", {}, "Castling"), ...[["K", "White O-O"], ["Q", "White O-O-O"], ["k", "Black O-O"], ["q", "Black O-O-O"]].map(([c, t]) => el("label.tick", {}, rights[c], t))),
+    el("div.fields", {}, ...[["White may castle", "KQ"], ["Black may castle", "kq"]].map(([t, both]) => el("div.row", {}, el("span.small.muted", {}, t),
+      ...[...both].map((c, i) => el("label.tick", {}, rights[c], i ? "O-O-O" : "O-O"))))),
     verdict, el("div.row", {}, use, el("button", { onclick: () => { edit = null; restart(); draw(); } }, "Cancel")));
   no.addEventListener("input", () => drawEdit());
   turn.addEventListener("change", () => drawEdit());
@@ -679,7 +681,8 @@ export function makeAnalyse(app, root) {
     const b = placed(), n = Math.min(12, Math.max(1, Number(no.value) || 1)), left = k => (12 - k) * 2 + (turn.value === "w" ? 2 : 1);
     for (const x of [...palette.children, erase]) { const is = (x.dataset.p || "x") === edit.piece; x.classList.toggle("on", is); x.setAttribute("aria-pressed", is); }
     for (const c in rights) { const [k, K, r, Q] = NEEDS[c]; rights[c].disabled = dropped() || b[k] !== K || b[r] !== Q; }
-    fall.replaceChildren(...Array.from({ length: 12 }, (_, i) => el("option", { value: i + 1 }, left(i + 1) === 1 ? "after this ply" : `in ${left(i + 1)} plies`)), el("option", { value: 13 }, "has dropped"));
+    if (fall.dataset.turn !== turn.value) fall.replaceChildren(...Array.from({ length: 12 }, (_, i) => el("option", { value: i + 1 }, left(i + 1) === 1 ? "after this ply" : `in ${left(i + 1)} plies`)), el("option", { value: 13 }, "has dropped"));
+    fall.dataset.turn = turn.value;
     fall.value = dropped() ? 13 : n;
     app.stage({ pos: { board: b, legal: [], dropped: dropped(), check: null, result: null, turn: turn.value, countdown: dropped() ? 0 : left(n) }, edit: {
       down(s) {
@@ -695,6 +698,7 @@ export function makeAnalyse(app, root) {
   function reason(error, b) {
     const kings = c => b.filter(p => p === c).length, side = turn.value === "w" ? ["White", "Black"] : ["Black", "White"];
     for (const [c, name] of [["K", "White"], ["k", "Black"]]) if (kings(c) !== 1) return kings(c) ? `${name} has ${kings(c)} kings. Each side needs one.` : `${name} has no king.`;
+    if (!error) return "";
     if (/side not to move is in check/.test(error)) return `${side[1]}'s king is in check, but it is ${side[0]}'s turn.`;
     if (/pawn on rank/.test(error)) return "A pawn cannot stand on rank 1 or 8.";
     const t = error.replace(/^(not a position: )?FEN /, "");
@@ -708,7 +712,7 @@ export function makeAnalyse(app, root) {
     const n = ++mine.asked;
     let bad = "", p = null;
     if (!/^[1-9]\d*$/.test(no.value.trim())) bad = "The move number must be 1 or more.";
-    else try { p = await api("position", { fen: f }); } catch (e) { bad = reason(e.message, b); }
+    else if (!(bad = reason("", b))) try { p = await api("position", { fen: f }); } catch (e) { bad = reason(e.message, b); }
     if (edit !== mine || n !== mine.asked) return;       // the position changed meanwhile
     use.disabled = !!bad;
     verdict.classList.toggle("bad", !!bad);
