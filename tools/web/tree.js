@@ -48,6 +48,7 @@ export class Tree {
           else n[k] = k === "comment" && n[k] && n[k] !== x[k] ? n[k] + " " + x[k] : x[k];
         }
         for (const v of x.vars || []) lay(v, up);
+        first(up);
       }
     };
     if (comment) this.root.comment = comment;
@@ -101,6 +102,7 @@ export class Tree {
     if (!node.up) return;
     if (this.path().includes(node)) this.at = node.up;
     node.up.kids = node.up.kids.filter(k => k !== node);
+    first(node.up);
     this.box = null;
   }
 
@@ -113,6 +115,7 @@ export class Tree {
   promote(node, all = false) {
     for (let b; (b = this.branch(node));) {
       b.up.kids = [b, ...b.up.kids.filter(k => k !== b)];
+      first(b.up);
       this.box = null;
       if (!all) return;
     }
@@ -156,6 +159,9 @@ export class Tree {
       if (cur) { cur.classList.add("cur"); cur.setAttribute("aria-current", "true"); }
       box.cur = cur;
       stop(box, cur || (box.nodes[0] && box.nodes[0].line));
+      // a new list after a change of another move: Tab and the arrows go on from that move
+      const was = old && old !== box && old.stop && old.stop.node;
+      if (was && old.cur && old.cur.node === this.at && box.nodes.includes(was)) stop(box, was.line);
       if (cur && box.more) cur.after(box.more); else if (box.more) box.more.remove();
     }
     // a page puts the list in again each time, and an element that was away has lost the focus
@@ -255,6 +261,15 @@ export class Tree {
     box.addEventListener("scroll", () => { box.top = box.scrollTop; }, { passive: true });
     return box;
   }
+}
+
+// Only a variation has a comment before its first move. When it becomes the line, that comment
+// belongs to the move before it: a PGN file cannot say it in another way.
+function first(up) {
+  const k = up.kids[0];
+  if (!k || !k.before) return;
+  up.comment = up.comment ? up.comment + " " + k.before : k.before;
+  delete k.before;
 }
 
 // one move of the list can be reached with Tab

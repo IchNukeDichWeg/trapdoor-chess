@@ -233,6 +233,15 @@ def handlers(c):
     g = c("/api/import", {"text": shuffle})["games"][0]
     check("a game stops at the third repetition", len(g["moves"]) == 8 and "5. e4 comes after the end" in g["error"], g)
     check("and the server shows its end", c("/api/position", {"moves": g["moves"]})["result"] == "1/2-1/2")
+    def places(text, **more):
+        r = c("/api/import", {"text": text}, **more)
+        text = text.replace("\r\n", "\n")
+        return [text[p["at"]:][:len(p["token"])] == p["token"] and text[:p["at"]].count("\n") + 1
+                for p in (r["games"][0]["problems"] if "games" in r else [r["problem"]])]
+    got = [places(t) for t in ("e4 e5 Nf3 Nc6\nNf3 a6", "\n\n1. e4 e5 (1... Nc6\n2. Nc6) 2. Nc3 *", '\ufeff [White "Nd6 \U0001f600"]\r\n\r\n1. e4 {Nd6}\r\nNd6 *',
+                               "1. e4 word\n2. x d4 *", "1. e4 (1. d4\n(1. c4 e5 2. e4 *", "position startpos moves e2e4 e7e5 e7e5")]
+    check("the place of a problem", got == [[2], [4], [4], [1, 1], [2], [1]], got)
+    check("also when nothing could be read", places("\n1. (1. d4) Ke2 *", code=400) == [2])
     g = c("/api/import", {"text": "position startpos moves e2e4"})["games"][0]
     check("a UCI line has a tree too", show(g["tree"]["line"]) == "e4", g)
 

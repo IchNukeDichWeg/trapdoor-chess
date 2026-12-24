@@ -21,7 +21,7 @@ export async function api(path, body) {
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch { throw new Error("No answer from the server. Start tools/play.py again, then try once more."); }
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || `The server answered with error ${r.status}.`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered with error ${r.status}.`), { problem: j.problem });
   return j;
 }
 

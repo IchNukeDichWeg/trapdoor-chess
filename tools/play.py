@@ -115,6 +115,14 @@ def parse(data):
     return req
 
 
+class Unread(ValueError):
+    """A text that could not be read. problem says where, as read_tree of pgn.py does, or None."""
+
+    def __init__(self, text, problem=None):
+        super().__init__(text)
+        self.problem = problem
+
+
 # ---- the engine -------------------------------------------------------------------------
 
 class Engine:
@@ -775,13 +783,16 @@ def make_handler(lab, play, analysis, lots):
                 "result": tree["result"], "error": err, "tree": tree, "problems": problems}
 
     def import_text(req):
-        """A FEN, a PGN with any number of games, or a UCI position line."""
+        """A FEN, a PGN with any number of games, or a UCI position line. The places of the problems
+        in the first game are places in the whole text."""
         if one := req.get("game"):          # a game of a file that was opened before
             return {"games": [read_game(one["headers"], str(one["text"]))]}
         text = req.get("text") or ""
         if not isinstance(text, str):
             raise ValueError("text is not a text")
-        text = text.lstrip("\ufeff").strip()
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        before = len(text) - len(text.lstrip("\ufeff").lstrip())
+        text = text[before:].rstrip()
         first = text.split("\n")[0].split()
         if first[:1] == ["position"]:
             first = first[1:]
@@ -789,20 +800,23 @@ def make_handler(lab, play, analysis, lots):
             first = first[1:]
         words = first
         cut = words.index("moves") if "moves" in words else len(words)
-        if words[:1] == ["startpos"] or (words and words[0].count("/") == 7):
+        bare = words[:1] == ["startpos"] or bool(words) and words[0].count("/") == 7       # no headers to show
+        if bare:
             fen = lab.fen(None if words[0] == "startpos" else " ".join(words[:cut]))
-            moves = words[cut + 1:]
-            lab.walk(fen, moves)
-            tree, _, problems = pgn.read_tree(fen, " ".join(moves))
-            return {"games": [{"headers": {}, "fen": fen, "moves": moves, "error": None, "tree": tree,
-                               "problems": problems}]}
-        games = pgn.split_games(text)
-        if not games:
+            games = [({"FEN": fen}, text.split("\n")[0].partition("moves")[2])]
+        else:
+            games = pgn.split_games(text)
+        if not games or not games[0][0] and not pgn.MOVE_TEXT.search(text):
             raise ValueError("There is no FEN and no PGN in this text.")
         # only the first one now: a file with 2,000 games would take minutes
         out = [read_game(*games[0])] + [{"headers": heads, "text": body} for heads, body in games[1:]]
-        if len(out) == 1 and out[0]["error"] and not out[0]["moves"]:
-            raise ValueError("No game could be read. " + out[0]["error"])
+        one = out[0]
+        for p in one["problems"]:
+            p["at"] += before + text.find(games[0][1])
+        if len(out) == 1 and one["error"] and not one["moves"]:
+            raise Unread("No game could be read. " + one["error"], next((p for p in one["problems"] if not p["variation"]), None))
+        if bare:
+            one["headers"] = {}
         return {"games": out}
 
     def export(req):
@@ -880,6 +894,8 @@ def make_handler(lab, play, analysis, lots):
                 code, body = 200, call()
             except (ValueError, RuntimeError) as e:
                 code, body = 400, {"error": str(e)}
+                if isinstance(e, Unread):
+                    body["problem"] = e.problem
             except (TypeError, AttributeError, KeyError, IndexError, OverflowError):
                 code, body = 400, {"error": "The server did not understand the request. Load the page again."}
             except Exception:

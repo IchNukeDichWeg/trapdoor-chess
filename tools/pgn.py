@@ -246,17 +246,18 @@ DEEPEST = 60        # variations in variations; JSON and write_tree go down once
 
 
 def tokens(text):
-    """[(kind, text)] of a move text. An open comment without an end goes to the end of its line."""
+    """[(kind, text, where it begins)] of a move text. An open comment without an end goes to the
+    end of its line."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     out, i, last = [], 0, text.rfind("}")
     while i < len(text):
         if text[i] == "{":
             end = text.find("}", i) if i < last else -1
             if end < 0:
-                out.append(("open comment", "{"))
+                out.append(("open comment", "{", i))
                 end = text.find("\n", i)
                 end = len(text) if end < 0 else end
-            out.append(("comment", text[i + 1:end]))
+            out.append(("comment", text[i + 1:end], i))
             i = end + 1
             continue
         k = TOKENS.match(text, i)
@@ -266,9 +267,9 @@ def tokens(text):
         i = k.end()
         if k.lastgroup == "skip":
             if k[0][0] == ";":
-                out.append(("comment", k[0][1:]))
+                out.append(("comment", k[0][1:], k.start()))
         elif k.lastgroup != "gap":
-            out.append((k.lastgroup, k[0]))
+            out.append((k.lastgroup, k[0], k.start()))
     return out
 
 
@@ -294,7 +295,7 @@ def note(node, text):
 class Line:
     """A line that is being read."""
 
-    def __init__(self, pos, keys, up=None, closed=True):
+    def __init__(self, pos, keys, up=None, closed=True, begin=0):
         self.pos, self.keys, self.up, self.closed = pos, keys, up, closed
         self.depth = up.depth + 1 if up else 0
         self.nodes, self.nags, self.first = [], [], []
@@ -302,6 +303,8 @@ class Line:
         self.half = ""              # b2=Q, which waits for the move of the queen
         self.doubt = ""             # a word that was no move; the next number tells if one is missing
         self.skip = 0               # after an error: how many ( have to close
+        self.begin = begin          # where the ( stands
+        self.waits = 0              # where half or doubt stands
 
     def place(self):
         return f"{self.pos.fullmove}{'.' if self.pos.turn == td.WHITE else '...'}"
@@ -313,7 +316,8 @@ class Line:
 
 def read_tree(fen, text, ended=None, variations=True):
     """(tree, error or None, problems). error is what stopped the main line; the moves before it
-    count. problems has everything that was not read, as {"move", "token", "text", "variation"}.
+    count. problems has everything that was not read, as {"move", "token", "text", "variation", "at"};
+    at: where in text the token begins.
     ended(pos, keys) can say that the game is over before the text is; with variations=False there
     are only the moves of the main line."""
     pos = td.Position(fen)
@@ -324,24 +328,26 @@ def read_tree(fen, text, ended=None, variations=True):
     if not variations:
         toks = [t for t in toks if t[0] != "comment"]
     unclosed = []           # the ( without a )
-    for i, (kind, _) in enumerate(toks):
+    for i, (kind, _, _) in enumerate(toks):
         if kind == "open":
             unclosed.append(i)
         elif kind == "close" and unclosed:
             unclosed.pop()
     unclosed = set(unclosed)
+    here = 0                # where the token that is read now begins
 
-    def problem(token, why, line):
+    def problem(token, why, line, where=None):
         token = token[:40]
         said = f"{line.place()} {token} {why}"
-        if len(problems) < 50:
-            problems.append({"move": line.place(), "token": token, "text": said, "variation": line.up is not None})
+        if len(problems) < 50 or line.up is None:
+            problems.append({"move": line.place(), "token": token, "text": said, "variation": line.up is not None,
+                             "at": here if where is None else where})
         return said
 
-    def stop(token, why):
+    def stop(token, why, where=None):
         """This line ends here. True if there is nothing more to read."""
         nonlocal error
-        said = problem(token, why, at)
+        said = problem(token, why, at, where)
         if at.up is None:
             error = said
             return True
@@ -360,13 +366,13 @@ def read_tree(fen, text, ended=None, variations=True):
         line = at
         while line.up and not line.closed:
             if line.up.fits(number):
-                problem("(", "begins a variation that has no end", line)
+                problem("(", "begins a variation that has no end", line, line.begin)
                 while at is not line.up:
                     leave()
                 return
             line = line.up
 
-    for i, (kind, t) in enumerate(toks):
+    for i, (kind, t, here) in enumerate(toks):
         if at.skip:
             if kind == "number" and at.skip == 1 and not at.closed:
                 back(t)
@@ -378,7 +384,7 @@ def read_tree(fen, text, ended=None, variations=True):
                     leave()
             continue
         if at.half and kind in ("open", "close", "result"):
-            if stop(at.half, "needs the move of the new piece"):
+            if stop(at.half, "needs the move of the new piece", at.waits):
                 break
             at.skip += kind == "open"
             if kind == "close":
@@ -398,7 +404,7 @@ def read_tree(fen, text, ended=None, variations=True):
             (at.nodes[-1].setdefault("nags", []) if at.nodes and not at.half else at.nags).append(n)
         elif kind == "number":
             if at.doubt and not at.fits(t):
-                if stop(at.doubt, "is not a move"):
+                if stop(at.doubt, "is not a move", at.waits):
                     break
                 if not at.closed:
                     back(t)
@@ -409,11 +415,11 @@ def read_tree(fen, text, ended=None, variations=True):
         elif kind == "open":
             if variations and at.before and at.depth < DEEPEST:
                 p, keys = at.before
-                at = Line(p, keys, at, i not in unclosed)
+                at = Line(p, keys, at, i not in unclosed, here)
             else:           # nothing to replace, or too deep: over it
                 if variations:
                     problem("(", "has too many variations around it" if at.before else "comes before a move", at)
-                at = Line(at.pos, at.keys, at, i not in unclosed)
+                at = Line(at.pos, at.keys, at, i not in unclosed, here)
                 at.skip = 1
         elif kind == "close":
             if at.up:
@@ -423,13 +429,13 @@ def read_tree(fen, text, ended=None, variations=True):
         elif kind == "result":
             if at.up is None:
                 tree["result"] = t
-                rest = next((x for k, x in toks[i + 1:] if k == "word" and re.search(r"\d|O-O", x)), None)
-                for k, x in toks[i + 1:]:
+                rest = next(((x, n) for k, x, n in toks[i + 1:] if k == "word" and re.search(r"\d|O-O", x)), None)
+                for k, x, _ in toks[i + 1:]:
                     if k == "comment" and rest is None:
                         note(at.nodes[-1] if at.nodes else tree, x)
                 if rest:
                     error = "There is more text after the result. It was not read."
-                    problems.append({"move": at.place(), "token": rest, "text": error, "variation": False})
+                    problems.append({"move": at.place(), "token": rest[0], "text": error, "variation": False, "at": rest[1]})
                 break
         elif kind == "stray" or kind == "open comment":
             problem(t, "is a comment without an end" if t == "{" else "has no beginning", at)
@@ -459,7 +465,7 @@ def read_tree(fen, text, ended=None, variations=True):
                 while line.up and not line.closed and not find(line.pos, word):
                     line = line.up
                 if line is not at and (hit := find(line.pos, word)):
-                    problem("(", "begins a variation that has no end", at)
+                    problem("(", "begins a variation that has no end", at, at.begin)
                     while at is not line:
                         leave()
                     over = ended and ended(at.pos, at.keys)
@@ -468,17 +474,17 @@ def read_tree(fen, text, ended=None, variations=True):
                 k = PLACE.match(plain(word))
                 if k and not k[3] and not at.half and not over \
                         and in_place(at.pos, td.parse_sq(k[1]), td.PIECE_CHARS.index(k[2].lower())):
-                    at.half, at.nags = word, at.nags + nags
+                    at.half, at.nags, at.waits = word, at.nags + nags, here
                     continue
                 if not over and not at.half and not re.search(r"\d|O-O", plain(word)):
                     problem(word, "is not a move", at)      # a word outside the comments
-                    at.doubt = word
+                    at.doubt, at.waits = word, here
                     continue
                 if over or at.pos.result or not at.pos.legal_children():
                     why = "comes after the end of the game"
                 else:
                     why = "is not a legal move"
-                if stop(at.half or word, why):
+                if stop(at.half or word, why, at.waits if at.half else here):
                     break
                 continue
             m, child = hit
@@ -500,9 +506,9 @@ def read_tree(fen, text, ended=None, variations=True):
                 at.keys = at.keys + [child.rep_key()]
     else:
         if at.half and not at.skip:
-            stop(at.half, "needs the move of the new piece")
+            stop(at.half, "needs the move of the new piece", at.waits)
         if at.up and not at.skip:
-            problem("(", "begins a variation that has no end", at)
+            problem("(", "begins a variation that has no end", at, at.begin)
     while at.up:
         leave()
     todo = [tree["line"]]
