@@ -89,7 +89,7 @@ export function makeAnalyse(app, root) {
 
   // position and files ---------------------------------------------------------------------
   const fen = el("input.mono", { type: "text", readOnly: true, "aria-label": "FEN of this position", onclick: e => e.target.select() });
-  const pgnText = async () => (await api("pgn", { fen: tree.start.start, moves: tree.main().map(n => n.uci), headers })).pgn;
+  const pgnText = async () => (await api("pgn", { tree: tree.data(), headers })).pgn;
   const playFrom = el("button", { onclick: guard(() => app.pages.play.from({ start: tree.start.start, moves: tree.moves(), fen: fen.value })) }, "Play from here");
   const simFrom = el("button", { onclick: guard(() => app.pages.simulate.from(fen.value)) }, "Simulate from here");
   const out = el("div.card", {}, el("div.row", {}, playFrom, simFrom, del),
@@ -206,6 +206,7 @@ export function makeAnalyse(app, root) {
     if (!await load(g, true)) return;
     drawPicker();
     if (g.error) complain(g.moves.length ? `The game was read up to an error: ${g.error}.` : `This game could not be read: ${g.error}.`, source, g.error);
+    else if ((g.problems || []).length) complain(`${g.problems[0].text}.`.replace(/\.\.$/, ".") + " The rest of the game was read.", source);
   }
 
   function drawPicker() {
@@ -226,7 +227,7 @@ export function makeAnalyse(app, root) {
 
   async function load(g, fromFile = false) {
     const mine = fromFile ? opened : ++opened;
-    const t = await Tree.of(g.fen, g.moves);
+    const t = await Tree.of(g.tree || g.fen, g.moves);
     if (mine !== opened) return false;           // another game was opened meanwhile
     if (g.moves.length) t.at = t.root;
     clearTimeout(timer);
@@ -390,8 +391,9 @@ export function makeAnalyse(app, root) {
     const box = tree.list(guard(go), n => {
       const k = line.indexOf(n), g = k >= 0 && grade(loss(k + 1));
       return g ? el("span." + g[1], { title: `${g[1]}: gave away ${percent(loss(k + 1))} of the expected score` }, g[2]) : null;
-    });
-    list.replaceChildren(any ? box : el("div.small.muted", {}, "Move a piece on the board, or open a game below."));
+    }, guard(moved));
+    const shown = any ? box : el("div.small.muted", {}, "Move a piece on the board, or open a game below.");
+    if (list.firstChild !== shown) list.replaceChildren(shown);
     if (tree.at === listAt) box.scrollTop = top; else keepInView(box);
     listAt = tree.at;
     if (focus) { const c = box.querySelector(".cur"); if (c && c.tabIndex >= 0) c.focus({ preventScroll: true }); }

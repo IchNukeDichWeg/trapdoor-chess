@@ -2,13 +2,6 @@
 /* the two marks below a blunder, readable as text on the panel of each theme */
 :root { --slip: #7a5c00; --mistake: #a04700; }
 [data-theme=dark] { --slip: #dcbf58; --mistake: #eba05f; }
-.moves { max-height: 250px; overflow-y: auto; font-size: 14px; line-height: 1.75; }
-.moves .no { color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
-.moves .mv { padding: 1px 5px; border-radius: 4px; cursor: pointer; }
-.moves .mv:hover { background: var(--panel2); }
-.moves .mv.cur { background: var(--accent); color: var(--on-accent); }
-.moves .var { display: block; margin-left: 14px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-size: 13px; }
-.moves .drop { display: block; color: var(--danger); font-size: 12px; border-top: 1px dashed #e0655f66; margin: 5px 0; padding-top: 2px; }
 .mv .inaccuracy { color: var(--slip); } .mv .mistake { color: var(--mistake); font-weight: 600; } .mv .blunder { color: var(--danger); font-weight: 700; }
 .mv.cur span { color: inherit !important; }
 .pvline { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 21px; }

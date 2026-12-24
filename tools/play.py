@@ -624,22 +624,21 @@ class Lots:
 
 def make_handler(lab, play, analysis, lots):
     def read_game(heads, body):
+        # what ends a game although there are legal moves, as in Lab.over
+        def ended(pos, keys):
+            return keys.count(keys[-1]) >= 3 or pos.halfmove >= 100 or insufficient(pos)
         try:
-            fen = lab.fen(heads.get("FEN"))
-            moves, result, err = pgn.read_moves(fen, body)
-            try:
-                lab.walk(fen, moves)
-            except ValueError as e:     # moves after the end of the game
-                moves, err = [], str(e)
+            tree, err, problems = pgn.read_tree(lab.fen(heads.get("FEN")), body, ended)
         except ValueError as e:
-            fen, moves, result, err = td.START_FEN, [], None, str(e)
-        return {"headers": heads, "fen": fen, "moves": moves, "result": result, "error": err}
+            tree, err, problems = {"fen": td.START_FEN, "line": [], "result": None}, str(e), []
+        return {"headers": heads, "fen": tree["fen"], "moves": [n["uci"] for n in tree["line"]],
+                "result": tree["result"], "error": err, "tree": tree, "problems": problems}
 
     def import_text(req):
         """A FEN, a PGN with any number of games, or a UCI position line."""
         if one := req.get("game"):          # a game of a file that was opened before
             return {"games": [read_game(one["headers"], str(one["text"]))]}
-        text = str(req.get("text", "")).strip()
+        text = str(req.get("text", "")).lstrip("\ufeff").strip()
         first = text.split("\n")[0].split()
         if first[:1] == ["position"]:
             first = first[1:]
@@ -651,7 +650,9 @@ def make_handler(lab, play, analysis, lots):
             fen = lab.fen(None if words[0] == "startpos" else " ".join(words[:cut]))
             moves = words[cut + 1:]
             lab.walk(fen, moves)
-            return {"games": [{"headers": {}, "fen": fen, "moves": moves, "error": None}]}
+            tree, _, problems = pgn.read_tree(fen, " ".join(moves))
+            return {"games": [{"headers": {}, "fen": fen, "moves": moves, "error": None, "tree": tree,
+                               "problems": problems}]}
         games = pgn.split_games(text)
         if not games:
             raise ValueError("no FEN and no PGN in this text")
@@ -662,12 +663,12 @@ def make_handler(lab, play, analysis, lots):
         return {"games": out}
 
     def export(req):
-        fen, moves = lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []]
-        lab.walk(fen, moves)
+        """The PGN of a tree as /api/import gives it, or of a FEN and moves."""
+        tree = req.get("tree") or {"fen": req.get("fen"), "line": [{"uci": str(m)} for m in req.get("moves") or []]}
         heads = {str(k): str(v) for k, v in (req.get("headers") or {}).items() if re.fullmatch(r"\w+", str(k))}
         for own in ("FEN", "SetUp", "Variant"):
             heads.pop(own, None)
-        return {"pgn": pgn.write_game(heads, fen, moves)}
+        return {"pgn": pgn.write_tree(heads, {**tree, "fen": lab.fen(tree.get("fen"))})}
 
     def position(req):
         return lab.describe(lab.fen(req.get("fen")), [str(m) for m in req.get("moves") or []])
