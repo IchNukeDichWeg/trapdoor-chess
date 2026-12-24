@@ -7,6 +7,7 @@ browser: notation, positions from outside, the clocks, analysis, review, simulat
 import http.client
 import io
 import json
+import multiprocessing
 import os
 import random
 import signal
@@ -110,6 +111,9 @@ def outside(c):
     c("/api/play/new", {"net": "/etc/passwd"}, 400)
     c("/api/play/new", {"threads": 100000}, 400)
     c("/api/play/new", {"clock": {"base": "nan"}}, 400)
+    c("/api/play/new", {"nodes": True}, 400)
+    got = [c("/api/play/new", {"nodes": 10**400}, 400)["error"][-35:], c("/api/play/new", {"fen": "8/" * 1000}, 400)["error"]]
+    check("messages for big values", got[0].endswith("is not between 1 and 1e+12") and got[1] == "this is not a FEN", got)
     for path in ("/../play.py", "/..%2fplay.py", "/play.py", "/style.py"):
         c(path, code=404)
     check("the pages", all(c(p) for p in ("/", "/app.js", "/style.css")))
@@ -155,7 +159,7 @@ def files(c, server):
             play.WEB = web
     codes = [ask("GET", "/api/play/new")[0], ask("POST", "/api/play", "{}")[0], ask("PUT", "/", "abc")[0], ask("DELETE", "/api/play")[0],
              ask("POST", "/nothing", "{}")[0], ask("POST", "/api/position", "{")[0], ask("POST", "/api/position", "[1]")[0],
-             ask("POST", "/api/position", "[" * 100000)[0], ask("POST", "/api/play/new", "{}", Origin="http://x.example")[0], ask("GET", "/api/info")[0]]
+             ask("POST", "/api/position", "[" * 1000000)[0], ask("POST", "/api/play/new", "{}", Origin="http://x.example")[0], ask("GET", "/api/info")[0]]
     check("wrong methods and bodies get an answer", codes == [405, 405, 405, 405, 404, 400, 400, 400, 403, 200], codes)
     check("all on one connection", con.sock is sock)
     code, h, _ = ask("POST", "/api/import", b"x" * (play.MAX_BODY + 1))
@@ -164,8 +168,11 @@ def files(c, server):
     def raw(text):
         with socket.create_connection(("127.0.0.1", c.port), timeout=5) as s:
             s.sendall(text.replace("HOST", f"Host: 127.0.0.1:{c.port}").encode())
-            return s.recv(100).split(b" ")[1:2]
-    got = [raw(f"POST /api/play/new HTTP/1.1\r\nHOST\r\n{x}\r\n\r\n") for x in
+            s.shutdown(socket.SHUT_WR)
+            return b"".join(iter(lambda: s.recv(1 << 16), b""))
+    got = raw("HEAD / HTTP/1.1\r\nHOST\r\n\r\n")
+    check("no text after the head", got.endswith(b"\r\n\r\n") and got.count(b"\r\n\r\n") == 1, got[-200:])
+    got = [raw(f"POST /api/play/new HTTP/1.1\r\nHOST\r\n{x}\r\n\r\n").split(b" ")[1:2] for x in
            ("Content-Length: -5", "Content-Length: abc", "Transfer-Encoding: chunked")]
     check("a request without a length", got == [[b"411"]] * 3, got)
     # a page that is loaded again during a request: no traceback in the terminal
@@ -175,7 +182,9 @@ def files(c, server):
         for _ in range(20):
             s = socket.create_connection(("127.0.0.1", c.port))
             s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-            s.sendall(f"GET /style.css HTTP/1.1\r\nHost: 127.0.0.1:{c.port}\r\n\r\n".encode() * 20)
+            s.sendall(f"GET /style.css HTTP/1.1\r\nHost: 127.0.0.1:{c.port}\r\n\r\n".encode() * 200)
+            if _ % 2:           # in the middle of an answer; the others before the first one
+                s.recv(1)
             s.close()
         time.sleep(0.3)
         text = sys.stderr.getvalue()
@@ -370,7 +379,7 @@ def crashes(c, server):
         E.read = broken
         c("/api/play/new", {"color": "b", "depth": 2})
         s = c.until("/api/play", over, 3)
-        check(f"the engine gives {what}: an error", s["error"] and not s["moves"], s)
+        check(f"the engine gives {what}: an error", s["error"] and not s["moves"] and (what != "no move" or what in s["error"]), s)
     E.read = read
 
     old, play.HANG = play.HANG, 0.3
@@ -436,7 +445,7 @@ def pages(c, server):
         t.start()
         time.sleep(0.1)
         t0 = time.monotonic()
-        got = threading.Thread(target=c, args=("/api/play",), daemon=True)
+        got = threading.Thread(target=c, args=("/api/position", {"moves": ["a2a4", "a7a5", "b2b4"]}), daemon=True)
         got.start()
         got.join(2)
         took = time.monotonic() - t0
@@ -470,7 +479,7 @@ def ends(engine):
             c("/api/play/new", {"color": "b", "movetime": 60000})
             c("/api/analysis/live", {})
             c("/api/sim/start", {"games": 9, "workers": 2, "movetime": 5000, "vary": 0})
-            time.sleep(0.5)
+            time.sleep(0.1 if name == "Ctrl-C" else 0.5)        # while the workers start, and while they play
             before = len(left(p.pid))
             how(p)
             p.wait(8)
@@ -478,7 +487,7 @@ def ends(engine):
             while (rest := left(p.pid)) and time.monotonic() < end:
                 time.sleep(0.05)
             err = p.stderr.read() if not rest and name != "a kill" else ""
-            check(f"{name} ends all {before} processes, quietly", before > 5 and not rest and not err, (rest, err[-300:]))
+            check(f"{name} ends all {before} processes, quietly", before > 3 and not rest and not err, (rest, err[-300:]))
         finally:
             for pid in left(p.pid):
                 os.kill(pid, signal.SIGKILL)
@@ -588,6 +597,16 @@ def simulation(c, lots):
         bad += bool(err) or result != heads["Result"] or (over[0] if over else None) != result
     check("their PGN ends with the same results in the oracle", len(games) == 12 and not bad, bad)
     c("/api/sim/start", {"games": 500, "workers": 2, "movetime": 20, "vary": 0})
+    first = {p.pid for p in multiprocessing.active_children()}
+    for _ in range(20):         # Ctrl-C reaches the workers too, also while they start
+        for pid in first:
+            try:
+                os.kill(pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.02)
+    now = {p.pid for p in multiprocessing.active_children()}
+    check("a worker leaves Ctrl-C to the server", len(first) == 2 and now == first, (first, now))
     t = time.monotonic()
     c("/api/sim/stop", {})
     s = c.until("/api/sim", lambda s: not s["running"])
