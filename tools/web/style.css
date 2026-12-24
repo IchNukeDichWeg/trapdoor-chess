@@ -31,6 +31,7 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; bac
 /* text: 13 for hints and labels, 14 for controls and tables, 15 for text, 16 for headings, 20 for the state of the game */
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.3; }
 h1 { font-size: 16px; white-space: nowrap; }
+h1 img { margin-right: 9px; vertical-align: -4px; }
 h2 { font-size: 16px; }
 h3 { font-size: 14px; }
 .muted { color: var(--muted); }
