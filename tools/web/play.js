@@ -10,9 +10,10 @@ const SIDES = [["w", "White"], ["b", "Black"], ["r", "Random"]];
 // minutes + seconds per move, as on chess sites; the server counts in seconds
 const TIMES = [["60+0", "1 + 0"], ["60+1", "1 + 1"], ["180+0", "3 + 0"], ["180+2", "3 + 2"], ["300+0", "5 + 0"],
   ["300+3", "5 + 3"], ["600+5", "10 + 5"], ["900+10", "15 + 10"], ["own", "Custom"], ["none", "No clock"]];
-// steps by node limit. No Elo was measured for them, so none is named
-const LEVELS = [["", "Full"], ["100000", "Strong"], ["20000", "Medium"], ["5000", "Light"],
-  ["1000", "Weak"], ["200", "Very weak"], ["30", "Weakest"], ["own", "Custom"]];
+// LEVELS in tools/play.py says what they are; docs/results.md, how far apart
+const LEVELS = [..."123456789", "10"].map(n => ["L" + n, n]).concat([["", "Full"], ["own", "Custom"]]);
+// the names of the levels until v1.3.3, by their limit of positions, as this browser kept them
+const OLD = { 30: "L3", 200: "L5", 1000: "L6", 5000: "L8", 20000: "L9", 100000: "L10" };
 const WORTH = { q: 9, r: 5, b: 3, n: 3, p: 1, k: 0 };
 const grouped = n => Number(n).toLocaleString("en-US");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -47,13 +48,17 @@ export function makePlay(app, root) {
   // the form ------------------------------------------------------------------------------
   const color = choice("side", "You play", SIDES, "w", 3);
   const time = choice("time", "Time", TIMES, "180+2", 5);
-  const level = choice("level", "Engine strength", LEVELS, "", 4);
+  const level = choice("level", "Engine strength", LEVELS, "", 6);
   const base = numberField({ value: "5" }), inc = numberField({ value: "3" });
   const move = numberField({ value: "1" });
   const odds = el("input", { type: "checkbox" }), ebase = numberField({ value: "0.5" }), einc = numberField({ value: "0" });
   const E = app.engineFields(["nodes", "depth", "net", "threads", "hash"], { nodes: "Positions per move", depth: "Depth" });
   const showEval = el("input", { type: "checkbox" });
   const start = numberField({ inputMode: "text", placeholder: "Normal start" });
+  try {
+    const old = JSON.parse(localStorage.getItem("play"));
+    if (old && OLD[old.level]) localStorage.setItem("play", JSON.stringify({ ...old, level: OLD[old.level] }));
+  } catch { /* a new browser, or a private window */ }
   remember("play", { color, time, base, inc, move, odds, ebase, einc, level, showEval, ...E.inputs });
 
   const own = el("div.fields", {}, field("Minutes", base), field("Extra seconds per move", inc));
@@ -83,7 +88,7 @@ export function makePlay(app, root) {
   const shape = () => {
     const t = time.value, clock = t !== "none", n = level.value;
     own.hidden = t !== "own";
-    fixed.hidden = clock;
+    fixed.hidden = clock || n[0] === "L";       // a level has its own limit
     oddsRow.hidden = !clock;
     oddsFields.hidden = !odds.checked || !clock;
     limits.hidden = n !== "own";
@@ -91,9 +96,11 @@ export function makePlay(app, root) {
     timeHint.textContent = !clock ? "Take all the time you want."
       : (t === "own" ? "" : `${plural(b / 60, "minute")} each${i === "0" ? "" : ", plus " + plural(i, "second") + " for every move"}. `)
       + (n === "" ? "The engine plans its own time: more in the opening, less after the drop." : "");
+    const at = Number(n.slice(1)), nodes = app.info.levels[at];
     levelHint.textContent = n === "" ? "It thinks as long as its time allows."
       : n === "own" ? "Fewer positions or less depth make it weaker. Depth counts half-moves: one move by one side. Empty means no limit."
-      : `It looks at no more than ${grouped(n)} positions for each move.`;
+      : nodes ? `It looks at no more than ${grouped(nodes)} positions for each move, and more in its first moves, which are not always the same.`
+      : ["For your first games. It makes many big mistakes.", "It makes big mistakes often.", "It makes a mistake now and then.", "It makes small mistakes."][at - 1] + " It looks only one move ahead and varies all its moves.";
     const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "neural net",
       !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "memory",
       start.value.trim() && "start position"].filter(Boolean);
@@ -164,12 +171,13 @@ export function makePlay(app, root) {
     const t = time.value, req = { color: color.value === "r" ? (Math.random() < 0.5 ? "w" : "b") : color.value, net: E.inputs.net.value,
       threads: amount(E.inputs.threads, "Threads", Math.min(128, app.info.cores)), hash: amount(E.inputs.hash, "Memory", app.info.max_hash),
       fen: start.value.trim() };
-    if (t === "none") req.movetime = Math.round(number(move, "Engine seconds per move", 0.01, 600, 1000));
+    if (t === "none" && level.value[0] === "L") { /* its own limit */ }
+    else if (t === "none") req.movetime = Math.round(number(move, "Engine seconds per move", 0.01, 600, 1000));
     else if (t === "own") req.clock = { base: number(base, "Minutes", 0.01, 600, 60), inc: number(inc, "Extra seconds per move", 0, 600) };
     else { const [b, i] = t.split("+"); req.clock = { base: Number(b), inc: Number(i) }; }
     if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine extra seconds per move", 0, 600) };
     if (level.value === "own") Object.assign(req, { nodes: amount(E.inputs.nodes, "Positions per move", 1e12), depth: amount(E.inputs.depth, "Depth", 100) });
-    else req.nodes = level.value;
+    else if (level.value) req.level = level.value.slice(1);
     if (req.fen) {
       let p;
       try { p = await api("position", { fen: req.fen }); } catch (e) { throw bad(start, "Start position: " + dot(e.message)); }
@@ -345,6 +353,7 @@ export function makePlay(app, root) {
 
   function handicap(g = G) {
     const s = g.settings, out = [];
+    if (s.level) out.push(`level ${s.level} of ${LEVELS.length - 2}`);
     if (s.nodes) out.push(grouped(s.nodes) + " positions per move");
     if (s.depth) out.push("depth " + s.depth);
     if (s.net && s.net !== "built-in net") out.push(s.net === "no net" ? "no neural net" : s.net);

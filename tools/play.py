@@ -18,6 +18,7 @@ import json
 import math
 import multiprocessing.resource_tracker
 import os
+import random
 import re
 import signal
 import subprocess
@@ -401,6 +402,43 @@ def limits(req):
     return out
 
 
+# The levels of the Play page: the limit of a search, how many of its moves get a random error,
+# and the size of that error (its standard deviation in centipawns). Without it a level played the
+# same game again and again. The error costs little time but much strength where the search is good
+# (3 lines at 100,000 nodes: about 300 Elo), so from level 5 on it is small and only in the first
+# moves, which get the nodes for all their lines. docs/results.md has the steps between the levels.
+Level = collections.namedtuple("Level", "nodes error lines")
+LEVELS = {1: Level(None, 550, 256), 2: Level(None, 280, 256), 3: Level(None, 130, 256), 4: Level(None, 60, 256),
+          5: Level(200, 20, 4), 6: Level(500, 20, 4), 7: Level(1500, 15, 4), 8: Level(5000, 12, 4),
+          9: Level(20000, 10, 4), 10: Level(100000, 8, 4)}
+VARIED = 8              # the moves of levels 5 to 10 that vary
+MATE = 3000             # a mate counts as so many centipawns
+
+
+def plan(level, played):
+    """(go words, lines, error) for the next move of a level that has played so many moves."""
+    nodes, error, lines = LEVELS[level]
+    if nodes is None:
+        return " depth 1", lines, error
+    return (f" nodes {nodes * lines}", lines, error) if played < VARIED else (f" nodes {nodes}", 1, 0)
+
+
+def note(seen, k):
+    """Keep the lines of the last depth only, as move -> info line: a move that dropped out of the
+    best ones still had its old score, often a better one than theirs."""
+    if k[2] in (None, "1"):
+        seen.clear()
+    seen[k[11].split()[0]] = k
+
+
+def choose(seen, error, rng):
+    """The move whose score is the best after a random error, or None. seen: from note()"""
+    def score(u):
+        kind, x = seen[u][3], int(seen[u][4])
+        return (max(-MATE, min(MATE, x)) if kind == "cp" else MATE if x > 0 else -MATE) + rng.gauss(0, error)
+    return max(seen, key=score, default=None)
+
+
 def pace(at, ms):
     """The go words for ms milliseconds. With one legal move the engine answers a movetime at once,
     at depth 1, which is right in a game. But where a score is wanted that one is a guess, and the
@@ -443,14 +481,15 @@ class Play:
         you, engine = time_control(req.get("clock")), None
         if you:
             engine = time_control(req.get("engine_clock")) or you
-        handicap = limits(req)
-        movetime = number(req.get("movetime"), 10, 600000, None if you or handicap else 1000)
+        level = number(req.get("level"), 1, len(LEVELS))
+        handicap = "" if level else limits(req)
+        movetime = number(req.get("movetime"), 10, 600000, None if you or handicap or level else 1000)
         with self.lock:
             self.halt()
             self.id = str(time.time_ns())   # a page names the game it means, see act()
             self.fen, self.moves, self.options = fen, moves, options
             self.you = "b" if req.get("color") == "b" else "w"
-            self.handicap, self.movetime = handicap, movetime
+            self.handicap, self.movetime, self.level = handicap, movetime, level
             self.clock = {"w": you, "b": engine} if self.you == "w" else {"w": engine, "b": you}
             self.left = {c: tc[0] for c, tc in self.clock.items()} if you else None
             self.first = len(moves)     # the game begins here; nobody takes back more
@@ -458,7 +497,7 @@ class Play:
             self.begun = self.left and dict(self.left)      # and of this turn
             self.scores = [None] * len(moves)
             self.forced, self.error, self.paused, self.fresh = None, None, False, True
-            self.settings = {k: req.get(k) for k in ("color", "clock", "engine_clock", "movetime", "nodes", "depth",
+            self.settings = {k: req.get(k) for k in ("color", "clock", "engine_clock", "movetime", "level", "nodes", "depth",
                                                      "net", "threads", "hash")}
             for k, tc in (("clock", you), ("engine_clock", engine)):
                 if req.get(k):
@@ -520,7 +559,11 @@ class Play:
         with self.lock:
             if cancel.is_set():
                 return
+            options, error = self.options, 0
             go = "go" + self.handicap
+            if self.level:
+                words, lines, error = plan(self.level, (len(self.moves) - self.first) // 2)
+                go, options = "go" + words, {**options, "MultiPV": lines}
             if self.left:
                 ms = {c: max(1, int((t - (self.spent() if c == self.turn() else 0)) * 1000)) for c, t in self.left.items()}
                 go += f" wtime {ms['w']} btime {ms['b']} winc {int(self.clock['w'][1] * 1000)}" \
@@ -529,16 +572,23 @@ class Play:
                 go += f" movetime {self.movetime}"
             fen, moves, white = self.fen, list(self.moves), self.turn() == "w"
             fresh, self.fresh = self.fresh, False
-        last = {}
+        seen, last = {}, None
+
+        def on_line(k):
+            nonlocal last
+            note(seen, k)
+            last = k
         try:
-            best = self.engine.search(self.options, fen, moves, go, lambda k: last.update(report(k, white)),
-                                      cancel, fresh)
+            best = self.engine.search(options, fen, moves, go, on_line, cancel, fresh)
+            if error and seen and best:
+                best = choose(seen, error, random)
+                last = seen[best]
             with self.lock:
                 if best is None or cancel.is_set():
                     return
                 self.flag()
                 if not self.over():
-                    self.push(best, last or None)
+                    self.push(best, last and report(last, white))
         except Exception as e:      # whatever it is: without an answer the game would hang
             with self.lock:
                 if not cancel.is_set():
@@ -893,7 +943,7 @@ def make_handler(lab, play, analysis, lots):
                 "headers": sim.heads(g, players(about), about["clock"])}
 
     info = {"name": lab.name, "engines": list(lab.engines), "nets": list(lab.nets), "cores": CORES,
-            "max_hash": MAX_HASH, "start": td.START_FEN}
+            "max_hash": MAX_HASH, "start": td.START_FEN, "levels": {n: x.nodes for n, x in LEVELS.items()}}
     gets = {"/api/info": lambda: info, "/api/play": play.state, "/api/analysis": analysis.state, "/api/sim": lots.state}
     posts = {"/api/position": position, "/api/import": import_text, "/api/pgn": export,
              "/api/play/new": done(play.new, play.state),

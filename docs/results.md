@@ -832,3 +832,29 @@ second row is the speed patches alone:
 No game was lost on time. The speed patches gain most with AVX-512, less with AVX2, and several
 of them do nothing on other processors (docs/hunt2.md has the numbers). No match was played on a
 Mac, so the gain there is not known.
+
+## The levels of the Play page (24.12.2026)
+
+`tools/levels.py`, every level against the one below it, on an Apple M5 Pro. Levels 1 to 4 look one
+move ahead and give the score of every move a random error (550, 280, 130 and 60 centipawns).
+Levels 5 to 10 have a limit of 200 to 100,000 positions, and an error of 8 to 20 centipawns in
+their first 8 moves only. The random mover, "level 0", plays any legal move.
+
+| Level | against | Games | Score | Elo | Different openings |
+|---|---|---|---|---|---|
+| 1 | random moves | 300 | 98.3% | +708 +/- 108 | 299 |
+| 2 | 1 | 300 | 91.3% | +409 +/- 59 | 300 |
+| 3 | 2 | 300 | 91.2% | +405 +/- 60 | 300 |
+| 4 | 3 | 300 | 74.8% | +189 +/- 40 | 298 |
+| 5 | 4 | 300 | 85.5% | +308 +/- 51 | 278 |
+| 6 | 5 | 300 | 82.2% | +265 +/- 44 | 239 |
+| 7 | 6 | 300 | 85.0% | +301 +/- 43 | 219 |
+| 8 | 7 | 300 | 84.7% | +297 +/- 42 | 145 |
+| 9 | 8 | 60 | 78.3% | +223 +/- 72 | 33 |
+| 10 | 9 | 60 | 75.8% | +199 +/- 60 | 38 |
+
+These are games of the levels against each other. They do not say how strong a level is against
+people, and the steps cannot be added up to a rating. The weakest level until v1.3.3 (30 positions
+for each move) was about as strong as an error of 100: it lost 53.5% to 46.5% over 200 games.
+An error in every move costs a stronger level a lot, because the engine has to search several
+moves fully: 100,000 positions with 3 lines scored 14.2% in 60 games against the same number with one.

@@ -62,7 +62,7 @@ const PARTS = [
   ]],
   ["pages", "Pages", () => [
     h("Play"),
-    p("A game against the engine, with or without a clock. You can make the engine weaker, or give it less time than you. "
+    p("A game against the engine, with or without a clock. The engine has ten levels, 1 is the easiest, and its full strength. You can also give it less time than you. "
       + "The clocks start after the first move of each side."),
     h("Analyse"),
     p("Open a game or a position, or move the pieces for both sides. The engine shows its best moves and who stands better. "

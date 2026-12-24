@@ -4,6 +4,7 @@ browser: notation, positions from outside, the clocks, analysis, review, simulat
     python3 tests/test_play.py build/trapdoor
 """
 
+import collections
 import http.client
 import io
 import json
@@ -564,6 +565,41 @@ def game(c):
     check("a new game drops the old search", s["moves"] == [] and not s["error"], s["moves"])
 
 
+def levels(c):
+    """The levels: their limits, their random errors, and games that differ."""
+    k = lambda kind, x: (None, "1", None, kind, str(x))
+    seen = {"a": k("cp", 100), "b": k("cp", 60), "c": k("cp", -400), "d": k("mate", -2)}
+    rng, picks = random.Random(1), collections.Counter()
+    for _ in range(1000):
+        picks[play.choose(seen, 50, rng)] += 1
+    check("a random error: the best move most often, a close one often, a blunder never", 650 < picks["a"] < 780 and picks["a"] + picks["b"] == 1000, picks)
+    check("a mate counts more than any score", play.choose({"a": k("cp", 2500), "b": k("mate", 3)}, 1, rng) == "b" and play.choose({}, 9, rng) is None)
+    seen = {}
+    for depth, n, u in (("1", "1", "a"), ("1", "2", "b"), ("2", "1", "c"), ("2", "2", "a")):
+        play.note(seen, (None, depth, n, *[""] * 8, u + " x"))
+    check("a move that dropped out of the best ones is gone", {u: k[1] for u, k in seen.items()} == {"c": "2", "a": "2"}, seen)
+    check("only the first moves of a stronger level vary", play.plan(5, 7) == (" nodes 800", 4, 20) and play.plan(5, 8) == (" nodes 200", 1, 0)
+          and play.plan(1, 99)[0] == " depth 1", play.plan(5, 7))
+    check("the page knows the levels", list(c("/api/info")["levels"]) == [str(n) for n in play.LEVELS])
+    for bad in (0, len(play.LEVELS) + 1, "x", True):
+        c("/api/play/new", {"level": bad}, 400)
+    mine = lambda s: s["turn"] == s["you"] or s["result"]
+    first = set()
+    for _ in range(8):
+        c("/api/play/new", {"color": "b", "level": 1})
+        s = c.until("/api/play", mine)
+        first.add(s["moves"][0])
+        good = s["score"]["pv"][0] == s["moves"][0] and s["settings"]["level"] == 1 and not s["error"]
+    check("level 1 opens in different ways, and shows the score of its move", len(first) > 2 and good, (first, s["score"]))
+    c("/api/play/new", {"color": "b", "level": 5, "clock": {"base": 60, "inc": 1}})
+    for _ in range(10):         # past the moves that vary
+        s = c.until("/api/play", mine)
+        if s["result"] or len(s["moves"]) == 19:
+            break
+        c("/api/play/move", {"uci": s["legal"][0]})
+    check("a later move has the limit of its level", s["error"] is None and (s["result"] or s["score"]["nodes"] <= 260), s["score"])
+
+
 def analysis(c, analyser):
     s = c("/api/analysis/live", {"moves": ["e2e4"], "multipv": 3, "id": 1})
     s = c.until("/api/analysis", lambda s: s["lines"] and s["lines"][0]["depth"] > 6)
@@ -879,6 +915,7 @@ def main():
         rules(c)
         fuzz(c)
         game(c)
+        levels(c)
         clocks(c)
         crashes(c, server)
         analysis(c, server.analysis)
