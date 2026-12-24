@@ -473,6 +473,14 @@ def ends(engine):
         check("a busy port is named, with a free one", p.returncode == 1 and f"port {busy} is busy" in p.stderr and "is free" in p.stderr
               and "Traceback" not in p.stderr, p.stderr)
     p = [run("--port", "70000"), run("--engine", "/nothing"), run("--engine", os.path.abspath(__file__)), run("--engine", "/bin/cat")]
+    with socket.socket() as s:          # with the usual port taken too, by this or by another window
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", 8765))
+            s.listen()
+        except OSError:
+            pass
+        p.append(run("--engine", "/bin/cat"))
     check("a wrong port or engine is named", all(x.returncode == 1 and x.stderr.count("\n") == 1 for x in p), [x.stderr[-200:] for x in p])
 
     def left(group):

@@ -1072,18 +1072,19 @@ def main():
     close = None
     try:
         try:
-            server, close = make_server(engine, port)
-        except OSError as e:
-            if e.errno == errno.EACCES:
-                raise SystemExit(f"port {port} needs more rights: take one above 1023") from None
-            if e.errno != errno.EADDRINUSE:
-                raise
-            free = free_port(port)
-            if args.port is not None or free is None:
-                raise SystemExit(f"port {port} is busy" + (f": port {free} is free (--port {free})" if free else "")) from None
-            print(f"Port {port} is busy, perhaps with another window of this program. This one takes port {free}.")
-            server, close = make_server(engine, free)
-        except RuntimeError as e:
+            try:
+                server, close = make_server(engine, port)
+            except OSError as e:
+                if e.errno == errno.EACCES:
+                    raise SystemExit(f"port {port} needs more rights: take one above 1023") from None
+                if e.errno != errno.EADDRINUSE:
+                    raise
+                free = free_port(port)
+                if args.port is not None or free is None:
+                    raise SystemExit(f"port {port} is busy" + (f": port {free} is free (--port {free})" if free else "")) from None
+                print(f"Port {port} is busy, perhaps with another window of this program. This one takes port {free}.")
+                server, close = make_server(engine, free)
+        except RuntimeError as e:       # a wrong engine, on the first port or the free one
             raise SystemExit(str(e)) from None
         url = f"http://127.0.0.1:{server.server_port}"
         print(f"open {url}  (Ctrl-C stops)", flush=True)
