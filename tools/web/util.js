@@ -1,0 +1,99 @@
+// util.js -- small helpers for every page
+
+export const $ = id => document.getElementById(id);
+
+// el("div.card", {onclick}, child, "text", ...): text is never read as HTML
+export function el(what, props = {}, ...kids) {
+  const [tag, ...cls] = what.split(".");
+  const e = document.createElement(tag || "div");
+  if (cls.length) e.className = cls.join(" ");
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  return e;
+}
+
+export async function api(path, body) {
+  let r;
+  try {
+    r = await fetch("/api/" + path, body === undefined ? {} :
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw new Error("the server does not answer: is tools/play.py still running?"); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "error " + r.status);
+  return j;
+}
+
+let timer = 0;
+export function toast(text, fine = false) {
+  $("toast").textContent = text;
+  $("toast").className = "on" + (fine ? " fine" : "");
+  clearTimeout(timer);
+  timer = setTimeout(() => { $("toast").className = ""; }, fine ? 1800 : 6000);
+}
+
+export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
+
+export async function copy(text, what) {
+  await navigator.clipboard.writeText(text);
+  toast(what + " copied", true);
+}
+
+export function count(n) {
+  return n >= 1e9 ? (n / 1e9).toFixed(1) + "G" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : String(n);
+}
+
+export function span(sec) {
+  sec = Math.round(sec);
+  return sec < 60 ? sec + " s" : sec < 3600 ? Math.floor(sec / 60) + " min " + (sec % 60) + " s"
+    : Math.floor(sec / 3600) + " h " + Math.floor(sec % 3600 / 60) + " min";
+}
+
+export function clockText(t) {
+  t = Math.max(0, t);
+  if (t < 20) return "0:" + (Math.floor(t * 10) / 10).toFixed(1).padStart(4, "0");
+  const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + x : m + ":" + x;
+}
+
+export function scoreText(l) {   // White's view
+  if (l.kind === "end") return "end";
+  if (l.kind === "mate") return (l.score < 0 ? "-" : "") + "#" + Math.abs(l.score);
+  return (l.score > 0 ? "+" : "") + (l.score / 100).toFixed(2);
+}
+
+export const share = l => l && l.wdl ? (l.wdl[0] + l.wdl[1] / 2) / 1000 : 0.5;
+
+// form fields; settings stay in this browser
+export function field(text, input, title) { return el("label", { title: title || "" }, text, input); }
+export function numberField(props) { return el("input", { type: "text", inputMode: "decimal", autocomplete: "off", ...props }); }
+export function select(options, value) {
+  const s = el("select", {}, options.map(o => Array.isArray(o) ? el("option", { value: o[0] }, o[1]) : el("option", { value: o }, o)));
+  if (value !== undefined) s.value = value;
+  return s;
+}
+export function remember(name, inputs) {
+  let old = {};
+  try { old = JSON.parse(localStorage.getItem(name)) || {}; } catch { /* a new browser */ }
+  for (const [k, i] of Object.entries(inputs)) {
+    const p = i.type === "checkbox" ? "checked" : "value", before = i[p];
+    if (k in old) { i[p] = old[k]; if (i.tagName === "SELECT" && i.selectedIndex < 0) i[p] = before; }
+    i.addEventListener("change", () => {
+      old[k] = i[p];
+      try { localStorage.setItem(name, JSON.stringify(old)); } catch { /* private window */ }
+    });
+  }
+}
+// "2,5" is a number too
+export const value = i => i.value.trim().replace(",", ".");
+
+export function wdlBar(w, d, l, text) {
+  const n = w + d + l || 1;
+  return el("div.wdl", { title: `White wins ${w}, draws ${d}, Black wins ${l}` },
+    [["w", w], ["d", d], ["l", l]].map(([c, x]) => {
+      const e = el("div." + c, {}, x / n > 0.12 ? text ? text(x, n) : Math.round(100 * x / n) + "%" : "");
+      e.style.width = 100 * x / n + "%";
+      return e;
+    }));
+}

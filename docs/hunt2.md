@@ -160,7 +160,7 @@ Thirteen options (B-102 and twelve of sector I) were played on the rented box in
 
 The five options that passed are in the engine and on by default. The others are not in the engine; their patches are kept outside the repository. With the speed patches they gave +23.70 +/- 2.92 Elo against v1.1 in 10,000 games at 5+0.05 on a real clock. The entries below were written before these matches, so "Elo unknown" there is out of date for the thirteen options.
 
-**Done since the report was written:** B-102, I-101, I-104, I-106, I-107, I-114, S-101, S-102, S-104 to S-112, S-114 and S-115.
+**Done since the report was written:** B-102, B-112, G-113, G-129, I-101, I-104, I-106, I-107, I-114, S-101, S-102, S-104 to S-112, S-114 and S-115.
 
 ## B: Bugs
 

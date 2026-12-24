@@ -1,0 +1,74 @@
+// app.js -- the tabs and what they share
+
+import { $, api, el, field, guard, numberField, select, toast } from "./util.js";
+import * as board from "./board.js";
+import { makePlay } from "./play.js";
+import { makeAnalyse } from "./analyse.js";
+import { makeSimulate } from "./simulate.js";
+
+const app = { info: null, tab: null, pages: {} };
+
+// the settings of an engine; which: the ones a page wants
+app.engineFields = (which, text = {}) => {
+  const all = {
+    net: () => ["Evaluation", select(app.info.nets), "The hand-written eval is a lot weaker than a neural net"],
+    nodes: () => ["Nodes per move", numberField({ placeholder: "no limit" }), "The engine looks at this many positions at most"],
+    depth: () => ["Depth", numberField({ placeholder: "no limit" }), "The engine looks this many plies ahead at most"],
+    threads: () => ["Threads", numberField({ value: "1" }), `1 to ${Math.min(128, app.info.cores)}`],
+    hash: () => ["Hash (MB)", numberField({ value: "64" }), `1 to ${app.info.max_hash}`],
+    engine: () => ["Version", select(app.info.engines), "Frozen versions from engines/"],
+    multipv: () => ["Lines", numberField({ value: "3" }), "How many best moves to show (MultiPV)"],
+  };
+  const inputs = {}, fields = [];
+  for (const k of which) {
+    const [name, input, title] = all[k]();
+    inputs[k] = input;
+    fields.push(field(text[k] || name, input, title));
+  }
+  return { inputs, fields };
+};
+
+// the left half: every page calls this with all it wants to show
+app.stage = ({ pos, last = "", movable = false, onMove = null, arrows = [], chance = null, white = null, black = null, edit = null }) => {
+  board.show({ pos, last, movable, onMove: onMove && guard(onMove), arrows, edit });
+  board.showDoor(pos);
+  board.showChance(chance);
+  const [top, bottom] = board.flipped() ? [white, black] : [black, white];
+  $("top").replaceChildren(...(top || []));
+  $("bottom").replaceChildren(...(bottom || []));
+};
+
+app.go = name => {
+  if (app.tab === name) return;
+  if (app.tab) app.pages[app.tab].leave();
+  app.tab = name;
+  for (const s of document.querySelectorAll("[data-tab]")) {
+    if (s.tagName === "SECTION") s.hidden = s.dataset.tab !== name;
+    else s.classList.toggle("on", s.dataset.tab === name);
+  }
+  history.replaceState(null, "", "#" + name);
+  return app.pages[name].enter();
+};
+
+const page = () => app.pages[app.tab];
+const step = guard(way => page().step(way));
+for (const way of ["first", "prev", "next", "last"]) $(way).onclick = () => step(way);
+const flip = () => { board.show({ flipped: !board.flipped() }); page().draw(); };
+$("flip").onclick = flip;
+window.addEventListener("keydown", e => {
+  if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const way = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "first", ArrowDown: "last" }[e.key];
+  if (way) { e.preventDefault(); step(way); }
+  else if (e.key === "f" || e.key === "F") flip();
+});
+
+guard(async () => {
+  app.info = await api("info");
+  $("engine").textContent = app.info.name;
+  const section = n => document.querySelector(`section[data-tab=${n}]`);
+  app.pages = { play: makePlay(app, section("play")), analyse: makeAnalyse(app, section("analyse")), simulate: makeSimulate(app, section("simulate")) };
+  for (const b of document.querySelectorAll("#tabs button")) b.onclick = guard(() => app.go(b.dataset.tab));
+  const want = location.hash.slice(1);
+  await app.go(app.pages[want] ? want : "play");
+})();
+window.addEventListener("unhandledrejection", e => toast(e.reason && e.reason.message || "error"));

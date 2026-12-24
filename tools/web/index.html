@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trap Door Chess</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Trap <span>Door</span> Chess</h1>
+  <nav id="tabs">
+    <button data-tab="play">Play</button>
+    <button data-tab="analyse">Analyse</button>
+    <button data-tab="simulate">Simulate</button>
+  </nav>
+  <div class="muted" id="engine"></div>
+</header>
+<main>
+  <div class="stage">
+    <div class="strip" id="top"></div>
+    <div class="boardwrap">
+      <div class="evalbar" id="evalbar" title="The engine's chances, White from below"><div></div></div>
+      <div class="boardbox">
+        <div class="board" id="board"></div>
+        <svg id="arrows" viewBox="0 0 8 8"></svg>
+      </div>
+    </div>
+    <div class="strip" id="bottom"></div>
+    <div class="door" id="door"><span></span><div class="meter"><div></div></div></div>
+    <div class="row nav">
+      <button id="first" title="First position">|&lt;</button>
+      <button id="prev" title="One move back (left arrow)">&lt;</button>
+      <button id="next" title="One move on (right arrow)">&gt;</button>
+      <button id="last" title="Last position">&gt;|</button>
+      <button id="flip" title="Turn the board (F)">Flip</button>
+    </div>
+  </div>
+  <aside>
+    <section data-tab="play"></section>
+    <section data-tab="analyse"></section>
+    <section data-tab="simulate"></section>
+    <details class="card rules"><summary>Rules of Trap Door Chess</summary>
+      Normal chess until Black's 12th move. Then the rim (files a and h, ranks 1 and 8) drops with every
+      piece on it, and play goes on on b2 to g7. A king that falls loses; if both fall, it is a draw. After
+      the drop there is no castling, and pawns promote on rank 7 (White) or rank 2 (Black). A pawn that stands
+      on that rank already promotes where it stands: click it, choose a piece, then move that piece. The new
+      piece can take the king at once.</details>
+  </aside>
+</main>
+<div id="pick"><div></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

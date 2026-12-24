@@ -1,10 +1,11 @@
 # TrapDoorEngine: a Trap Door Chess engine
 
 TrapDoorEngine is a free, open-source UCI chess engine for **Trap Door Chess**, the
-chess.com variant with a shrinking board. It analyses positions, plays against you
-in the browser, and evaluates with a neural net (NNUE) trained on its own games.
+chess.com variant with a shrinking board. In the browser it plays against you, analyses
+your games and plays hundreds of games from any position. It evaluates with a neural net
+(NNUE) trained on its own games.
 
-![The browser page: a game after the drop, with only the inner 6x6 board left](docs/play.png)
+![The Analyse page: a reviewed game after the drop, with only the inner 6x6 board left](docs/play.png)
 
 ## What is Trap Door Chess?
 
@@ -22,7 +23,8 @@ checked on.
   binary, with fast code for Apple Silicon (NEON) and x86 (AVX2)
 - Multi-threaded search (Lazy SMP), analysis with several lines (MultiPV), and
   time management
-- A page to play against it in the browser
+- Pages in the browser to play against it, to analyse games (FEN and PGN) and to try out
+  positions in many quick games
 - Rules checked against a second, slow implementation in Python, and search
   features tested in matches before they are turned on
 
@@ -54,17 +56,27 @@ The engine is then `build/trapdoor`, tuned for your CPU. It is developed and
 tested on macOS with Apple Silicon. On Linux it played its test matches on Ubuntu 26.04
 with an Intel Xeon. There is no Windows build.
 
-## Play Trap Door Chess against the engine
+## Play and analyse in the browser
 
-The page needs Python 3.11 or newer and the engine from `make release`, nothing else.
+The pages need Python 3.11 or newer and the engine from `make release`, nothing else.
 
 ```bash
 python3 tools/play.py
 ```
 
-Then open http://127.0.0.1:8765. You pick a side and how long the engine thinks
-(0.1 to 5 s per move). The page shows the countdown to the drop, the engine's
-score and line, and the moves.
+Then open http://127.0.0.1:8765. Everything runs on your computer.
+
+- **Play**: a game with a clock, from 1 minute to any time you like, or with a fixed time per
+  move. The engine plans its own time. To make it weaker, limit its nodes or depth, give it
+  less time, or take away its net. You can take moves back, pause, and start from any position.
+- **Analyse**: open a FEN, a PGN or a file with many games, or set up a position
+  on the board. The page shows up to 20 lines at once, with the threads and hash you choose, and
+  you can play variations. A review goes through a whole game, draws White's chances and marks
+  the bad moves.
+- **Simulate**: the engine plays a few hundred quick games against itself from one position. You
+  see how often each side wins, how the games end and which moves did well, and you can open every
+  game in Analyse. The two sides can also differ, for example the net against the hand-written
+  eval.
 
 ## Analyse positions over UCI
 
