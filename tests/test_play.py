@@ -601,14 +601,16 @@ def simulation(c, lots):
     check("the explorer counts every game", sum(sum(r["wdl"]) for r in x["next"]) == 12 == len(x["games"]), x["next"])
     one = c("/api/sim/explore", {"moves": [x["next"][0]["uci"]]})
     check("one move further", one["n"] == sum(x["next"][0]["wdl"]), one["n"])
-    games, bad = pgn.split_games(c("/api/sim.pgn")), 0
+    games, bad = pgn.split_games(c("/api/sim.pgn")), []
     for heads, body in games:
         moves, result, err = pgn.read_moves(td.START_FEN, body)
         g = td.Game()
         for u in moves:
             g.push_uci(u)
         over = play.Lab.over((g.pos, g.keys, ()))
-        bad += bool(err) or result != heads["Result"] or (over[0] if over else None) != result
+        # a lost clock is not in the moves: on a busy machine it happens at 0.3 s
+        if err or result != heads["Result"] or heads["Termination"] != "Time forfeit" and (over[0] if over else None) != result:
+            bad.append((err, result, heads))
     check("their PGN ends with the same results in the oracle", len(games) == 12 and not bad, bad)
     c("/api/sim/start", {"games": 500, "workers": 2, "movetime": 20, "vary": 0})
     first = {p.pid for p in multiprocessing.active_children()}
