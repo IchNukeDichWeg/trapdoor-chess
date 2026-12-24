@@ -15,13 +15,13 @@ export function el(what, props = {}, ...kids) {
 }
 
 export async function api(path, body) {
-  let r;
+  let r, j;
   try {
     r = await fetch("/api/" + path, body === undefined ? {} :
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch { throw new Error("No answer from the server. Start tools/play.py again, then try once more."); }
-  const j = await r.json();
-  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered with error ${r.status}.`), { problem: j.problem });
+    j = await r.json();
+  } catch { throw Object.assign(new Error("No answer from the server. Start tools/play.py again, then try once more."), { lost: true }); }
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered with error ${r.status}.`), { problem: j.problem, lost: r.status >= 500 });
   return j;
 }
 

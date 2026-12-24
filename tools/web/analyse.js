@@ -175,11 +175,12 @@ export function makeAnalyse(app, root) {
     catch (e) { if (mine === opened) { input.open = true; complain("This could not be opened. " + dot(e.message), t, e.problem); } return; }
     if (mine !== opened) return;
     games = r.games;
+    games[0].whole = t;       // the places of its problems count from the start of the whole text
     game = -1;
     filter.value = "";
     text.value = "";
     board({ flipped: false });
-    await show(0, t);
+    await show(0);
   }
 
   async function choose(i) {        // the server reads a game only when it is wanted
@@ -188,15 +189,16 @@ export function makeAnalyse(app, root) {
     if (!g.moves) {
       const full = (await api("import", { game: g })).games[0];
       if (mine !== opened) return;
-      games[i] = { ...full, text: g.text };
+      games[i] = { ...full, text: g.text || "" };
     }
     if (games[game]) games[game] = { ...games[game], tree: tree.data() };       // with what was changed in it
-    const heads = Object.entries(g.headers).map(([k, v]) => `[${k} "${v.replace(/["\\]/g, "\\$&")}"]\n`).join("") + "\n";
-    await show(i, heads + (g.text || ""), heads.length);
+    await show(i);
   }
 
-  async function show(i, source, shift = 0) {
+  async function show(i) {
     const g = games[i];
+    const heads = "whole" in g ? "" : Object.entries(g.headers).map(([k, v]) => `[${k} "${v.replace(/["\\]/g, "\\$&")}"]\n`).join("") + "\n";
+    const source = "whole" in g ? g.whole : heads + g.text, shift = heads.length;
     if (!await load(g, true)) return;
     game = i;
     drawPicker();
@@ -248,14 +250,17 @@ export function makeAnalyse(app, root) {
   }
 
   // the game stays in this browser, so a reload does not lose it ----------------------------
-  let keeping = 0;
+  let keeping = 0, side = false;
+  let unread = false;       // the stored game could not be loaded now: an empty board must not replace it
   function keep() { if (!keeping) keeping = setTimeout(store, 1000); }
   function store() {
     if (!keeping) return;
     clearTimeout(keeping);
     keeping = 0;
+    if (unread && !tree.root.kids.length) return;
+    unread = false;
     try {
-      const text = JSON.stringify({ headers, tree: tree.data(), at: tree.moves() });
+      const text = JSON.stringify({ headers, tree: tree.data(), at: tree.moves(), flipped: side });
       if (text.length < 1e6) localStorage.setItem("game", text); else localStorage.removeItem("game");
     } catch { /* full, or a private window */ }
   }
@@ -267,11 +272,14 @@ export function makeAnalyse(app, root) {
       const old = JSON.parse(localStorage.getItem("game"));
       if (old) {
         await api("pgn", old);          // the server knows whether every move is legal
-        if (!await load({ headers: old.headers, tree: old.tree, moves: old.tree.line })) return;
+        if (!await load({ headers: old.headers, tree: old.tree, moves: old.tree.line, flipped: !!old.flipped })) return;
         for (const uci of old.at) tree.at = tree.at.kids.find(k => k.uci === uci) || tree.at;
         return await moved();
       }
-    } catch { /* broken: begin with the start position */ }
+    } catch (e) {          // broken: begin with the start position
+      unread = !!e.lost;
+      if (unread) toast("Your last game could not be loaded now. Reload the page to try again.");
+    }
     await load({ headers: {}, fen: "", moves: [] });
   }
 
@@ -424,6 +432,7 @@ export function makeAnalyse(app, root) {
     editor.hidden = !edit;
     for (const c of [engine, moves, out, input]) c.hidden = !!edit;
     if (edit) { picker.hidden = true; notice.hidden = true; return drawEdit(); }
+    if (side !== flipped()) { side = flipped(); keep(); }
     picker.hidden = games.length < 2;
     if (R) fit();
     staged = "";
