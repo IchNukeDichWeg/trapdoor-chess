@@ -162,6 +162,8 @@ function closePick() {
 }
 pick.addEventListener("pointerdown", e => { if (e.target === pick) cancel(); });
 window.addEventListener("keydown", e => {
+  // Escape lets a piece go also when the mouse picked it up and the board has no focus
+  if (!choose && e.key === "Escape" && (sel || prom) && !document.querySelector("dialog[open], [popover]")) { cancel(); return; }
   if (!choose || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select")) return;
   const all = [...pick.querySelectorAll("button")], b = all.find(x => x.dataset.piece === e.key.toLowerCase());
   const way = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
@@ -531,10 +533,11 @@ export function showDoor(pos) {
   const d = $("door"), n = pos.countdown;
   d.classList.toggle("soon", !pos.dropped && n <= 4);
   const text = pos.dropped ? "The rim has dropped. The board is now b2 to g7"
-    : n === 1 ? "The rim drops after this move" : n === 2 ? "The rim drops after Black's next move" : `The rim drops in ${Math.ceil(n / 2)} moves`;
+    : n === 1 ? "The rim drops after this move" : n === 2 ? "The rim drops after Black's next move" : `The hatched rim drops in ${Math.ceil(n / 2)} moves`;
   d.title = "The rim is files a and h and ranks 1 and 8. It drops right after Black's 12th move, with every piece on it";
   if (d.firstElementChild.textContent !== text) d.firstElementChild.textContent = text;
-  d.querySelector(".meter div").style.width = (pos.dropped ? 100 : 100 * (24 - n) / 24) + "%";
+  d.querySelector(".meter").hidden = Boolean(pos.dropped);
+  d.querySelector(".meter div").style.width = 100 * (24 - n) / 24 + "%";
 }
 
 export function showChance(x) {   // White's expected score, or null for no bar

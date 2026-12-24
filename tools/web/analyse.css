@@ -21,12 +21,17 @@
 .engine .chances { height: 20px; margin: 8px 0; }
 .stepper button { width: 32px; min-height: 30px; padding: 0; }
 .stepper span:not(.muted) { min-width: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+/* the number of lines stands at the right of the word "Engine settings" */
+.engine { display: flow-root; }
+.engine .stepper { float: right; margin-top: 8px; }
 .engine details.inner { margin-top: 10px; }
+.engine details > .fields { clear: both; }
 
-.per input { width: 58px; }
-.progress { height: 5px; margin-top: 12px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.per input { width: 52px; }
+.progress { height: 5px; margin-top: 12px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .progress div { height: 100%; background: var(--accent); }
 .report { margin-top: 12px; }
+.card:has(> .report:not([hidden])) .moves { max-height: 270px; }      /* the graph stays in sight */
 .report .table { margin-top: 10px; }
 /* the graph is a stretched bar of chances: white and black in both themes, so its colours are fixed */
 .graphbox { position: relative; }
@@ -51,13 +56,16 @@
   border-radius: 4px; overflow: hidden; outline: 3px solid var(--panel2); pointer-events: none; }
 
 .open > summary { color: var(--text); font-size: 16px; font-weight: 600; }
-.games { margin-top: 8px; max-height: 230px; }
+.games { margin-top: 8px; max-height: max(248px, 100dvh - 640px); font-variant-numeric: tabular-nums; }
 .gamerow { display: flex; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px; font-weight: 400; border: 0; background: none; text-align: left; font-size: 13.5px; }
+.gamerow > :first-child { min-width: 28px; text-align: right; }
+.gamerow > :last-child { width: 54px; text-align: right; }
 .gamerow:hover { background: var(--panel2); }
 .gamerow.cur { background: var(--panel2); font-weight: 600; }
 .gamerow .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notice { border-left: 3px solid var(--danger); overflow-wrap: anywhere; }
-.notice .mono { margin-top: 6px; color: var(--muted); }
+.card.notice { display: block; overflow-wrap: anywhere; }
+.card.notice > :first-child { color: var(--danger); font-weight: 500; }
+.card.notice .mono { margin-top: 6px; color: var(--muted); }
 .dropfile { position: fixed; inset: 12px; z-index: 80; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px;
   background: color-mix(in srgb, var(--bg) 85%, transparent); font-size: 20px; pointer-events: none; }
 
@@ -65,6 +73,7 @@
 .palette { --size: 330px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .palette button { height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--dark); touch-action: none; }
 .palette button.on { outline: 3px solid var(--accent); outline-offset: -1px; }
+.editor .fields.three { grid-template-columns: 2fr 2fr 3fr; }
 .editor .row > .muted { width: 100%; }
 .editor .tick:has(:disabled) { opacity: .5; cursor: default; }
 .verdict { min-height: 22px; font-size: 14px; color: var(--good); }

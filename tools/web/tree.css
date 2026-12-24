@@ -1,5 +1,5 @@
 /* the list of the moves: rows of number, White, Black; between them comments and variations */
-.moves { position: relative; max-height: 270px; overflow-y: auto; font-size: 14px; line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.moves { position: relative; max-height: max(270px, 100dvh - 700px); overflow-y: auto; font-size: 14px; line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .moves .turn { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; }
 .moves .half { display: flex; align-items: baseline; min-width: 0; }
 .moves .no { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }

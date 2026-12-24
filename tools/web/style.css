@@ -56,7 +56,8 @@ header { display: flex; align-items: center; gap: 4px; min-height: 52px; padding
 #engine { margin-left: auto; margin-right: 10px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* board left, panel right; only the panel scrolls */
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--side);
+       width: 100%; max-width: calc(var(--size) + var(--side) + 580px); margin: 0 auto; }   /* on a very wide screen the panel stays near the board */
 .stage { justify-self: center; padding-top: 8px; }
 .stage .strip { height: 42px; }                   /* the same with and without a clock: the board must not move */
 .stage .strip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -69,9 +70,11 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .nav button { padding: 8px 9px; }
 aside { background: var(--panel); border-left: 1px solid var(--line); min-width: 0; }
 noscript { padding: 12px 20px; }
+html:not([data-theme]) :is(main, nav, header button) { display: none !important; }     /* no JavaScript: theme.js did not run */
 
 /* the parts of the panel: space and a thin line, no boxes */
-.card { padding: 18px 20px; min-width: 0; border-bottom: 1px solid var(--line); }
+.card { padding: 18px 20px; min-width: 0; }
+.card:not([hidden]) ~ .card { border-top: 1px solid var(--line); }
 .card > h2 { margin-bottom: 12px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .card > * + .row, .card > * + .fields, details > * + .row, details > * + .fields { margin-top: 12px; }
@@ -124,10 +127,12 @@ dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 48px);
          background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 70; display: none; width: max-content; max-width: min(520px, calc(100vw - 24px));
+         pointer-events: none;    /* it lies over fields and buttons; a click is for them */
          padding: 10px 16px; border-radius: 6px; background: var(--danger); color: var(--panel); font-size: 14px; font-weight: 500; }
 #toast.on { display: block; }
 #toast.fine { background: var(--text); color: var(--bg); }
 
+@media (min-width: 2000px) { aside { border-right: 1px solid var(--line); } }
 @media (min-width: 900px) {
   body { height: 100dvh; min-height: 480px; }
   /* over the panel: at the bottom of the board are the buttons */
@@ -169,7 +174,6 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .under { flex-direction: column-reverse; align-items: stretch; gap: 0; }
   .under .nav { justify-content: space-between; margin: 0 -9px; }
   .under .meter { display: none; }
-  .choice label { font-size: 13px; }
   aside { border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (max-width: 349px) { header { padding-left: 8px; } header button.quiet { padding: 6px; } }
@@ -183,7 +187,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 }
 /* the system's own colours: what shows by its colour alone keeps it, and a choice gets a mark of its own */
 @media (forced-colors: active) {
-  .board, .evalbar, .wdl, .meter div, .progress div, .palette button, #settings .switches input, .mini, .squares, .tray, .sim-range, .graph, #pick, .drag, .fall { forced-color-adjust: none; }
+  .board, .evalbar, .wdl, .meter div, .progress div, .palette button, .mini, .squares, .tray, .sim-range, .graph, #pick, .drag, .fall { forced-color-adjust: none; }
   button.main, #tabs a[aria-current], .mv.cur, .gamerow.cur { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .choice label:has(:checked), .options label:has(:checked), button.on { outline: 3px solid Highlight; outline-offset: -3px; }
   .meter, .progress { outline: 1px solid CanvasText; }

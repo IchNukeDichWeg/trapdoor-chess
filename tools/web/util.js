@@ -41,6 +41,10 @@ let byKey = false;
 window.addEventListener("keydown", () => { byKey = true; }, true);
 window.addEventListener("pointerdown", () => { byKey = false; }, true);
 export const keyed = () => byKey;
+export function refocus(e) {
+  const now = document.activeElement;
+  if (e && byKey && (now === document.body || !now.checkVisibility())) e.focus({ preventScroll: true });
+}
 
 export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
 

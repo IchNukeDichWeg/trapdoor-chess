@@ -55,7 +55,7 @@
 .door { display: flex; align-items: center; gap: 12px; padding: 4px 0 8px 24px; font-size: 13px; color: var(--muted); }
 .door.soon { color: var(--danger); }
 .door span { white-space: nowrap; }
-.meter { flex: 1; height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.meter { flex: 1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter div { height: 100%; width: 0; background: var(--accent); }
 .door.soon .meter div { background: var(--danger); }
 .nav { padding-left: 24px; }

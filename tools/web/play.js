@@ -118,8 +118,8 @@ export function makePlay(app, root) {
     levelHint.textContent = n === "" ? "It thinks as long as its time allows."
       : n === "own" ? "Fewer positions or less depth make it weaker. Depth counts half-moves: one move by one side. Empty means no limit."
       : `It looks at no more than ${grouped(n)} positions for each move.`;
-    const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "evaluation",
-      !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "hash",
+    const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "neural net",
+      !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "memory",
       start.value.trim() && "start position"].filter(Boolean);
     extras.textContent = set.length ? " (changed: " + set.join(", ") + ")" : "";
   };
@@ -128,7 +128,7 @@ export function makePlay(app, root) {
   form.hidden = true;
 
   // the game ------------------------------------------------------------------------------
-  const status = el("div.status", { role: "status" }), why = el("div.muted.small"), list = el("div"), info = el("div.small.thought");
+  const status = el("div.status", { role: "status" }), why = el("div.why.muted.small"), list = el("div"), info = el("div.small.thought");
   const B = {
     retry: el("button.main", { onclick: act("retry") }, "Try again"),
     undo: el("button", { onclick: act("undo") }, "Take back"),
@@ -136,18 +136,18 @@ export function makePlay(app, root) {
     resign: el("button", { onclick: () => ask(true) }, "Resign"),
     rematch: el("button.main", { onclick: guard(rematch), title: "The same settings, the other side" }, "Rematch"),
     fresh: el("button", { onclick: () => { form.hidden = false; draw(); form.querySelector("input:checked").focus(); } }, "New game"),
-    analyse: el("button", { onclick: guard(() => analyse(G)) }, "Analyse"),
+    analyse: el("button", { onclick: guard(() => analyse(G)), title: "Go through the game and find the mistakes" }, "Analyse"),
     again: el("button", { onclick: act("undo"), title: "Play on from before your last move" }, "Take back"),
-    pgn: el("button", { onclick: guard(async () => copy((await api("pgn", { fen: G.start, moves: G.moves, headers: headers(G) })).pgn, "PGN")) }, "Copy PGN"),
   };
+  const copyPgn = el("button.quiet", { onclick: guard(async () => copy((await api("pgn", { fen: G.start, moves: G.moves, headers: headers(G) })).pgn, "PGN")) }, "Copy PGN");
   const buttons = el("div.row", {}, ...Object.values(B));
   const stay = el("button", { onclick: () => ask(false) }, "Keep playing");
   const sure = el("div.row", { hidden: true, onkeydown: e => { if (e.key === "Escape") ask(false); } },
     el("span", {}, "Resign this game?"), el("button.resign", { onclick: act("resign") }, "Resign"), stay);
   const older = el("div.row.older", {}, el("span.muted.small", {}, "An earlier position is shown."),
     el("button", { onclick: () => { view = null; draw(); } }, "Back to the last move"));
-  const game = el("div.card.game", {}, el("div", {}, el("h2.unseen", {}, "Game"), status, why), older, buttons, sure, list,
-    el("label.tick", {}, showEval, "Show what the engine thinks"), info);
+  const game = el("div.card.game", {}, el("div", {}, el("h2.unseen", {}, "Game"), status, why), buttons, sure, list, older,      // older under the list: the moves stay under the pointer
+    el("div.row.foot", {}, el("label.tick", {}, showEval, "Show what the engine thinks"), copyPgn), info);
   root.append(form, game);
   showEval.addEventListener("change", () => draw());
 
@@ -339,7 +339,7 @@ export function makePlay(app, root) {
   function strips(F) {
     for (const c of "wb") {
       const s = S[c], it = c !== G.you, enemy = other(c) === "w" ? "White" : "Black", ahead = c === "w" ? F.ahead : -F.ahead;
-      s.name.textContent = it ? "Engine" : "You";
+      s.name.textContent = !started() ? "" : it ? "Engine" : "You";     // before the first game the form decides the sides
       s.note.textContent = it ? handicap() : "";
       s.dot.classList.toggle("on", started() && !G.result && G.turn === c);
       s.clock.hidden = !G.clocks;
@@ -361,7 +361,7 @@ export function makePlay(app, root) {
     const s = G.settings, out = [];
     if (s.nodes) out.push(grouped(s.nodes) + " positions per move");
     if (s.depth) out.push("depth " + s.depth);
-    if (s.net && s.net !== "built-in net") out.push(s.net);
+    if (s.net && s.net !== "built-in net") out.push(s.net === "no net" ? "no neural net" : s.net);
     if (!G.clocks && s.movetime) out.push(s.movetime / 1000 + " s per move");
     return out.join(", ");
   }
@@ -402,7 +402,7 @@ export function makePlay(app, root) {
     if (status.textContent !== head) status.textContent = head;      // a screen reader says it once
     status.classList.toggle("over", over);
     why.textContent = text;
-    why.className = !over && (gone || G.error) ? "bad small" : "muted small";
+    why.className = !over && (gone || G.error) ? "why bad small" : "why muted small";
     older.hidden = live;
 
     const n = G.moves.length - G.first;     // your moves: every second one, back from now
@@ -416,8 +416,8 @@ export function makePlay(app, root) {
     B.pause.hidden = !G.clocks || over || Boolean(G.error);
     B.pause.textContent = G.paused ? "Continue" : pausing ? "Do not pause" : "Pause";
     B.resign.hidden = over;
-    B.analyse.hidden = B.pgn.hidden = !over && !G.paused;
-    B.analyse.disabled = B.pgn.disabled = !G.moves.length;
+    B.analyse.hidden = copyPgn.hidden = !over && !G.paused;
+    B.analyse.disabled = copyPgn.disabled = !G.moves.length;
 
     const at = view || tree.main().at(-1) || tree.root, had = list.dataset.of, key = treeOf + "|" + at.ply;
     if (had !== key) {
