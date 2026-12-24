@@ -86,3 +86,4 @@
   .pv { height: 64px; } .tight .pv { height: 32px; }
   .pv button, .pvline { line-height: 32px; } .pv button { padding: 0 6px; }
 }
+.aside { margin-bottom: 10px; }

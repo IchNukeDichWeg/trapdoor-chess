@@ -1,7 +1,7 @@
 // study.js -- the page Analyse: replay a game or a position with the engine beside it.
 // Not analyse.js: ad blockers take that name for a tracker, and then no page starts
 
-import { $, api, copy, count, dot, el, field, guard, numberField, refocus, remember, scoreText, select, share, span, toast, value, wdlBar, whole } from "./util.js";
+import { $, api, copy, count, dot, el, field, guard, numberField, refocus, remember, scoreText, select, share, span, toast, value, wdlBar, whole, why } from "./util.js";
 import { flipped, inSight, pieceEl, show as board } from "./board.js";
 import { prefs } from "./prefs.js";
 import { Tree, keepInView } from "./tree.js";
@@ -12,7 +12,6 @@ const grade = loss => GRADES.find(g => loss >= g[0]);
 const MANY = { blunder: "Blunders", mistake: "Mistakes", inaccuracy: "Inaccuracies" };
 const SHARE = { "1-0": 1, "0-1": 0, "1/2-1/2": 0.5 };
 const WON = { "1-0": "White won", "0-1": "Black won", "1/2-1/2": "Draw" };
-const WHY = { "King exploded": "a king fell with the rim", "Kings exploded": "both kings fell with the rim" };
 const MAX_LINES = 10, SHOWN = 200;      // a file can hold thousands of games: the list shows so many
 const FILES = "abcdefgh", at = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
@@ -20,8 +19,8 @@ const day = d => (d || "").replace(/^(\d{4})\.(\d\d)\.(\d\d)$/, "$3.$2.$1");
 const percent = x => (100 * x).toFixed(1) + "%";
 
 function ending(pos) {
-  const why = WHY[pos.termination] || (pos.termination || "").toLowerCase();
-  return WON[pos.result] + (why ? ": " + why : "");
+  const how = why(pos.termination);
+  return WON[pos.result] + (how ? ": " + how[0].toLowerCase() + how.slice(1) : "");
 }
 
 export function makeAnalyse(app, root) {
@@ -32,6 +31,7 @@ export function makeAnalyse(app, root) {
   // time: two windows, or a page that was loaded again, then never use the same number
   let asked = Date.now(), liveId = 0, reviewId = 0, opened = 0, before = null;
   let staged = "";        // what is on the board
+  let fault = "";         // a setting that the engine cannot use
   let silent = false;     // the server does not answer
   let era = 0;            // the engine settings changed so many times: older results do not count
 
@@ -45,11 +45,28 @@ export function makeAnalyse(app, root) {
   const more = el("button", { title: "Show one line more", "aria-label": "Show one line more", onclick: guard(() => setLines(1)) }, "+");
   const fewer = el("button", { title: "Show one line less", "aria-label": "Show one line less", onclick: guard(() => setLines(-1)) }, "\u2212");
   const howMany = el("span");
-  const settings = el("details.inner", {}, el("summary", {}, "Engine settings"),
+  const changed = el("span");
+  const settings = el("details.inner", {}, el("summary", {}, "Engine settings", changed),
     el("div.fields.three", {}, ...E.fields.slice(1), field("Seconds", secs, "The engine stops after this time")));
   const engine = el("div.card.engine", {}, el("div.row", {}, el("h2.unseen", {}, "Engine"), score, state, toggle), chances, lines,
     el("div.row.stepper", {}, el("span.small.muted", { title: "How many of the best moves to show" }, "Lines"), fewer, howMany, more), settings);
-  settings.addEventListener("change", guard(() => { era++; draw(); return restart(); }));
+  // a net or a limit from the last visit must not weaken the engine unseen
+  function handicaps() {
+    const on = [E.inputs.net.selectedIndex > 0 && "neural net", E.inputs.depth.value.trim() && "depth", E.inputs.nodes.value.trim() && "positions per move"].filter(Boolean);
+    changed.textContent = on.length ? ` (changed: ${on.join(", ")})` : "";
+  }
+  handicaps();
+  settings.addEventListener("change", guard(() => { era++; handicaps(); draw(); return restart(); }));
+  // the first field that cannot be used, in the words of the other pages; the server checks again
+  function wrong(keys = ["threads", "hash", "depth", "nodes"]) {
+    const most = { threads: ["Threads", Math.min(128, app.info.cores)], hash: ["Memory (MB)", app.info.max_hash], depth: ["Depth", 100], nodes: ["Positions per move", 1e12] };
+    for (const k of keys) {
+      const [name, high] = most[k], x = whole(E.inputs[k]);
+      if (x && !(/^\d+$/.test(x) && x >= 1 && x <= high)) return `${name}: enter a whole number from 1 to ${high.toLocaleString("en-GB")}.`;
+    }
+    const s = keys.includes("depth") ? value(secs) : "";        // the review has its own time
+    return s && !(s >= 0.01 && s <= 86400) ? "Seconds: enter a number from 0.01 to 86,400, or nothing for no limit." : "";
+  }
   function setLines(by) {
     E.inputs.multipv.value = Math.min(MAX_LINES, Math.max(1, wanted() + by));
     E.inputs.multipv.dispatchEvent(new Event("change"));      // remember() listens to this
@@ -70,14 +87,16 @@ export function makeAnalyse(app, root) {
   const prevBad = el("button", { onclick: guard(() => jump(-1)) }, "Previous mistake");
   const nextBad = el("button", { onclick: guard(() => jump(1)) }, "Next mistake");
   const report = el("div.report", {}, graph, said, el("div.row", {}, prevBad, nextBad), table);
-  const moves = el("div.card.game", {}, el("h2.unseen", {}, "Moves"), title, list, report, progress,
+  const waiting = el("div.row.aside", { hidden: true }, el("span.small", {}, "The game you had here is put aside."), el("button", { onclick: guard(back) }, "Back to it"),
+    el("button.quiet", { title: "Do not keep that game", onclick: () => { aside.shift(); keepAside(); draw(); } }, "Forget it"));
+  const moves = el("div.card.game", {}, waiting, el("h2.unseen", {}, "Moves"), title, list, report, progress,
     el("div.row", {}, review, el("label.tick.per", {}, per, "seconds per move"), plan));
 
   // position and files ---------------------------------------------------------------------
   const fen = el("input.mono", { type: "text", readOnly: true, "aria-label": "FEN of this position", onclick: e => e.target.select() });
   const pgnText = async () => (await api("pgn", { tree: tree.data(), headers })).pgn;
   const playFrom = el("button", { onclick: guard(() => app.pages.play.from({ start: tree.start.start, moves: tree.moves(), fen: fen.value })) }, "Play from here");
-  const simFrom = el("button", { onclick: guard(() => app.pages.simulate.from(fen.value)) }, "Simulate from here");
+  const simFrom = el("button", { onclick: guard(() => app.pages.simulate.from(fen.value, { fen: tree.start.start, moves: tree.moves() })) }, "Simulate from here");
   const out = el("div.card", {}, el("div.row", {}, playFrom, simFrom, del),
     el("details.inner", {}, el("summary", {}, "Copy or save"), field("FEN of this position", fen), el("div.row", {},
       el("button", { onclick: guard(() => copy(fen.value, "FEN")) }, "Copy FEN"),
@@ -100,7 +119,7 @@ export function makeAnalyse(app, root) {
   const open = el("button", { onclick: () => take(text.value) }, "Open");
   const input = el("details.card.open", { open: true }, el("summary", {}, "Open a game or a position"), text, file, el("div.row", {},
     open, el("button", { onclick: () => file.click(), title: "Or drop a file anywhere on this page" }, "Open file"),
-    el("button", { onclick: startEdit }, "Set up board"),
+    el("button", { onclick: startEdit }, "Set up a position"),
     el("button", { onclick: guard(() => load({ headers: {}, fen: "", moves: [], flipped: false })) }, "Start position")));
 
   const filter = el("input", { type: "text", placeholder: "Filter by name, event, date or result", "aria-label": "Filter the games", oninput: () => drawPicker() });
@@ -227,6 +246,38 @@ export function makeAnalyse(app, root) {
     if (cur) cur.focus();
   }
 
+  // Play and Simulate open their games here. What the user had on this page is put aside, the last
+  // one on top; the browser keeps it like the game itself. lent: the game that came from there
+  let aside = [], lent = "";
+  const now = () => JSON.stringify(tree.data()), borrowed = () => lent === now();
+  try { aside = JSON.parse(localStorage.getItem("aside")) || []; } catch { /* a new browser */ }
+  function keepAside() {
+    // the other games of a file stay with this page only: a file can be large
+    try { localStorage.setItem("aside", JSON.stringify(aside.map(({ g, at }) => ({ g, at })))); } catch { /* full, or a private window */ }
+  }
+  async function lend(g) {
+    const old = tree.root.kids.length && !borrowed()
+      && { g: { headers, tree: tree.data(), moves: tree.main().map(n => n.uci), flipped: side }, at: tree.moves(), games, game };
+    if (!await load({ flipped: false, ...g })) return;
+    lent = now();
+    if (old) aside = [old, ...aside].slice(0, 5);
+    keepAside();
+    keep();
+    draw();
+  }
+  async function back() {
+    const { g, at, games: list = [], game: i } = aside[0];
+    ++opened;
+    if (!await load(g, true)) return;
+    aside.shift();
+    keepAside();
+    games = list;
+    if (list.length) game = i;
+    for (const uci of at) tree.at = tree.at.kids.find(k => k.uci === uci) || tree.at;
+    await moved();
+    drawPicker();
+  }
+
   async function load(g, fromFile = false) {
     const mine = fromFile ? opened : ++opened;
     const t = await Tree.of(g.tree || g.fen, g.moves);
@@ -238,6 +289,7 @@ export function makeAnalyse(app, root) {
     A = before = R = edit = after = null;
     tree = t;
     headers = { ...g.headers };
+    if (g.result && g.result !== "*" && !headers.Result) headers.Result = g.result;      // only behind the moves
     if ("flipped" in g) board({ flipped: g.flipped });
     line = [];
     notice.hidden = true;
@@ -252,16 +304,13 @@ export function makeAnalyse(app, root) {
 
   // the game stays in this browser, so a reload does not lose it ----------------------------
   let keeping = 0, side = false;
-  let unread = false;       // the stored game could not be loaded now: an empty board must not replace it
   function keep() { if (!keeping) keeping = setTimeout(store, 1000); }
   function store() {
     if (!keeping) return;
     clearTimeout(keeping);
     keeping = 0;
-    if (unread && !tree.root.kids.length) return;
-    unread = false;
     try {
-      const text = JSON.stringify({ headers, tree: tree.data(), at: tree.moves(), flipped: side });
+      const text = JSON.stringify({ headers, tree: tree.data(), at: tree.moves(), flipped: side, lent: borrowed() });
       if (text.length < 1e6) localStorage.setItem("game", text); else localStorage.removeItem("game");
     } catch { /* full, or a private window */ }
   }
@@ -274,13 +323,13 @@ export function makeAnalyse(app, root) {
       if (old) {
         await api("pgn", old);          // the server knows whether every move is legal
         if (!await load({ headers: old.headers, tree: old.tree, moves: old.tree.line, flipped: !!old.flipped })) return;
+        if (old.lent) lent = now();
         for (const uci of old.at) tree.at = tree.at.kids.find(k => k.uci === uci) || tree.at;
         return await moved();
       }
-    } catch (e) {          // broken: begin with the start position
-      unread = !!e.lost;
-      if (unread) toast("Your last game could not be loaded now. Reload the page to try again.");
-    }
+    } catch (e) {
+      if (e.lost) throw e;          // app.go tries again; an empty board must not replace the stored game
+    }                               // else it is broken: begin with the start position
     await load({ headers: {}, fen: "", moves: [] });
   }
 
@@ -301,12 +350,16 @@ export function makeAnalyse(app, root) {
       if (A && A.running) A = await api("analysis/stop", {});
       return draw();
     }
+    fault = wrong();
+    if (fault) {        // the engine stays switched on and goes on when the field is right
+      if (A && A.running) await api("analysis/stop", {});
+      A = null;
+      return draw();
+    }
     const v = Object.fromEntries(Object.entries(E.inputs).map(([k, i]) => [k, k === "net" ? i.value : whole(i)]));
     const mine = liveId = ++asked;
     try {
-      const s = secs.value.trim() ? Number(value(secs)) : 1;
-      if (!(s >= 0.01 && s <= 86400)) throw new Error("Enter 0.01 to 86400 seconds, or nothing for no limit.");
-      const a = await api("analysis/live", { ...v, multipv: wanted(), movetime: secs.value.trim() ? Math.round(s * 1000) : "",
+      const a = await api("analysis/live", { ...v, multipv: wanted(), movetime: secs.value.trim() ? Math.round(value(secs) * 1000) : "",
         fen: tree.start.start, moves: tree.moves(), id: mine });
       if (liveId !== mine) return;
       A = a;
@@ -364,6 +417,8 @@ export function makeAnalyse(app, root) {
     }
     const now = tree.main();
     if (!now.length) throw new Error("Open a game or play some moves, then start the review.");
+    const bad = wrong(["threads", "hash"]);
+    if (bad) throw new Error(bad);
     clearTimeout(wait);
     const s = Number(value(per));
     if (!(s >= 0.01 && s <= 600)) throw new Error("Enter 0.01 to 600 seconds per move for the review.");
@@ -404,6 +459,19 @@ export function makeAnalyse(app, root) {
     if (over) restart();
   }
 
+  // the result belongs to the last move that the game came with. When that one was deleted, or is
+  // in a variation now, the result is not true any more
+  let last = null, lastOf = null;
+  function ended() {
+    if (lastOf !== tree) { lastOf = tree; last = tree.main().at(-1) || tree.root; }
+    if (!tree.branch(last)) return;
+    last = tree.root;
+    delete headers.Result;
+    delete headers.Termination;
+    if (games[game]) Object.assign(games[game], { headers: { ...headers }, result: null });
+    keep();
+  }
+
   function marked(way) {      // the next move with a mark, seen from here or from where a variation began
     let n = tree.at;
     while (n.up && !line.includes(n)) n = n.up;
@@ -436,11 +504,13 @@ export function makeAnalyse(app, root) {
     if (side !== flipped()) { side = flipped(); keep(); }
     picker.hidden = games.length < 2;
     if (R) fit();
+    ended();
     staged = "";
     drawLive();
     const pos = tree.at.pos, any = tree.root.kids.length > 0;
-    title.textContent = [headers.Event, day(headers.Date), headers.Result, WHY[headers.Termination] || headers.Termination].filter(x => x && x !== "*" && !/\?/.test(x)).join(", ");
+    title.textContent = [headers.Event, day(headers.Date), headers.Result, why(headers.Termination)].filter(x => x && x !== "*" && !/\?/.test(x)).join(", ");
     title.hidden = !title.textContent;
+    waiting.hidden = !aside.length;
     if (held && listAt) late = true; else drawList(any);
     drawReview();
     del.disabled = tree.at === tree.root;
@@ -494,9 +564,9 @@ export function makeAnalyse(app, root) {
     state.textContent = pos.result ? ending(pos)
       : busy ? "The engine is busy with the review"
       : top ? `Depth ${top.depth}` + (!on ? "" : A && A.running && fast ? `, ${count(fast.nps)} positions/s` : ", finished")
-      : on ? "Starting" : known ? `Depth ${known.depth}, from the review` : "The engine is off";
+      : on ? fault || "Starting" : known ? `Depth ${known.depth}, from the review` : "The engine is off";
     chances.hidden = !(top && top.wdl) && !on;
-    chances.replaceChildren(top && top.wdl ? wdlBar(...top.wdl) : "");
+    chances.replaceChildren(top && top.wdl ? wdlBar(...top.wdl, "%") : "");
     howMany.textContent = wanted();
     fewer.disabled = wanted() <= 1;
     more.disabled = wanted() >= MAX_LINES;
@@ -510,7 +580,7 @@ export function makeAnalyse(app, root) {
     if (rowsOf !== tree.at) { rowsOf = tree.at; under = null; hidePreview(); }
     while (rows.length > n) rows.pop().box.remove();
     while (rows.length < n) {
-      const row = { box: el("div.pvline"), score: el("b"), san: el("div.pv"), l: null };
+      const row = { box: el("div.pvline", { translate: false }), score: el("b"), san: el("div.pv"), l: null };
       row.box.append(row.score, row.san);
       row.box.addEventListener("pointerenter", () => { under = row; });
       row.box.addEventListener("pointerleave", () => { if (under === row) under = null; hidePreview(); });
@@ -587,7 +657,8 @@ export function makeAnalyse(app, root) {
     per.disabled = running;
     const s = Number(value(per));
     plan.textContent = running ? `${pts.length} of ${all} positions${eta ? ", " + span(eta) + " left" : ""}`
-      : R && pts.length <= n && pts.length && pts[pts.length - 1].kind !== "end" ? `Stopped after ${pts.length} of ${n + 1} positions` : total && s > 0 ? "about " + span(Math.max(1, (total + 1) * s)) : "";
+      : R && pts.length <= n && pts.length && pts[pts.length - 1].kind !== "end" ? `Stopped after ${pts.length} of ${n + 1} positions`
+      : R && n && tree.branch(line[n - 1]) ? "This review is of the earlier main line" : total && s > 0 ? "about " + span(Math.max(1, (total + 1) * s)) : "";
     progress.hidden = !running;
     if (running) { bar.style.width = 100 * pts.length / all + "%"; progress.setAttribute("aria-valuenow", Math.round(100 * pts.length / all)); }
     report.hidden = !pts.length || !n;
@@ -819,9 +890,8 @@ export function makeAnalyse(app, root) {
     },
     async open(g) {
       edit = null;
-      tree = tree || await Tree.of("");
       await app.go("analyse");
-      await load({ flipped: false, ...g });
+      await lend(g);
     },
   };
 }
