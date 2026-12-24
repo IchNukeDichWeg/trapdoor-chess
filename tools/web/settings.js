@@ -47,7 +47,7 @@ function build() {
       choice("pieces", "Pieces", SETS, piecePreview),
       el("div.switches", {}, SWITCHES.map(([k, name, hint]) => el("label", {},
         el("span", {}, el("span.name", {}, name), el("span.hint", {}, hint)),
-        el("input", { type: "checkbox", role: "switch", name: k, onchange: e => {
+        el("input", { type: "checkbox", name: k, onchange: e => {
           setPref(k, e.target.checked);
           if (k === "sound") sound("move");       // hear what was turned on
         } })))),
