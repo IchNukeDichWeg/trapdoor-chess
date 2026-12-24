@@ -18,7 +18,7 @@
 .sim-sort button { font-size: 13px; padding: 3px 9px; }
 @media (pointer: fine) { .sim-sort button { min-height: 30px; } }
 .sim-few td { color: var(--muted); }
-.sim-few .wdl { opacity: .4; }
+.sim-few .wdl { height: 8px; }      /* not paler: a pale white looks like a draw */
 .sim-bar { width: 27%; padding-left: 10px; }
 
 .sim-place { margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -50,10 +50,11 @@
 .sim-run:hover, .sim-run.sim-now { background: var(--panel2); }
 section[data-tab=simulate] .num { white-space: nowrap; }
 .sim-games td:nth-child(2) { white-space: nowrap; }
-section[data-tab=simulate] tr.go td { vertical-align: top; }
+.sim-games tr.go td { vertical-align: top; }
 @media (max-width: 599px) { .sim-form .sim-main { grid-template-columns: 84px minmax(0, 1fr); } }
 @media (max-width: 379px) { .sim-form .sim-main { grid-template-columns: minmax(0, 1fr); } }
 @media (pointer: coarse) {
   .sim-link, .sim-link:hover:not(:disabled) { min-height: 40px; min-width: 32px; }
+  .sim-games td .sim-link { align-items: flex-start; }
   .sim-sort button { min-height: 40px; }
 }
