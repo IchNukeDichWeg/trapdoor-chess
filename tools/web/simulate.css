@@ -25,7 +25,8 @@
 .sim-result .status { margin-top: 12px; }
 .sim-result .wdl { margin-top: 10px; }
 .sim-three { display: flex; justify-content: space-between; margin: 5px 0 12px; font-size: 13px; color: var(--muted); }
-.sim-score { display: grid; grid-template-columns: 9.5em 7.5em 1fr; align-items: center; margin: 6px 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sim-score { display: grid; grid-template-columns: 9.5em 8em 1fr; align-items: center; margin: 6px 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sim-score b { white-space: nowrap; }
 .sim-range { position: relative; height: 14px; }
 .sim-range::after { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
 .sim-range::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
