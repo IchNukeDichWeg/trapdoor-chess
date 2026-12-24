@@ -10,6 +10,7 @@ const grade = loss => GRADES.find(g => loss >= g[0]);
 
 export function makeAnalyse(app, root) {
   let tree = null, headers = {}, on = false, A = null, timer = 0, R = null, games = [], edit = null, wait = 0;
+  let after = null;       // { pos, done(fen or null) } while another page uses the editor
   let line = [];          // the main line the review belongs to
   // the number of the last question; an answer to an older one is not drawn
   let asked = 0, liveId = 0, reviewId = 0, before = null;
@@ -240,13 +241,13 @@ export function makeAnalyse(app, root) {
     el("div.fields", {}, field("To move", turn), field("Move number", no, "Up to 12 the whole board is there. From 13 on the floor has dropped.")),
     el("div.row", {}, el("span.small.muted", {}, "Castling"), ...[["K", "White O-O"], ["Q", "White O-O-O"], ["k", "Black O-O"], ["q", "Black O-O-O"]].map(([c, t]) => el("label.tick", {}, rights[c], t))),
     el("div.row", {}, el("button.main", { onclick: guard(endEdit) }, "Done"), el("button", { onclick: () => { edit.board.fill(null); drawEdit(); } }, "Empty board"),
-      el("button", { onclick: () => { edit = null; restart(); draw(); } }, "Cancel")));
+      el("button", { onclick: () => { edit = null; if (after) return leaveEdit(null); restart(); draw(); } }, "Cancel")));
   editor.children[2].style.margin = "8px 0 10px";
   no.addEventListener("input", () => drawEdit());
   turn.addEventListener("change", () => drawEdit());
 
   function startEdit() {
-    const p = tree.at.pos, f = p.fen.split(" ");
+    const p = after ? after.pos : tree.at.pos, f = p.fen.split(" ");
     edit = { board: [...p.board], piece: null };
     turn.value = p.turn;
     no.value = p.number;
@@ -282,20 +283,28 @@ export function makeAnalyse(app, root) {
     const g = { headers: {}, fen: `${rows.join("/")} ${turn.value} ${cr} - 0 ${no.value.trim() || 1}`, moves: [] };
     await api("position", { fen: g.fen });          // an impossible position stays in the editor
     edit = null;
+    if (after) return leaveEdit(g.fen);
     await load(g);
   }
+  function leaveEdit(fen) { const { done } = after; after = null; return done(fen); }
 
   return {
     async enter() {
       if (!tree) await load({ headers: {}, fen: "", moves: [] });
       else { draw(); if (R && R.running) poll(); else restart(); }
     },
-    leave() { clearTimeout(timer); if (on && !(R && R.running)) api("analysis/stop", {}).catch(() => {}); },
+    leave() { clearTimeout(timer); if (after) edit = after = null; if (on && !(R && R.running)) api("analysis/stop", {}).catch(() => {}); },
     draw,
     async step(way) {
       if (edit) return;
       const to = { first: tree.root, prev: tree.at.up || tree.root, next: tree.at.kids[0] || tree.at, last: tree.end() }[way];
       if (to !== tree.at) { tree.at = to; await moved(); }
+    },
+    async setUp(pos, done) {        // the editor for another page; the game here stays
+      tree = tree || await Tree.of("");
+      await app.go("analyse");
+      after = { pos, done };
+      startEdit();
     },
     async open(g) {
       edit = null;

@@ -149,10 +149,15 @@ def read_moves(fen, text):
     return out, result, None
 
 
-def write_game(headers, fen, moves):
-    """PGN text of one game."""
+def write_game(headers, fen, moves, sans=None):
+    """PGN text of one game. sans: the moves in chess notation, if the caller has them; the
+    oracle needs about 50 times as long to find them."""
     game, words = td.Game(fen), []
-    for i, u in enumerate(moves):
+    first = 2 * game.pos.fullmove + (game.pos.turn != td.WHITE)
+    for i, s in enumerate(sans or []):
+        no, black = divmod(first + i, 2)
+        words += ([] if black and i else [f"{no}..." if black else f"{no}."]) + s.split()
+    for i, u in enumerate(moves if sans is None else []):
         pos = game.pos
         children = pos.legal_children()
         m = next(mv for mv, _ in children if td.move_uci(mv) == u)

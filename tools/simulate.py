@@ -4,11 +4,14 @@ The same engine at the same limit repeats itself, so the first plies vary: each 
 at random among the moves its search scores close to the best one. That tells which moves
 work from a position, not which engine is stronger: tools/match.py is the tool for that.
 
+The last few simulations stay in memory (Kept), so that a page can compare them.
+
 Every worker is a process of its own (a busy page must not cost the engines time on their
 clocks) and keeps its engines between games.
 """
 
 import collections
+import itertools
 import math
 import multiprocessing
 import os
@@ -26,6 +29,9 @@ import pgn  # noqa: E402
 MAX_PLIES = 400
 VARY_NODES = 10000      # for each varied move; about 5 ms
 VARY_LINES = 6
+FAULTS = ("Engine failure", "Illegal move")     # such a game says nothing about the position
+KEEP_RUNS = 8           # finished simulations that stay, and all their games together:
+KEEP_GAMES = 20000      # about 60 MB
 PLAYERS = {}            # one worker's engines: (path, options, side) -> Player
 
 
@@ -44,7 +50,7 @@ def player(slot, spec):
 
 def varied(p, fen, moves, go, window, rng):
     """A random move among those that score within window centipawns of the best."""
-    lines = {}
+    lines, w = {}, []
     with p.limit():
         p.send(f"setoption name MultiPV value {VARY_LINES}")
         p.send(f"position fen {fen}" + (" moves " + " ".join(moves) if moves else ""))
@@ -59,7 +65,7 @@ def varied(p, fen, moves, go, window, rng):
         p.send("setoption name MultiPV value 1")
     best = lines.get(1)
     if best is None or best[0] == "mate":
-        return best[2] if best else w[1]
+        return best[2] if best else (w[1:] or [""])[0]
     return rng.choice([u for kind, s, u in lines.values() if kind == "cp" and s >= best[1] - window])
 
 
@@ -118,20 +124,43 @@ def play_one(job):
         children = pos.legal_children()
         m = next((mv for mv, _ in children if td.move_uci(mv) == u), None)
         if m is None:
-            return end(loss, f"Illegal move {u}")
+            return end(loss, f"Illegal move {u or '(none)'}")
         sans.append(pgn.san(pos, m, children))
         game.push_uci(u)
         moves.append(u)
 
 
-def margin(w, d, n):
-    """Half of the 95 % interval of the score, or None with under 2 games. The games count as
-    independent, which is a little too good when many of them share their first moves."""
-    if n < 2:
+def margin(w, d, l, distinct):
+    """How far the true score can be from the score of these games (95 %), or None without one.
+    Wilson's interval with the smaller spread that draws give, its longer side: the plain
+    1.96 * sigma / sqrt(n) says +-0 after two wins. Equal games count once here: from one
+    position the engine repeats itself, and a repeated game says nothing new about it."""
+    n = w + d + l
+    if not n:
         return None
-    mean = (w + d / 2) / n
-    var = (w + d / 4) / n - mean * mean
-    return 1.96 * math.sqrt(max(var, 0) / (n - 1))
+    mean, k = (w + d / 2) / n, 1.96 ** 2 / distinct
+    # the true score m is where (mean - m)^2 = k * (m * (1 - m) - less)
+    less = d / n / 4 * distinct / (distinct + 1.96 ** 2)
+    b = 2 * mean + k
+    root = math.sqrt(max(b * b - 4 * (1 + k) * (mean * mean + k * less), 0))
+    return max(mean - (b - root) / (2 + 2 * k), (b + root) / (2 + 2 * k) - mean)
+
+
+OUTCOME = {"1-0": 0, "1/2-1/2": 1, "0-1": 2}
+
+
+class Tally:
+    """Wins, draws and losses, and how many of the games are different."""
+
+    def __init__(self):
+        self.wdl, self.lines = [0, 0, 0], set()
+
+    def add(self, outcome, line):
+        self.wdl[outcome] += 1
+        self.lines.add(line)
+
+    def margin(self):
+        return margin(*self.wdl, len(self.lines))
 
 
 class Simulation:
@@ -142,6 +171,9 @@ class Simulation:
         self.jobs = [{"fen": fen, "sides": sides, "clock": clock, "vary": vary, "window": window,
                       "a_white": not (swap and i % 2), "seed": seed + i} for i in range(games)]
         self.games, self.error = [], None
+        self.white, self.a, self.why, self.plies = Tally(), Tally(), {}, 0
+        self.known = {}         # moves -> number of the line, the same for equal games
+        self.faults, self.fault = 0, None
         self.lock = threading.Lock()
         self.t0, self.t1 = time.monotonic(), None
         self.stopping = threading.Event()
@@ -151,22 +183,37 @@ class Simulation:
 
     def run(self):
         it = self.pool.imap_unordered(play_one, self.jobs)
-        done = 0
         try:
-            while done < self.total and not self.stopping.is_set():
+            while len(self.games) + self.faults < self.total and not self.stopping.is_set():
                 try:
                     g = it.next(timeout=0.2)
                 except multiprocessing.TimeoutError:
                     continue
-                done += 1
-                with self.lock:
-                    self.games.append(g)
+                self.add(g)
         except Exception as e:      # an engine that cannot start stops all
-            self.error = str(e)
+            self.error = str(e) or type(e).__name__
         finally:
             self.pool.terminate()   # the engines end when their input closes
             self.pool.join()
+            self.jobs = self.jobs[:1]
             self.t1 = time.monotonic()
+
+    def add(self, g):
+        if g["why"].startswith(FAULTS):
+            self.faults, self.fault = self.faults + 1, g["why"]
+            if self.faults >= 3 and self.faults > len(self.games):
+                raise RuntimeError(f"the engine fails too often: {g['why']}")
+            return
+        # the same few thousand texts in all games: one copy of each makes a game about 2 KB
+        g["moves"], g["san"] = (tuple(map(sys.intern, g[k])) for k in ("moves", "san"))
+        k = OUTCOME[g["result"]]
+        with self.lock:
+            g["line"] = self.known.setdefault(g["moves"], len(self.known))
+            self.games.append(g)
+            self.white.add(k, g["line"])
+            self.a.add(k if g["a_white"] else 2 - k, g["line"])
+            self.why.setdefault(g["why"], [0, 0, 0])[k] += 1
+            self.plies += len(g["moves"])
 
     def stop(self):
         self.stopping.set()
@@ -177,38 +224,38 @@ class Simulation:
 
     def summary(self):
         with self.lock:
-            games = list(self.games)
-        n = len(games)
-        res = collections.Counter(g["result"] for g in games)
-        a = collections.Counter()
-        for g in games:
-            a["d" if g["result"] == "1/2-1/2" else "w" if (g["result"] == "1-0") == g["a_white"] else "l"] += 1
-        took = (self.t1 or time.monotonic()) - self.t0
-        out = {"running": self.running, "error": self.error, "done": n, "total": self.total, "fen": self.fen,
-               "seconds": took, "eta": took / n * (self.total - n) if n and self.running else None,
-               "white": [res["1-0"], res["1/2-1/2"], res["0-1"]], "a": [a["w"], a["d"], a["l"]],
-               "white_margin": margin(res["1-0"], res["1/2-1/2"], n), "a_margin": margin(a["w"], a["d"], n),
-               "why": collections.Counter(g["why"] for g in games).most_common(),
-               "plies": sum(len(g["moves"]) for g in games) / n if n else 0,
-               "distinct": len({tuple(g["moves"]) for g in games}), "workers": self.workers}
-        return out
+            n = len(self.games)
+            took, left = (self.t1 or time.monotonic()) - self.t0, self.total - n - self.faults
+            # the first games to end are the short ones, so a rate from them alone is too good
+            ready = n >= min(2 * self.workers, self.total) and n
+            return {"running": self.running, "error": self.error, "done": n, "total": self.total, "fen": self.fen,
+                    "seconds": took, "eta": took / n * left if ready and self.running else None,
+                    "white": list(self.white.wdl), "a": list(self.a.wdl),
+                    "white_margin": self.white.margin(), "a_margin": self.a.margin(),
+                    "why": [[k, list(v)] for k, v in sorted(self.why.items(), key=lambda x: -sum(x[1]))],
+                    "plies": self.plies / n if n else 0, "distinct": len(self.known), "workers": self.workers,
+                    "faults": self.faults, "fault": self.fault}
 
-    def explore(self, moves):
-        """The games that begin with moves: what was played next, and how it ended."""
+    def explore(self, moves, result=None, why=None, skip=0, count=50):
+        """The games that begin with moves: what was played next, and how it ended; and count of
+        them after the first skip, only those with that result and that end if they are set."""
         with self.lock:
             games = list(self.games)
-        k, table, ids = len(moves), {}, []
+        moves = tuple(moves)
+        k, table, n, found = len(moves), {}, 0, []
         for i, g in enumerate(games):
             if g["moves"][:k] != moves:
                 continue
-            ids.append(i)
+            n += 1
+            if (not result or g["result"] == result) and (not why or g["why"] == why):
+                found.append(i)
             if len(g["moves"]) > k:
-                row = table.setdefault(g["moves"][k], {"uci": g["moves"][k], "san": g["san"][k], "wdl": [0, 0, 0]})
-                row["wdl"][{"1-0": 0, "1/2-1/2": 1, "0-1": 2}[g["result"]]] += 1
-        rows = sorted(table.values(), key=lambda r: -sum(r["wdl"]))
+                table.setdefault((g["moves"][k], g["san"][k]), Tally()).add(OUTCOME[g["result"]], g["line"])
+        rows = [{"uci": u, "san": s, "wdl": t.wdl, "distinct": len(t.lines), "margin": t.margin()}
+                for (u, s), t in sorted(table.items(), key=lambda x: -sum(x[1].wdl))]
         listed = [{"id": i, "result": games[i]["result"], "why": games[i]["why"], "plies": len(games[i]["moves"]),
-                   "a_white": games[i]["a_white"], "line": games[i]["san"][k:k + 6]} for i in ids[:200]]
-        return {"n": len(ids), "next": rows, "games": listed}
+                   "a_white": games[i]["a_white"], "line": games[i]["san"][k:k + 6]} for i in found[skip:skip + count]]
+        return {"n": n, "next": rows, "found": len(found), "skip": skip, "games": listed}
 
     def pgn(self, names):
         """All games as PGN text."""
@@ -218,5 +265,35 @@ class Simulation:
         for i, g in enumerate(games, 1):
             w, b = names if g["a_white"] else names[::-1]
             out.append(pgn.write_game({"Event": "Simulation", "Round": i, "White": w, "Black": b,
-                                       "Result": g["result"], "Termination": g["why"]}, self.fen, g["moves"]))
+                                       "Result": g["result"], "Termination": g["why"]}, self.fen, g["moves"], g["san"]))
         return "\n".join(out)
+
+
+class Kept:
+    """The last simulations, newest first, each with what the page wants to know about it."""
+
+    def __init__(self):
+        self.runs = []          # (id, simulation, about)
+        self.lock = threading.Lock()
+        self.count = itertools.count(int(time.time()))      # a new server does not use an old number again
+
+    def add(self, sim, about):
+        with self.lock:
+            runs = [(next(self.count), sim, about)] + [r for r in self.runs if r[1].games]
+            while len(runs) > 1 and (len(runs) > KEEP_RUNS or sum(r[1].total if r[1] is sim else len(r[1].games) for r in runs) > KEEP_GAMES):
+                runs.pop()
+            self.runs = runs
+
+    def pick(self, run=None):
+        """(simulation, about); the newest without a number"""
+        for i, sim, about in self.runs:
+            if run in (None, "") or str(i) == str(run):
+                return sim, about
+        raise ValueError("this simulation is not kept any more" if self.runs else "no simulation yet")
+
+    def forget(self, run):
+        with self.lock:
+            self.runs = [r for r in self.runs if str(r[0]) != str(run) or r[1].running]
+
+    def state(self):
+        return [{**sim.summary(), **about, "id": i} for i, sim, about in self.runs]

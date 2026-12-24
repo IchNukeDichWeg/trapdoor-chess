@@ -207,6 +207,30 @@ def simulation(c, lots):
     check("stop", time.monotonic() - t < 5 and s["done"] < 500, s["done"])
 
 
+def kept_simulations(c):
+    from simulate import KEEP_RUNS, Simulation, margin
+    check("the margin: 100, 50, 50 is +-6.0 points, two wins say little, equal games count once",
+          round(margin(100, 50, 50, 200), 3) == 0.06 and margin(2, 0, 0, 2) > 0.5 and margin(200, 0, 0, 1) > 0.5, margin(100, 50, 50, 200))
+    for _ in range(KEEP_RUNS + 1):
+        c("/api/sim/start", {"games": 1, "moves": ["e2e4"], "vary": 0, "a": {"nodes": 20}, "b": {"nodes": 20}})
+        s = c.until("/api/sim", lambda s: not s["running"])
+    ids = [r["id"] for r in s["runs"]]
+    check("the last simulations stay, newest first", len(ids) == KEEP_RUNS and ids == sorted(ids, reverse=True) and s["line"] == ["e4"], ids)
+    x = c("/api/sim/explore", {"run": ids[-1], "moves": [], "result": "*"})
+    check("a filter for the games of an older one", x["n"] == 1 and x["found"] == 0 == len(x["games"]), x)
+    c("/api/sim/forget", {"run": ids[-1]})
+    c("/api/sim/explore", {"run": ids[-1]}, 400)
+    c(f"/api/sim.pgn?run={ids[-1]}", code=404)
+    fake = Simulation.__new__(Simulation)
+    fake.games, fake.faults, stopped = [], 0, 0
+    for _ in range(3):
+        try:
+            fake.add({"why": "Engine failure (engine exited)"})
+        except RuntimeError:
+            stopped += 1
+    check("games that an engine error ended do not count, and the third one stops all", stopped == 1 and not fake.games, stopped)
+
+
 def main():
     notation()
     server, close = play.make_server(os.path.abspath(sys.argv[1]), 0)
@@ -224,6 +248,7 @@ def main():
         game(c)
         analysis(c, server.analysis)
         simulation(c, server.lots)
+        kept_simulations(c)
     except AssertionError as e:
         check("answers", False, e)
     finally:
