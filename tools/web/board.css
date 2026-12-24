@@ -49,7 +49,7 @@
 .strip { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 3px 0 3px 24px; }
 .strip .clock { margin-left: auto; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 12px;
                 border-radius: 6px; background: var(--panel); color: var(--muted); }
-.strip .clock.on { background: var(--text); color: #15171c; }
+.strip .clock.on { background: var(--text); color: var(--bg); }
 .strip .clock.low { background: var(--danger); color: #fff; }
 .door { display: flex; align-items: center; gap: 12px; padding: 4px 0 8px 24px; font-size: 13px; color: var(--muted); }
 .door.soon { color: var(--danger); }
