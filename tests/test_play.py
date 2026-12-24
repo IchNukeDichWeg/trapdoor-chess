@@ -559,7 +559,7 @@ def analysis(c, analyser):
     s = c.until("/api/analysis", lambda s: s["id"] == 2 and not s["running"])
     check("another position stops the first one at once", s["lines"][0]["depth"] == 8 and time.monotonic() - t < 3, s)
     analyser.engine.proc.kill()
-    c("/api/analysis/live", {"id": 3, "depth": 5, "net": "hand-written eval"})
+    c("/api/analysis/live", {"id": 3, "depth": 5, "net": "no net"})
     s = c.until("/api/analysis", lambda s: s["id"] == 3 and not s["running"])
     check("a dead engine is started again", not s["error"] and s["lines"], s)
     c("/api/analysis/live", {"id": 4})

@@ -68,6 +68,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .nav button { padding: 8px 9px; }
 aside { background: var(--panel); border-left: 1px solid var(--line); min-width: 0; }
 noscript { padding: 12px 20px; }
+html:not([data-theme]) :is(main, nav, header button) { display: none !important; }     /* no JavaScript: theme.js did not run */
 
 /* the parts of the panel: space and a thin line, no boxes */
 .card { padding: 18px 20px; min-width: 0; border-bottom: 1px solid var(--line); }
