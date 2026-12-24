@@ -710,11 +710,13 @@ class Lots:
         with self.lock:
             if self.sim and self.sim.running:
                 raise ValueError("a simulation is running already")
-            # Ctrl-C and SIGHUP are for the server. A worker ignores them, but only once it has started, so this
-            # thread holds them back, and its processes inherit that. The tracker process has to be
-            # there before: starting it would let SIGINT through again.
+            # Ctrl-C and SIGHUP are for the server. A worker ignores them, but only once it has
+            # started, so this thread holds them back, and its processes inherit that. Twice: the
+            # start of the tracker process lets SIGINT through again.
+            mine = {signal.SIGINT, signal.SIGHUP}
+            old = signal.pthread_sigmask(signal.SIG_BLOCK, mine)
             multiprocessing.resource_tracker.ensure_running()
-            old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGHUP})
+            signal.pthread_sigmask(signal.SIG_BLOCK, mine)
             try:
                 sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
             finally:
@@ -750,7 +752,10 @@ def make_handler(lab, play, analysis, lots):
         """A FEN, a PGN with any number of games, or a UCI position line."""
         if one := req.get("game"):          # a game of a file that was opened before
             return {"games": [read_game(one["headers"], str(one["text"]))]}
-        text = str(req.get("text", "")).strip()
+        text = req.get("text") or ""
+        if not isinstance(text, str):
+            raise ValueError("text is not a text")
+        text = text.strip()
         first = text.split("\n")[0].split()
         if first[:1] == ["position"]:
             first = first[1:]
@@ -945,7 +950,9 @@ class Server(http.server.ThreadingHTTPServer):
 
     def handle_error(self, request, client):
         # a page that was closed or loaded again before its answer is no error
-        if not isinstance(sys.exception(), (ConnectionError, TimeoutError)):
+        # (macOS: EINVAL if it was closed before this thread began)
+        e = sys.exception()
+        if not isinstance(e, (ConnectionError, TimeoutError)) and getattr(e, "errno", None) != errno.EINVAL:
             super().handle_error(request, client)
 
 

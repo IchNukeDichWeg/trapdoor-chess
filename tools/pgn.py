@@ -147,7 +147,7 @@ def read_moves(fen, text):
             i += m is not None
         if m is None:
             side = "." if game.pos.turn == td.WHITE else "..."
-            return out, None, f"{game.pos.fullmove}{side} {t} is not a legal move"
+            return out, None, f"{game.pos.fullmove}{side} {t[:20]} is not a legal move"
         u = td.move_uci(m)
         game.push_uci(u)
         out.append(u)

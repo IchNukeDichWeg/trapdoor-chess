@@ -4,10 +4,17 @@ browser: notation, positions from outside, the clocks, analysis, review, simulat
     python3 tests/test_play.py build/trapdoor
 """
 
+import http.client
+import io
 import json
 import os
 import random
+import signal
+import socket
+import struct
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -76,6 +83,11 @@ def notation():
     (h1, b1), (h2, b2) = pgn.split_games(text)
     got = pgn.read_moves(td.START_FEN, b1)
     check("comments, variations, move signs, 0-0", got == ("e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1 g8f6".split(), "*", None), got)
+    t = time.monotonic()
+    for text in ("(" * 300000, "(" * 30000 + ")" * 30000, "{" * 300000, "e4 ((((e5) x"):
+        pgn.tokens(text)
+    check("a damaged PGN takes no time", time.monotonic() - t < 2 and pgn.tokens("1. e4 {a (b} (d4 (c4) d5) ; x (\n e5)") ==
+          ["e4", "e5)"], pgn.tokens("1. e4 {a (b} (d4 (c4) d5) ; x (\n e5)"))
     got = pgn.read_moves(h2["FEN"], b2)
     check("an illegal move is named", got[0] == [] and got[2] and "20. b8=Q" in got[2], got)
 
@@ -102,6 +114,375 @@ def outside(c):
     for path in ("/../play.py", "/..%2fplay.py", "/play.py", "/style.py"):
         c(path, code=404)
     check("the pages", all(c(p) for p in ("/", "/app.js", "/style.css")))
+
+
+def files(c, server):
+    """Types, caching, methods, and one connection for many requests."""
+    con = http.client.HTTPConnection("127.0.0.1", c.port, timeout=20)
+
+    def ask(method, path, body=None, **heads):
+        con.request(method, path, body, headers=heads)
+        r = con.getresponse()
+        return r.status, r.headers, r.read()
+    code, h, page = ask("GET", "/")
+    sock = con.sock
+    check("the page has a strict policy", code == 200 and "default-src 'self'" in h["Content-Security-Policy"]
+          and "unsafe" not in h["Content-Security-Policy"] and h["X-Content-Type-Options"] == "nosniff", h)
+    code, h2, data = ask("GET", "/", **{"If-None-Match": h["ETag"]})
+    check("an unchanged file is not sent again", (code, data, h["Cache-Control"]) == (304, b"", "no-cache"), (code, len(data)))
+    code, h2, data = ask("HEAD", "/")
+    check("HEAD", (code, data, h2["Content-Length"]) == (200, b"", str(len(page))), (code, h2))
+    web, made = play.WEB, {"Pawn-2.svg": "image/svg+xml", "a.png": "image/png", "site.webmanifest": "application/manifest+json; charset=utf-8",
+                           "robots.txt": "text/plain; charset=utf-8"}
+    with tempfile.TemporaryDirectory() as d:
+        play.WEB = d
+        try:
+            for name in made:
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("one")
+            types = {name: ask("GET", "/" + name)[1]["Content-Type"] for name in made}
+            check("the types of files", types == made, types)
+            tag = ask("GET", "/robots.txt")[1]["ETag"]
+            with open(os.path.join(d, "robots.txt"), "w") as f:
+                f.write("three")
+            check("a new version is seen at once", ask("GET", "/robots.txt", **{"If-None-Match": tag})[::2] == (200, b"three"))
+            os.mkdir(os.path.join(d, "dir.js"))
+            with open(os.path.join(d, "x.py"), "w") as f:
+                f.write("secret")
+            bad = [p for p in ("/dir.js", "/x.py", "/../a.png", "/x/../a.png", "/./a.png", "/a.png/", "/%61.png", "/.png", "/a.png%00.js",
+                               "/..\\a.png", "/" + "a" * 5000 + ".js") if ask("GET", p)[0] != 404]
+            check("nothing else is served", not bad, bad)
+        finally:
+            play.WEB = web
+    codes = [ask("GET", "/api/play/new")[0], ask("POST", "/api/play", "{}")[0], ask("PUT", "/", "abc")[0], ask("DELETE", "/api/play")[0],
+             ask("POST", "/nothing", "{}")[0], ask("POST", "/api/position", "{")[0], ask("POST", "/api/position", "[1]")[0],
+             ask("POST", "/api/position", "[" * 100000)[0], ask("POST", "/api/play/new", "{}", Origin="http://x.example")[0], ask("GET", "/api/info")[0]]
+    check("wrong methods and bodies get an answer", codes == [405, 405, 405, 405, 404, 400, 400, 400, 403, 200], codes)
+    check("all on one connection", con.sock is sock)
+    code, h, _ = ask("POST", "/api/import", b"x" * (play.MAX_BODY + 1))
+    check("a file that is too long is refused with an answer", code == 413 and h["Connection"] == "close", code)
+
+    def raw(text):
+        with socket.create_connection(("127.0.0.1", c.port), timeout=5) as s:
+            s.sendall(text.replace("HOST", f"Host: 127.0.0.1:{c.port}").encode())
+            return s.recv(100).split(b" ")[1:2]
+    got = [raw(f"POST /api/play/new HTTP/1.1\r\nHOST\r\n{x}\r\n\r\n") for x in
+           ("Content-Length: -5", "Content-Length: abc", "Transfer-Encoding: chunked")]
+    check("a request without a length", got == [[b"411"]] * 3, got)
+    # a page that is loaded again during a request: no traceback in the terminal
+    seen, server.handle_error = [], lambda *a, old=server.handle_error: (seen.append(sys.exception()), old(*a))
+    err, sys.stderr = sys.stderr, io.StringIO()
+    try:
+        for _ in range(20):
+            s = socket.create_connection(("127.0.0.1", c.port))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            s.sendall(f"GET /style.css HTTP/1.1\r\nHost: 127.0.0.1:{c.port}\r\n\r\n".encode() * 20)
+            s.close()
+        time.sleep(0.3)
+        text = sys.stderr.getvalue()
+    finally:
+        sys.stderr = err
+        del server.handle_error
+    check(f"{len(seen)} closed connections print nothing", seen and not text, text[-300:])
+    many = [socket.create_connection(("127.0.0.1", c.port), timeout=5) for _ in range(60)]
+    for s in many:
+        s.sendall(f"GET /app.js HTTP/1.0\r\nHost: 127.0.0.1:{c.port}\r\n\r\n".encode())
+    check("60 connections at once", all(s.recv(12) == b"HTTP/1.1 200" for s in many) and type(server).request_queue_size >= 60)
+    for s in many:
+        s.close()
+    con.close()
+
+
+def rules(c):
+    """The end of the game, where a mistake would cost one."""
+    s = c("/api/position", {"fen": "8/6k1/8/8/8/8/8/K7 b - - 0 12", "moves": ["g7f6"]})
+    check("the drop on the next ply", (s["result"], s["termination"], s["dropped"], s["legal"]) == ("0-1", "King exploded", True, []), s)
+    s = c("/api/position", {"fen": "k7/6p1/8/8/8/8/8/K7 b - - 0 12", "moves": ["g7g6"]})
+    check("both kings fall", (s["result"], s["termination"]) == ("1/2-1/2", "Kings exploded"), s)
+    c("/api/position", {"fen": "k7/6p1/8/8/8/8/8/K7 b - - 0 12", "moves": ["g7g6", "a1a2"]}, 400)
+    s = c("/api/position", {"fen": "8/2k5/8/8/8/8/2KN4/8 w - - 0 20"})
+    check("king and knight against king", s["result"] == "1/2-1/2" and s["termination"] == "Insufficient material", s)
+    s = c("/api/play/new", {"fen": IN_PLACE, "depth": 1})
+    s = c("/api/play/move", {"uci": "b7b7qb7c6"})
+    check("a promotion in place in a game", s["san"][0] == "b7=Q, Qxc6+" and s["board"][42] == "Q", s["san"])
+    c("/api/play/new", {})
+    g = c("/api/import", {"text": "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. e4 e5 *"})["games"][0]
+    check("a game that goes on after a threefold repetition keeps its moves",
+          len(g["moves"]) == 8 and "Threefold repetition" in g["error"], g)
+    g = c("/api/import", {"text": '[FEN "8/2k5/2p5/8/8/2P5/2K5/8 w - - 98 80"]\n\n80. Kb2 Kb7 81. Kb3 *'})["games"][0]
+    check("50 moves", g["moves"] == ["c2b2", "c7b7"] and "50-move rule" in g["error"], g)
+
+
+NASTY = [None, True, False, 0, -1, 1, 2, 0.5, 1e300, 10**400, -10**30, "", " ", "x", "-1", "nan", "inf", "1e999", "1" * 5000, "\0", "\ud800",
+         "\n", "w", "b", "e2e4", [], [1], [None], ["e2e4"], ["x" * 100000], ["e2e4"] * 3000, [[]], {}, {"a": 1}, {"base": 1}, {"base": -1}, {"base": "nan"},
+         {"nodes": True}, {"engine": []}, {"net": {}}, td.START_FEN, "8/8/8/8/8/8/8/8 w - - 0 1", "8/8/8/8/8/8/8/8 w - - 0 13", IN_PLACE, "k7/8/8/8/8/8/8/K7 w - - 99999999999999999999 1",
+         "k7/8/8/8/8/8/8/K7 w - - 0 -1", "k7/8/8/8/8/8/8/K7 w - e9 0 1", "9" * 200 + "/" * 7 + " w", "startpos moves e2e4", {"headers": [], "text": 3}]
+FIELDS = {"/api/position": ["fen", "moves"], "/api/import": ["text", "game"], "/api/pgn": ["fen", "moves", "headers"],
+          "/api/play/new": ["fen", "moves", "color", "clock", "engine_clock", "movetime", "nodes", "depth", "net", "threads", "hash"],
+          "/api/play/move": ["uci"], "/api/play/undo": [], "/api/play/resign": [], "/api/play/pause": [], "/api/play/retry": [],
+          "/api/analysis/live": ["fen", "moves", "multipv", "nodes", "depth", "movetime", "net", "threads", "hash", "id"],
+          "/api/analysis/review": ["fen", "moves", "movetime", "net", "threads", "hash", "id"], "/api/analysis/stop": [],
+          "/api/sim/start": ["fen", "moves", "clock", "movetime", "a", "b", "games", "vary", "window", "workers"], "/api/sim/stop": [],
+          "/api/sim/explore": ["moves"], "/api/sim/game": ["id"]}
+
+
+def fuzz(c, seconds=3.0, seed=7):
+    """Every field of every POST with every nasty value, then random mixtures: always 200 or 400,
+    always with a message, and always JSON that a browser can read."""
+    con, rng, bad, n = http.client.HTTPConnection("127.0.0.1", c.port, timeout=20), random.Random(seed), [], 0
+
+    def refuse(x):
+        raise ValueError(x)
+
+    def ask(path, text, method="POST"):
+        try:
+            con.request(method, path, text)
+            r = con.getresponse()
+            out = json.loads(r.read(), parse_constant=refuse)
+            if r.status not in (200, 400) or (r.status == 400) != ("error" in out and len(out) == 1) \
+                    or r.status == 400 and not 5 < len(out["error"]) < 300:
+                bad.append((path, text[:200], r.status, str(out)[:300]))
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            con.close()
+            bad.append((path, text[:200], repr(e)))
+    todo = [(p, {f: v}) for p, fs in FIELDS.items() for f in fs for v in NASTY]
+    end = time.monotonic() + seconds
+    while todo or time.monotonic() < end:
+        if todo:
+            path, req = todo.pop()
+        else:
+            path = rng.choice([p for p in FIELDS if p != "/api/sim/start"])
+            req = {f: rng.choice(NASTY) for f in FIELDS[path] if rng.random() < 0.4}
+        if path == "/api/play/new":
+            req.setdefault("depth", 1)
+        if path == "/api/sim/start":        # some of them are good: one game, one worker
+            req = {"games": 1, "workers": 1, "movetime": 1, **req}
+        ask(path, json.dumps(req))
+        if path == "/api/sim/start":
+            ask("/api/sim/stop", "{}")
+        n += 1
+        if n % 10 == 0:
+            for p in ("/api/play", "/api/analysis", "/api/sim", "/api/info"):
+                ask(p, "", "GET")
+    for word in ("NaN", "Infinity", "-Infinity", "1e999"):
+        ask("/api/analysis/live", '{"id": %s}' % word)
+        ask("/api/analysis", "", "GET")
+    con.close()
+    check(f"{n} requests with bad values: 200 or 400, and a message", not bad, f"{len(bad)}: {bad[:3]}")
+    c("/api/analysis/stop", {})
+    c("/api/play/new", {"color": "b", "depth": 2})
+    s = c.until("/api/play", lambda s: s["moves"] or s["error"])
+    c("/api/analysis/live", {"depth": 3, "id": 77})
+    a = c.until("/api/analysis", lambda s: s["id"] == 77 and not s["running"])
+    check("and the server still plays and analyses", len(s["moves"]) == 1 and a["lines"], (s["error"], a))
+
+
+def clocks(c):
+    mine = lambda s: s["turn"] == s["you"] or s["result"]
+    KRK = "8/2k5/8/8/8/5R2/2K5/8 %s - - 0 20"
+    # White (you) lets the time run out; Black has a king alone, then a king and a pawn
+    for fen, want in ((KRK % "w", "1/2-1/2"), ("8/2k5/2p5/8/8/5R2/2K5/8 w - - 0 20", "0-1"),
+                      ("8/2k5/8/8/8/5R2/2K5/8 w - - 0 3", "0-1")):
+        c("/api/play/new", {"fen": fen, "clock": {"base": 0.3}, "engine_clock": {"base": 60}, "depth": 1})
+        s = c("/api/play")
+        c("/api/play/move", {"uci": s["legal"][0]})
+        s = c.until("/api/play", lambda s: s["ticking"] == "w")
+        t0 = time.monotonic()
+        s = c.until("/api/play", lambda s: s["result"])
+        took = time.monotonic() - t0
+        check(f"the time is over: {want} ({fen.split()[0]}, move {fen.split()[-1]})", s["result"] == want and s["termination"].startswith("Time forfeit")
+              and 0.2 < took < 0.4, (s["result"], s["termination"], took))
+    c("/api/play/move", {"uci": "c2c3"}, 400)
+
+    c("/api/play/new", {"clock": {"base": 60, "inc": 5}, "engine_clock": {"base": 30, "inc": 1}, "depth": 1})
+    s = c("/api/play")
+    check("odds: each side has its own time", s["clocks"] == {"w": 60, "b": 30} and s["settings"]["engine_clock"] == {"base": 30, "inc": 1}, s["clocks"])
+    c("/api/play/move", {"uci": "e2e4"})
+    s = c.until("/api/play", mine)
+    check("no increment for the free moves", s["clocks"]["b"] == 30 and 59.9 < s["clocks"]["w"] <= 60, s["clocks"])
+    time.sleep(0.25)
+    c("/api/play/pause", {})
+    c("/api/play/pause", {})
+    s = c("/api/play/move", {"uci": "d2d4"})
+    check("the increment after a pause", 64.5 < s["clocks"]["w"] < 64.8, s["clocks"])
+    c.until("/api/play", mine)
+    s = c("/api/play/undo", {})
+    check("take back gives the time before a pause back too", s["clocks"]["w"] > 59.95 and s["clocks"]["b"] == 30, s["clocks"])
+
+    # pause while the engine thinks: nobody moves, no clock runs; then it thinks again
+    c("/api/play/new", {"color": "b", "movetime": 700, "nodes": 10**9, "clock": {"base": 60}})
+    time.sleep(0.2)
+    c("/api/play/pause", {})
+    time.sleep(0.8)
+    s = c("/api/play")
+    check("pause while the engine thinks", s["paused"] and s["moves"] == [] and s["ticking"] is None, s)
+    c("/api/play/pause", {})
+    s = c.until("/api/play", lambda s: s["moves"] or s["error"])
+    check("and it goes on", len(s["moves"]) == 1 and not s["paused"], s["error"])
+
+    # the time of day jumps back: the page must not take the new answers for old ones
+    a, now = c("/api/play")["at"], time.time
+    play.time.time = lambda: now() - 3600
+    try:
+        b = c("/api/play")["at"]
+    finally:
+        play.time.time = now
+    check("answers stay in order when the time of day jumps", b > a, (a, b))
+
+
+def crashes(c, server):
+    """The engine dies or hangs in every phase of a move."""
+    P, E, over = server.play, server.play.engine, lambda s: s["moves"] or s["error"]
+    long = {"color": "b", "movetime": 60000}
+    c("/api/play/new", {"clock": {"base": 600}, "depth": 1})
+    c("/api/play/move", {"uci": "e2e4"})
+    s = c.until("/api/play", lambda s: len(s["moves"]) == 2)
+    P.handicap = " nodes 1000000000000"
+    c("/api/play/move", {"uci": s["legal"][0]})             # now its clock runs
+    time.sleep(0.2)
+    E.proc.kill()
+    s = c.until("/api/play", lambda s: s["error"])
+    P.left["b"] = 0.3
+    time.sleep(0.4)
+    s = c("/api/play")
+    check("dead during a search: an error, and its clock stands", s["error"] and not s["result"] and s["ticking"] is None, s)
+    P.handicap = " depth 2"
+    s = c("/api/play/retry", {})
+    s = c.until("/api/play", lambda s: len(s["moves"]) > 3 or s["error"])
+    check("try again", not s["error"] and len(s["moves"]) == 4, s["error"])
+
+    real = E.position
+
+    def dies(*a):       # once, between two commands, with something left to write
+        E.position = real
+        E.proc.kill()
+        E.proc.wait()
+        real(*a)
+    E.position = dies
+    c("/api/play/new", {"color": "b", "depth": 2})
+    s = c.until("/api/play", over)
+    check("dead before a search: a new one plays", len(s["moves"]) == 1, s["error"])
+    read = E.read
+    for reply, what in ((lambda: "bestmove", "no move"), (lambda: "bestmove a1a1", "a wrong move"), (lambda: [][0], "an odd fault")):
+        def broken(reply=reply):
+            line = read()
+            return reply() if line.startswith("bestmove") else line
+        E.read = broken
+        c("/api/play/new", {"color": "b", "depth": 2})
+        s = c.until("/api/play", over, 3)
+        check(f"the engine gives {what}: an error", s["error"] and not s["moves"], s)
+    E.read = read
+
+    old, play.HANG = play.HANG, 0.3
+    try:
+        c("/api/play/new", long)
+        time.sleep(0.2)
+        os.kill(E.proc.pid, signal.SIGSTOP)
+        c("/api/play/new", {"color": "b", "depth": 2})
+        s = c.until("/api/play", over, 5)
+        check("an engine that hangs is replaced", len(s["moves"]) == 1, s["error"])
+    finally:
+        play.HANG = old
+
+    pv = server.analysis.lab.line("8/2k5/2p5/8/8/2PN4/2K5/8 w - - 98 80", [], ["c2b2", "c7b7", "b2b3"])
+    check("a line of the engine ends where the game ends", pv == (["c2b2", "c7b7"], ["Kb2", "Kb7"]), pv)
+
+
+def pages(c, server):
+    """Two pages at once: they press everything, and one of them opens long games."""
+    stop, bad = time.monotonic() + 2.5, []
+    rng, knights = random.Random(1), "g1f3 g8f6 f3g1 f6g8".split()
+
+    def ask(path, body=None):
+        for code in (200, 400):
+            try:
+                return c(path, body, code)
+            except AssertionError as e:
+                if "gave 400" not in str(e) and "gave 200" not in str(e):
+                    raise
+
+    def press(rng):
+        try:
+            while time.monotonic() < stop:
+                what = rng.choice(["new", "move", "move", "undo", "pause", "resign", "state", "live", "stop", "review"])
+                if what == "new":
+                    ask("/api/play/new", {"color": rng.choice("wb"), "movetime": 20, "clock": rng.choice([None, {"base": 5}])})
+                elif what == "move":
+                    s = ask("/api/play")
+                    ask("/api/play/move", {"uci": rng.choice(s["legal"] or ["a1a1"])})
+                elif what == "state":
+                    ask("/api/analysis")
+                elif what == "live":
+                    ask("/api/analysis/live", {"moves": knights[:rng.randrange(4)], "id": rng.random()})
+                elif what in ("stop", "review"):
+                    ask("/api/analysis/" + what, {"moves": knights[:2], "movetime": 10})
+                else:
+                    ask("/api/play/" + what, {})
+        except Exception as e:
+            bad.append(repr(e))
+    threads = [threading.Thread(target=press, args=(random.Random(rng.random()),)) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    check("six pages press everything", not bad and not any(t.is_alive() for t in threads), bad[:2])
+    c("/api/play/new", {"color": "b", "depth": 2})
+    s = c.until("/api/play", lambda s: s["moves"] or s["error"])
+    check("the game still works", len(s["moves"]) == 1 and s["legal"], s["error"])
+    # an engine that is slow to start must not hold the pages that only look at known positions
+    lab = server.play.lab
+    with lab.checker.lock:
+        t = threading.Thread(target=c, args=("/api/position", {"fen": IN_PLACE.replace("20", "21")}))
+        t.start()
+        time.sleep(0.1)
+        t0 = time.monotonic()
+        got = threading.Thread(target=c, args=("/api/play",), daemon=True)
+        got.start()
+        got.join(2)
+        took = time.monotonic() - t0
+    t.join()
+    check("the check of a position holds nobody else", took < 0.5, took)
+
+
+def ends(engine):
+    """The program itself: a busy port, a wrong engine, and no process left when it ends."""
+    tool = [sys.executable, os.path.join(ROOT, "tools", "play.py"), "--engine", engine]
+
+    def run(*more):
+        return subprocess.run([*tool, *more], capture_output=True, text=True, timeout=20)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        busy = s.getsockname()[1]
+        p = run("--port", str(busy))
+        check("a busy port is named, with a free one", p.returncode == 1 and f"port {busy} is busy" in p.stderr and "is free" in p.stderr
+              and "Traceback" not in p.stderr, p.stderr)
+    p = [run("--port", "70000"), run("--engine", "/nothing"), run("--engine", os.path.abspath(__file__)), run("--engine", "/bin/cat")]
+    check("a wrong port or engine is named", all(x.returncode == 1 and x.stderr.count("\n") == 1 for x in p), [x.stderr[-200:] for x in p])
+
+    def left(group):
+        out = subprocess.run(["ps", "-axo", "pid=,pgid=,stat="], capture_output=True, text=True).stdout
+        return [int(l.split()[0]) for l in out.splitlines() if int(l.split()[1]) == group and "Z" not in l.split()[2]]
+    for name, how in (("Ctrl-C", lambda p: os.killpg(p.pid, signal.SIGINT)), ("SIGTERM", lambda p: p.terminate()), ("a kill", lambda p: p.kill())):
+        p = subprocess.Popen([*tool, "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            c = Client(int(p.stdout.readline().split("  ")[0].rsplit(":", 1)[1]))
+            c("/api/play/new", {"color": "b", "movetime": 60000})
+            c("/api/analysis/live", {})
+            c("/api/sim/start", {"games": 9, "workers": 2, "movetime": 5000, "vary": 0})
+            time.sleep(0.5)
+            before = len(left(p.pid))
+            how(p)
+            p.wait(8)
+            end = time.monotonic() + 3
+            while (rest := left(p.pid)) and time.monotonic() < end:
+                time.sleep(0.05)
+            err = p.stderr.read() if not rest and name != "a kill" else ""
+            check(f"{name} ends all {before} processes, quietly", before > 5 and not rest and not err, (rest, err[-300:]))
+        finally:
+            for pid in left(p.pid):
+                os.kill(pid, signal.SIGKILL)
+            p.wait()
 
 
 def game(c):
@@ -221,9 +602,16 @@ def main():
         c("/api/play/new", {}, Origin=f"http://{good}")
         check("only this server's own page may ask", True)
         outside(c)
+        files(c, server)
+        rules(c)
+        fuzz(c)
         game(c)
+        clocks(c)
+        crashes(c, server)
         analysis(c, server.analysis)
+        pages(c, server)
         simulation(c, server.lots)
+        ends(os.path.abspath(sys.argv[1]))
     except AssertionError as e:
         check("answers", False, e)
     finally:
