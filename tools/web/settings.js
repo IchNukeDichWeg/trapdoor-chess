@@ -11,8 +11,8 @@ const SWITCHES = [
   ["coords", "Coordinates", "Letters and numbers on the board"],
   ["dots", "Move dots", "Show where a piece can go"],
   ["animate", "Animation", "Pieces glide to their square"],
-  ["sound", "Sound", "Moves, captures, the drop, the end"],
-  ["arrows", "Engine arrows", "The engine's moves on the board"],
+  ["sound", "Sound", "Moves, captures and the drop in a game"],
+  ["arrows", "Engine arrows", "The best moves in Analyse and Simulate"],
 ];
 
 // one choice of many: real radio buttons, so the arrow keys work by themselves

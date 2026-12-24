@@ -64,19 +64,26 @@ The pages need Python 3.11 or newer and the engine from `make release`, nothing 
 python3 tools/play.py
 ```
 
-Then open http://127.0.0.1:8765. Everything runs on your computer.
+This starts a small server and opens http://127.0.0.1:8765 in your browser. If that port is
+busy, the server takes the next free one and prints the address. Ctrl-C stops it. `--port 9000`
+asks for a certain port, and `--no-open` leaves the browser alone. Everything runs on your
+computer, and only this computer can open the pages.
 
-- **Play**: a game with a clock, from 1 minute to any time you like, or with a fixed time per
-  move. The engine plans its own time. To make it weaker, limit its nodes or depth, give it
-  less time, or take away its net. You can take moves back, pause, and start from any position.
-- **Analyse**: open a FEN, a PGN or a file with many games, or set up a position
-  on the board. The page shows up to 20 lines at once, with the threads and hash you choose, and
-  you can play variations. A review goes through a whole game, draws White's chances and marks
-  the bad moves.
-- **Simulate**: the engine plays a few hundred quick games against itself from one position. You
-  see how often each side wins, how the games end and which moves did well, and you can open every
-  game in Analyse. The two sides can also differ, for example the net against the hand-written
-  eval.
+- **Play**: a game against the engine, with a clock, or without one and a fixed time for each
+  engine move. You can make the engine weaker with fewer positions per move, less depth, less
+  time or no neural net. You can take moves back, pause the clock and start from any FEN.
+- **Analyse**: paste a FEN or a PGN, open a file with many games, or set up a position on the
+  board. The engine shows up to 10 lines at once. You can play variations, add marks and
+  comments, and save the game as PGN. A review checks every move of a game, draws White's
+  chances and marks the moves that gave away the most.
+- **Simulate**: the engine plays up to 20,000 quick games against itself from one position. You
+  see how often each side wins, how the games end and how each move scored, and you can open
+  every game in Analyse. The last simulations stay in a list, so you can compare two openings.
+  The two sides can also differ, for example the engine with its net against the engine without.
+
+The settings have a light and a dark theme, 8 boards, 5 piece sets and a switch for the sounds.
+Drag with the right mouse button to draw arrows on the board. Help explains the rules, the keys
+and the words on the pages.
 
 ## Analyse positions over UCI
 

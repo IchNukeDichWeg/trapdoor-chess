@@ -67,9 +67,10 @@ const PARTS = [
     h("Analyse"),
     p("Open a game or a position, or move the pieces for both sides. The engine shows its best moves and who stands better. "
       + "Another move at an earlier point starts a variation. A review checks every move of the game and marks the ones that gave away the most."),
+    p("Right-click a move in the list, or use the three dots beside it, to add a mark or a comment or to delete it."),
     h("Simulate"),
     p("The engine plays many quick games against itself from one position. You see how often each side won and which moves were played. "
-      + "Click a game to open it in Analyse."),
+      + "Click a game to open it in Analyse. The last simulations stay in a list, so you can compare two openings."),
   ]],
   ["keys", "Keys and mouse", () => [
     table([["\u2190 / \u2192", "One move back or on"], ["\u2191 / \u2193", "First or last position"], ["F", "Turn the board"], ["?", "Open this help"],
@@ -89,14 +90,15 @@ const PARTS = [
     ["Depth", "How far the engine looks ahead, in half-moves. A half-move is one move by one side."],
     ["Positions (nodes)", "How many positions the engine looks at while it thinks. Fewer make it weaker."],
     ["Lines", "How many of the best moves the engine shows, each with the moves it expects next."],
-    ["Neural net", "The part of the engine that judges a position. The hand-written evaluation does the same job, but a lot worse."],
+    ["Neural net", "The part of the engine that judges a position. Without a net the engine uses a hand-written formula, which is a lot weaker."],
     ["Threads", "How many processor cores one engine uses. More is faster."],
     ["Memory (hash)", "The table in which the engine keeps positions it has seen. More helps in long searches."],
   ])]],
   ["data", "Your data", () => [
     p("The page and the engine run on this computer. Nothing goes to the internet, and there is no account."),
     list("The game you play, the analysis by the engine and the last simulations are in the memory of the program that shows this page (tools/play.py). They are gone when you stop it.",
-      "To keep a game, copy its PGN and save it. Simulated games can be downloaded as one PGN file.",
+      "A game that you open in Analyse is only in the page, with its variations and comments. It is gone when you load the page again.",
+      "To keep a game, open it in Analyse and choose Copy or save. Simulated games can be downloaded as one PGN file.",
       "Your settings stay in this browser. If you delete the browser data of this page, they go back to normal."),
   ]],
 ];
