@@ -61,6 +61,11 @@ def player(slot, spec):
     return p
 
 
+def broke(e):
+    """The reason of a failed engine in words: "[Errno 32] Broken pipe" says nothing to a player."""
+    return f"Engine failure ({'the engine stopped unexpectedly' if isinstance(e, OSError) else e})"
+
+
 def good_moves(p, fen, moves, go, window):
     """The moves that score within window centipawns of the best."""
     lines, w = {}, []
@@ -101,24 +106,29 @@ def vary_one(job):
             return job["key"], moves, None
         except (RuntimeError, OSError) as e:
             p.restart()
-            wrong = f"Engine failure ({e})"
+            wrong = broke(e)
     return job["key"], [], wrong
 
 
 def play_one(job):
-    """One game: {a_white, moves, san, result, why}. sides[0] is engine A. It begins with
-    the moves in job["start"]."""
+    """One game: {a_white, moves, san, result, why, opening, end}. sides[0] is engine A. It begins
+    with the moves in job["start"]; those in job["before"] led to the position. The engines and the
+    referee know them, because they count for threefold repetition, but they are not in moves.
+    opening and end are the positions after job["start"] and after the last move."""
     a_white = job["a_white"]
     specs = job["sides"]
     ps = [player(i, specs[i]) for i in (0, 1)]
     by_color = ps if a_white else ps[::-1]
     spec_of = specs if a_white else specs[::-1]
-    game = td.Game(job["fen"])
-    moves, sans, clock = [], [], job["clock"]
+    game, before = td.Game(job["fen"]), list(job["before"])
+    for u in before:
+        game.push_uci(u)
+    moves, sans, clock, opening = [], [], job["clock"], ""
     left = [clock[0], clock[0]] if clock else None
 
     def end(result, why):
-        return {"a_white": a_white, "moves": moves, "san": sans, "result": result, "why": why}
+        return {"a_white": a_white, "moves": moves, "san": sans, "result": result, "why": why,
+                "opening": opening, "end": game.pos.fen()}
 
     for p in ps:
         try:
@@ -126,6 +136,8 @@ def play_one(job):
         except (RuntimeError, OSError):
             p.restart()
     while True:
+        if len(moves) == len(job["start"]):
+            opening = game.pos.fen()
         st = game.status()
         if st:
             return end(*st)
@@ -147,7 +159,7 @@ def play_one(job):
                     go = f"{go} wtime {w} btime {b} winc {inc} binc {inc}"
                     wait = left[side] + 10
                 t0 = time.perf_counter()
-                u, _ = p.bestmove(job["fen"], moves, go, wait)
+                u, _ = p.bestmove(job["fen"], before + moves, go, wait)
                 if clock:
                     left[side] -= time.perf_counter() - t0
                     if left[side] < 0:
@@ -155,7 +167,7 @@ def play_one(job):
                     left[side] += clock[1]
         except (RuntimeError, OSError) as e:
             p.restart()
-            return end(loss, f"Engine failure ({e})")
+            return end(loss, broke(e))
         pos = game.pos
         children = pos.legal_children()
         m, child = next((x for x in children if td.move_uci(x[0]) == u), (None, None))
@@ -169,8 +181,9 @@ def play_one(job):
 def margin(w, d, l, distinct):
     """How far the true score can be from the score of these games (95 %), or None without one.
     Wilson's interval with the smaller spread that draws give, its longer side: the plain
-    1.96 * sigma / sqrt(n) says +-0 after two wins. Equal games count once here: from one
-    position the engine repeats itself, and a repeated game says nothing new about it."""
+    1.96 * sigma / sqrt(n) says +-0 after two wins. distinct: how many different games these are
+    worth (Tally.effective). From one position the engine repeats itself, and a repeated game says
+    nothing new about it."""
     n = w + d + l
     if not n:
         return None
@@ -189,29 +202,39 @@ class Tally:
     """Wins, draws and losses, and how many of the games are different."""
 
     def __init__(self):
-        self.wdl, self.lines = [0, 0, 0], set()
+        self.wdl, self.lines = [0, 0, 0], collections.Counter()
 
     def add(self, outcome, line):
         self.wdl[outcome] += 1
-        self.lines.add(line)
+        self.lines[line] += 1
+
+    @property
+    def effective(self):
+        """How many different games these are worth (Kish): the number of the lines if all came
+        equally often. One game 900 times and 30 others once are worth 1, not 31."""
+        n = sum(self.wdl)
+        return n * n / sum(c * c for c in self.lines.values()) if n else 0
 
     def margin(self):
-        return margin(*self.wdl, len(self.lines))
+        return margin(*self.wdl, self.effective)
 
 
 class Simulation:
-    def __init__(self, fen, sides, clock, games, vary, window, workers, swap, seed=None):
+    def __init__(self, fen, sides, clock, games, vary, window, workers, swap, seed=None, root=None, before=()):
+        """The games begin at fen; the moves before led there from root."""
         self.fen, self.total, self.swap = fen, games, swap
+        self.root, self.before, self.date = root or fen, tuple(before), time.strftime("%Y.%m.%d")
         self.workers = workers
         seed = random.randrange(1 << 30) if seed is None else seed
         self.vary, self.window, self.rng = vary, window, random.Random(seed)
-        self.jobs = [{"fen": fen, "sides": sides, "clock": clock, "start": [], "a_white": not (swap and i % 2)}
+        self.jobs = [{"fen": self.root, "before": self.before, "sides": sides, "clock": clock, "start": [], "a_white": not (swap and i % 2)}
                      for i in range(games)]
         self.ply = 0            # of the varied ones, the one that is searched now
         self.t_games = None     # when the games began
         self.games, self.error = [], None
         self.white, self.a, self.why, self.plies = Tally(), Tally(), {}, 0
-        self.known = {}         # moves -> number of the line, the same for equal games
+        self.known = {}         # last position -> number of the line, the same for equal games
+        self.starts = set()     # the positions after the varied plies
         self.faults, self.fault = 0, None
         self.lock = threading.Lock()
         self.t0, self.t1 = time.monotonic(), None
@@ -251,8 +274,10 @@ class Simulation:
             tasks = []
             for slot, moves in at:
                 spec = self.jobs[0]["sides"][slot]
-                tasks.append({"key": (slot, moves), "slot": slot, "spec": spec, "fen": self.fen, "moves": moves,
-                              "window": self.window, "go": f"go nodes {min(share, spec['nodes'] or share)}{spec['vary']}"})
+                # the lines share the nodes, so a side with few would be weaker here than in its games
+                nodes = min(share, spec["nodes"] * VARY_LINES if spec["nodes"] else share)
+                tasks.append({"key": (slot, moves), "slot": slot, "spec": spec, "fen": self.root, "moves": self.before + moves,
+                              "window": self.window, "go": f"go nodes {nodes}{spec['vary']}"})
             good = {key: (moves, wrong) for key, moves, wrong in self.results(vary_one, tasks)}
             if self.stopping.is_set():
                 return
@@ -304,9 +329,12 @@ class Simulation:
             return
         # the same few thousand texts in all games: one copy of each makes a game about 2 KB
         g["moves"], g["san"] = (tuple(map(sys.intern, g[k])) for k in ("moves", "san"))
-        k = OUTCOME[g["result"]]
+        k, end, opening = OUTCOME[g["result"]], g.pop("end"), g.pop("opening")
         with self.lock:
-            g["line"] = self.known.setdefault(g["moves"], len(self.known))
+            # games that only change the order of some moves end in one position, move number
+            # included: 300 games at 200 nodes had 104 lists of moves, but 33 really different games
+            g["line"] = self.known.setdefault((end, k), len(self.known))
+            self.starts.add(opening)
             self.games.append(g)
             self.white.add(k, g["line"])
             self.a.add(k if g["a_white"] else 2 - k, g["line"])
@@ -333,7 +361,8 @@ class Simulation:
                     "white": list(self.white.wdl), "a": list(self.a.wdl),
                     "white_margin": self.white.margin(), "a_margin": self.a.margin(),
                     "why": [[k, list(v)] for k, v in sorted(self.why.items(), key=lambda x: -sum(x[1]))],
-                    "plies": self.plies / n if n else 0, "distinct": len(self.known), "workers": self.workers,
+                    "plies": self.plies / n if n else 0, "distinct": len(self.known),
+                    "effective": self.white.effective, "starts": len(self.starts), "workers": self.workers,
                     "faults": self.faults, "fault": self.fault}
 
     def explore(self, moves, result=None, why=None, skip=0, count=50):
@@ -351,21 +380,26 @@ class Simulation:
                 found.append(i)
             if len(g["moves"]) > k:
                 table.setdefault((g["moves"][k], g["san"][k]), Tally()).add(OUTCOME[g["result"]], g["line"])
-        rows = [{"uci": u, "san": s, "wdl": t.wdl, "distinct": len(t.lines), "margin": t.margin()}
+        rows = [{"uci": u, "san": s, "wdl": t.wdl, "distinct": len(t.lines), "effective": t.effective, "margin": t.margin()}
                 for (u, s), t in sorted(table.items(), key=lambda x: -sum(x[1].wdl))]
         listed = [{"id": i, "result": games[i]["result"], "why": games[i]["why"], "plies": len(games[i]["moves"]),
                    "a_white": games[i]["a_white"], "line": games[i]["san"][k:k + 6]} for i in found[skip:skip + count]]
         return {"n": n, "next": rows, "found": len(found), "skip": skip, "games": listed}
 
-    def pgn(self, names):
-        """All games as PGN text."""
+    def heads(self, g, names, clock):
+        """The PGN headers of a game"""
+        w, b = names if g["a_white"] else names[::-1]
+        return {"Event": "Simulation", "Date": self.date, "White": w, "Black": b, "Result": g["result"],
+                "Termination": g["why"], **({"TimeControl": f"{clock[0]:g}+{clock[1]:g}"} if clock else {})}
+
+    def pgn(self, names, clock, sans):
+        """All games as PGN text, from the root on; sans: the moves before in chess notation."""
         with self.lock:
             games = list(self.games)
         out = []
         for i, g in enumerate(games, 1):
-            w, b = names if g["a_white"] else names[::-1]
-            out.append(pgn.write_game({"Event": "Simulation", "Round": i, "White": w, "Black": b,
-                                       "Result": g["result"], "Termination": g["why"]}, self.fen, g["moves"], g["san"]))
+            out.append(pgn.write_game({**self.heads(g, names, clock), "Round": i}, self.root,
+                                      self.before + g["moves"], (*sans, *g["san"])))
         return "\n".join(out)
 
 
@@ -379,10 +413,13 @@ class Kept:
 
     def add(self, sim, about):
         with self.lock:
-            runs = [(next(self.count), sim, about)] + [r for r in self.runs if r[1].games]
-            while len(runs) > 1 and (len(runs) > KEEP_RUNS or sum(r[1].total if r[1] is sim else len(r[1].games) for r in runs) > KEEP_GAMES):
-                runs.pop()
-            self.runs = runs
+            self.trim([(next(self.count), sim, about)] + [r for r in self.runs if r[1].games])
+
+    def trim(self, runs):
+        """The oldest go when there are too many; games that are only planned do not count."""
+        while len(runs) > 1 and (len(runs) > KEEP_RUNS or sum(len(r[1].games) for r in runs) > KEEP_GAMES):
+            runs = runs[:-1]
+        self.runs = runs
 
     def pick(self, run=None):
         """(simulation, about); the newest without a number"""
@@ -396,4 +433,6 @@ class Kept:
             self.runs = [r for r in self.runs if str(r[0]) != str(run) or r[1].running]
 
     def state(self):
+        with self.lock:
+            self.trim(self.runs)
         return [{**sim.summary(), **about, "id": i} for i, sim, about in self.runs]

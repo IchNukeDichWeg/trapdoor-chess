@@ -238,7 +238,7 @@ FIELDS = {"/api/position": ["fen", "moves"], "/api/import": ["text", "game"], "/
           "/api/play/move": ["uci", "game", "ply"], "/api/play/undo": ["game", "ply"], "/api/play/resign": [], "/api/play/pause": [], "/api/play/retry": [],
           "/api/analysis/live": ["fen", "moves", "multipv", "nodes", "depth", "movetime", "net", "threads", "hash", "id"],
           "/api/analysis/review": ["fen", "moves", "movetime", "net", "threads", "hash", "id"], "/api/analysis/stop": [],
-          "/api/sim/start": ["fen", "moves", "clock", "movetime", "a", "b", "games", "vary", "window", "workers"], "/api/sim/stop": [],
+          "/api/sim/start": ["fen", "moves", "clock", "movetime", "a", "b", "games", "vary", "window", "workers"], "/api/sim/stop": ["run"],
           "/api/sim/explore": ["moves", "run", "result", "why", "skip"],
           "/api/sim/game": ["id", "run"], "/api/sim/forget": ["run"]}
 
@@ -609,6 +609,60 @@ def forced_reply(c):
     check("the smaller limit counts", not s["running"] and s["lines"], s)
 
 
+def whole_games(c):
+    """A simulation after some moves: they count for repetition and belong to its games."""
+    # both knights go out and back: the first position comes for the third time after f6g8
+    before = ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"]
+    job = {"fen": td.START_FEN, "before": before, "start": ["f6g8"], "a_white": True, "clock": None,
+           "sides": [{"path": sys.argv[1], "options": [], "go": "go nodes 50", "wait": 30}] * 2}
+    g = simulate.play_one(job)
+    for p in simulate.PLAYERS.values():
+        p.proc.kill()
+    simulate.PLAYERS.clear()
+    check("the moves before a simulation count for repetition", (g["moves"], g["why"]) == (["f6g8"], "Threefold repetition"), g)
+    c("/api/sim/start", {"games": 2, "moves": ["e2e4", "e7e5"], "vary": 1, "workers": 1, "clock": {"base": 2, "inc": 0.1},
+                         "a": {"nodes": 20}, "b": {"nodes": 20}})
+    s = c.until("/api/sim", lambda s: not s["running"], 60)
+    one, text = c("/api/sim/game", {"id": 0}), c("/api/sim.pgn")
+    check("a simulated game has the moves before it", one["fen"] == td.START_FEN and one["moves"][:2] == ["e2e4", "e7e5"]
+          and text.count("1. e4 e5 2. ") == 2 and "[FEN" not in text, text[:400])
+    h = one["headers"]
+    check("and says who played, when and how fast", h["White"].startswith("TrapDoorEngine ") and "20 positions" in h["White"]
+          and h["TimeControl"] == "2+0.1" and len(h["Date"]) == 10 and s["names"][0].startswith("this version"), h)
+    x = c("/api/sim/explore", {"moves": []})
+    check("the table of moves begins after them", sum(sum(r["wdl"]) for r in x["next"]) == 2 and x["next"][0]["san"] not in ("e4", "e5"), x["next"])
+
+
+def different_games():
+    """Which games count as different, and what repeated ones are worth."""
+    t = simulate.Tally()
+    for k, line, n in ((0, 0, 900), *((2, i, 1) for i in range(1, 31))):
+        for _ in range(n):
+            t.add(k, line)
+    check("one game 900 times and 30 others are worth about one", t.effective < 1.1 and t.margin() > 0.5, (t.effective, t.margin()))
+    t = simulate.Tally()
+    for i in range(40):
+        t.add(i % 3, i // 2)
+    check("20 games twice are worth 20", t.effective == 20 and t.margin() == simulate.margin(14, 13, 13, 20), t.effective)
+    sim = simulate.Simulation.__new__(simulate.Simulation)
+    sim.games, sim.known, sim.starts, sim.lock, sim.why, sim.plies = [], {}, set(), threading.Lock(), {}, 0
+    sim.white, sim.a = simulate.Tally(), simulate.Tally()
+    for moves, end in ((["g1f3", "g8f6", "b1c3"], "x"), (["b1c3", "g8f6", "g1f3"], "x"), (["e2e4"], "y")):
+        sim.add({"moves": moves, "san": moves, "result": "1-0", "why": "Checkmate", "a_white": True, "opening": moves[0], "end": end})
+    check("games that only change the order of moves are one game", len(sim.known) == 2 and len(sim.starts) == 3 and len(sim.games) == 3, sim.known)
+    # planned games do not push finished results out, played ones do
+    run = lambda n, total=0: types.SimpleNamespace(games=[0] * n, total=total, running=False)
+    kept = simulate.Kept()
+    for r in (run(3), run(5)):
+        kept.add(r, {})
+    big = run(0, simulate.KEEP_GAMES)
+    kept.add(big, {})
+    n = len(kept.runs)
+    big.games = [0] * (simulate.KEEP_GAMES - 4)
+    kept.trim(kept.runs)
+    check("a big simulation does not delete the others before its games are there", n == 3 and [len(r[1].games) for r in kept.runs] == [simulate.KEEP_GAMES - 4], n)
+
+
 def simulation(c, lots):
     c("/api/sim/start", {"games": 12, "workers": 2, "clock": {"base": 0.3, "inc": 0.01}, "a": {}, "b": {"nodes": 30}})
     c("/api/sim/start", {"games": 1, "movetime": 1}, 400)
@@ -641,8 +695,12 @@ def simulation(c, lots):
         time.sleep(0.02)
     now = {p.pid for p in multiprocessing.active_children()}
     check("a worker leaves Ctrl-C to the server", len(first) == 2 and now == first, (first, now))
+    runs = c("/api/sim")["runs"]
+    c("/api/sim/stop", {"run": runs[1]["id"]})
+    time.sleep(0.5)
+    check("stop for an older simulation leaves the new one alone", c("/api/sim")["running"])
     t = time.monotonic()
-    c("/api/sim/stop", {})
+    c("/api/sim/stop", {"run": runs[0]["id"]})
     s = c.until("/api/sim", lambda s: not s["running"])
     check("stop", time.monotonic() - t < 5 and s["done"] < 500, s["done"])
     # a worker dies: in its game, or while it waits for one that does not come any more
@@ -684,6 +742,7 @@ def first_plies(c):
         asked.clear()
         sim = Simulation.__new__(Simulation)
         sim.fen, sim.vary, sim.window, sim.rng = fen, 3, 40, random.Random(5)
+        sim.root, sim.before = fen, ()
         sim.stopping, sim.lock, sim.results, sim.games, sim.faults = threading.Event(), threading.Lock(), results, [], 0
         sim.jobs = [{"sides": [a, b], "start": [], "a_white": not (swap and i % 2)} for i in range(games)]
         sim.openings()
@@ -705,8 +764,9 @@ def first_plies(c):
         sim, gos = run(40, full, weak, True, lambda t: ([f"{t['slot']}x", f"{t['slot']}y"], None), fen)
         check(f"every engine chooses its own first moves, {name} begins", len(sim.jobs) == 40 and all(
               [m[0] for m in j["start"]] == ["0" if j["a_white"] == (first == (k % 2 == 0)) else "1" for k in range(3)] for j in sim.jobs), sim.jobs[:2])
-    check("a handicap holds in the varied plies, for the side that has it", gos[0] == [(0, f"go nodes {VARY_NODES}"), (1, "go nodes 30 depth 5")]
-          and all({go for slot, go in g if slot} == {"go nodes 30 depth 5"} for g in gos), gos)
+    # 30 nodes for each of the six lines
+    check("a handicap holds in the varied plies, for the side that has it", gos[0] == [(0, f"go nodes {VARY_NODES}"), (1, "go nodes 180 depth 5")]
+          and all({go for slot, go in g if slot} == {"go nodes 180 depth 5"} for g in gos), gos)
     sim, _ = run(100, full, full, False, lambda t: ([], "Engine failure (x)") if t["moves"] == ("e2e4", "d7d5") else two(t))
     check("a failure in one position is counted, and the other games go on", 3 <= sim.faults == 100 - len(sim.jobs) < 50
           and sim.fault == "Engine failure (x)", sim.faults)
@@ -772,6 +832,8 @@ def main():
         analysis(c, server.analysis)
         forced_reply(c)
         pages(c, server)
+        whole_games(c)
+        different_games()
         simulation(c, server.lots)
         first_plies(c)
         ends(os.path.abspath(sys.argv[1]))

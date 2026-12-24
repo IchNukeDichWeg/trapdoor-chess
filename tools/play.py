@@ -771,12 +771,18 @@ class Lots:
             multiprocessing.resource_tracker.ensure_running()
             signal.pthread_sigmask(signal.SIG_BLOCK, mine)
             try:
-                sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
+                sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1],
+                                 root=root, before=moves)
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, old)
             self.sim = sim
             self.kept.add(sim, {"names": names, "same": not sim.swap, "root": root, "moves": moves, "line": list(at[2]),
                                 "clock": clock, "movetime": ms, "vary": vary, "window": window})
+
+    def stop(self, req):
+        """Stop the run that the page names: another page may have begun a new one meanwhile."""
+        if self.sim:
+            (self.kept.pick(req["run"])[0] if req.get("run") else self.sim).stop()
 
     def forget(self, req):
         with self.lock:
@@ -861,14 +867,16 @@ def make_handler(lab, play, analysis, lots):
         return lots.kept.pick(req.get("run"))[0].explore(moves_of(req), req.get("result"), req.get("why"),
                                                          number(req.get("skip"), 0, 1 << 30, 0))
 
+    def players(about):         # "this version" says nothing outside this page
+        return [n.replace("this version", lab.name, 1) if n.startswith("this version") else n for n in about["names"]]
+
     def game(req):
         sim, about = lots.kept.pick(req.get("run"))
         if not sim.games:
             raise ValueError("No game has ended yet.")
         g = sim.games[number(req.get("id"), 0, len(sim.games) - 1, 0)]
-        w, b = about["names"] if g["a_white"] else about["names"][::-1]
-        return {"fen": sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
-                                                                      "Termination": g["why"]}}
+        return {"fen": sim.root, "moves": [*sim.before, *g["moves"]],
+                "headers": sim.heads(g, players(about), about["clock"])}
 
     info = {"name": lab.name, "engines": list(lab.engines), "nets": list(lab.nets), "cores": CORES,
             "max_hash": MAX_HASH, "start": td.START_FEN}
@@ -879,7 +887,7 @@ def make_handler(lab, play, analysis, lots):
              "/api/analysis/review": done(analysis.review, analysis.state),
              "/api/analysis/stop": done(lambda req: analysis.stop(), analysis.state),
              "/api/sim/start": done(lots.start, lots.state),
-             "/api/sim/stop": done(lambda req: lots.sim and lots.sim.stop(), lots.state),
+             "/api/sim/stop": done(lots.stop, lots.state),
              "/api/sim/forget": done(lots.forget, lots.state),
              "/api/sim/explore": explore, "/api/sim/game": game}
     for what in ("move", "undo", "resign", "pause", "retry"):
@@ -964,7 +972,7 @@ def make_handler(lab, play, analysis, lots):
                     sim, about = lots.kept.pick(self.path.partition("run=")[2])
                 except ValueError as e:
                     return self.reply(404, {"error": str(e)})
-                return self.reply(200, sim.pgn(about["names"]).encode(), "application/x-chess-pgn",
+                return self.reply(200, sim.pgn(players(about), about["clock"], about["line"]).encode(), "application/x-chess-pgn",
                                   Content_Disposition='attachment; filename="simulation.pgn"')
             self.file("index.html" if path == "/" else path[1:])
 
