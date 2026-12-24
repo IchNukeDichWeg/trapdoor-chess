@@ -8,6 +8,7 @@ import os
 import random
 import sys
 import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -216,6 +217,22 @@ def broken():
     check("3,000 random texts", True)
 
 
+def no_freeze():
+    """Text that made a pattern go over the same characters again and again: seconds, or hours."""
+    n = 20000
+    for name, text in {
+            "open commands": "1. e4 {" + "[%a" * n + "} *", "a long command": "1. e4 {[%" + "a" * n * 5 + "} *",
+            "spaces in a command": "1. e4 {[%a" + " " * n * 5 + "} *", "a tag of spaces": "[A x" + (" " * 3000 + "x") * 3 + "\n\n1. e4 *",
+            "digits": "9" * n * 4 + "\n\n1. e4 *", "marks": "1. e4 " + "!" * n * 4 + "x *", "a long number": "9" * n + ". e4 *",
+            "open comments": "* {\n" * n * 8, "comments that end far away": '* {\n\n[Event "a"]\n' * n + "}", "spaces": "1 " + " " * n * 5 + "x *",
+            "empty lines": "\n \n" * n * 2 + "1. e4 *", "open brackets": "[" * n * 5, "open quotes": '[A "' + "\\" * n * 5 + "\n"}.items():
+        t = time.monotonic()
+        for heads, body in pgn.split_games(text)[:50]:
+            pgn.read_tree(START, body)
+        t = time.monotonic() - t
+        check(f"no freeze: {name}", t < 1, f"{t:.1f} s")
+
+
 def handlers(c):
     text = '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 {hi} (1. d4 d5 (1... -- 2. c4)) e5 $1 1-0'
     g = c("/api/import", {"text": text})["games"][0]
@@ -233,6 +250,15 @@ def handlers(c):
     g = c("/api/import", {"text": shuffle})["games"][0]
     check("a game stops at the third repetition", len(g["moves"]) == 8 and "5. e4 comes after the end" in g["error"], g)
     check("and the server shows its end", c("/api/position", {"moves": g["moves"]})["result"] == "1/2-1/2")
+    def places(text, **more):
+        r = c("/api/import", {"text": text}, **more)
+        text = text.replace("\r\n", "\n")
+        return [text[p["at"]:][:len(p["token"])] == p["token"] and text[:p["at"]].count("\n") + 1
+                for p in (r["games"][0]["problems"] if "games" in r else [r["problem"]])]
+    got = [places(t) for t in ("e4 e5 Nf3 Nc6\nNf3 a6", "\n\n1. e4 e5 (1... Nc6\n2. Nc6) 2. Nc3 *", '\ufeff [White "Nd6 \U0001f600"]\r\n\r\n1. e4 {Nd6}\r\nNd6 *',
+                               "1. e4 word\n2. x d4 *", "1. e4 (1. d4\n(1. c4 e5 2. e4 *", "position startpos moves e2e4 e7e5 e7e5")]
+    check("the place of a problem", got == [[2], [4], [4], [1, 1], [2], [1]], got)
+    check("also when nothing could be read", places("\n1. (1. d4) Ke2 *", code=400) == [2])
     g = c("/api/import", {"text": "position startpos moves e2e4"})["games"][0]
     check("a UCI line has a tree too", show(g["tree"]["line"]) == "e4", g)
 
@@ -242,6 +268,7 @@ def main():
     round_trip()
     real_files()
     broken()
+    no_freeze()
     server, close = play.make_server(os.path.abspath(sys.argv[1]), 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

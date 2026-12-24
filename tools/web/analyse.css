@@ -3,7 +3,6 @@
 :root { --slip: #7a5c00; --mistake: #a04700; }
 [data-theme=dark] { --slip: #dcbf58; --mistake: #eba05f; }
 .mv .inaccuracy { color: var(--slip); } .mv .mistake { color: var(--mistake); font-weight: 600; } .mv .blunder { color: var(--danger); font-weight: 700; }
-.mv.cur span { color: inherit !important; }
 .pvline { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 21px; }
 .pvline b { flex: 0 0 48px; font-variant-numeric: tabular-nums; }
 /* a fixed height: the lines keep their places while they change */

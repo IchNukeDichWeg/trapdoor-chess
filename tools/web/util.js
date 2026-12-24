@@ -21,7 +21,7 @@ export async function api(path, body) {
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch { throw new Error("No answer from the server. Start tools/play.py again, then try once more."); }
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || `The server answered with error ${r.status}.`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered with error ${r.status}.`), { problem: j.problem });
   return j;
 }
 
@@ -100,6 +100,8 @@ export function remember(name, inputs) {
 }
 // "2,5" is a number too
 export const value = i => i.value.trim().replace(",", ".");
+// the text of a whole number: "20,000" is 20000, as the pages write it
+export const whole = i => value(i).replace(/[\s.,'\u2019](?=\d{3}(\D|$))/g, "");
 
 export function wdlBar(w, d, l, text) {
   const n = w + d + l || 1;
