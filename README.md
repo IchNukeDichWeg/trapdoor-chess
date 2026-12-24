@@ -11,16 +11,35 @@ your own computer.
 
 ## What is Trap Door Chess?
 
-Normal chess until Black's 12th move. Then the rim of the board drops with every piece on it,
-and the game continues on the 6x6 board in the middle. A king that falls loses. If both
-fall, it is a draw.
+Trap Door Chess is a chess.com variant. It is normal chess until Black's 12th move. Then the
+28 squares on the rim of the board drop with every piece on them, and the game continues on
+the 6x6 board from b2 to g7. A king that falls loses. If both fall, it is a draw.
+
+That changes how you play: a rook in the corner is lost if it does not get out in time, and a
+castled king has to walk back to the middle. Normal chess engines do not know about the drop.
+This one does. The [full rules](docs/rules.md) cover the special cases too, such as pawns that
+promote when the rim drops.
 
 ## What you can do
 
-- **Play** against the engine with a clock, at full strength or weaker
-- **Analyse** a FEN or PGN with up to 10 engine lines, variations and a full game review
-- **Simulate** up to 20,000 quick games from any position to compare openings
-- Use it as a **UCI engine** with several threads and MultiPV
+### Play against the computer
+
+Pick a time control from 1+0 to 15+10, set your own, or play without a clock. The engine has
+seven strengths from "Weakest" to "Full", and you can also limit its depth or take away its
+neural net. You can take moves back, pause, and start from any position.
+
+### Analyse your games
+
+Paste a FEN or a PGN, or set up a position on the board. The engine shows up to 10 lines with
+arrows and the chances of a win, a draw and a loss. The game review checks every move and marks
+the mistakes. You can add variations and comments and save everything as PGN.
+
+### Simulate openings
+
+Let the engine play up to 20,000 quick games from one position. You see how often each side
+wins, how the games end and how each first move scores, so you can compare openings.
+
+The board comes in 8 colours with 5 piece sets, in a light and a dark theme.
 
 ## Install
 
@@ -51,12 +70,22 @@ python3 tools/play.py
 
 ## The engine
 
-- Written in C, with an alpha-beta search that counts the moves until the drop
-- NNUE neural net trained only on its own games, built into the engine
-- Every search change is tested in matches: v1.2 is +23.70 +/- 2.92 Elo stronger than v1.1
+TrapDoorEngine is a UCI engine written in C, with no dependencies.
 
-There is no rating list for this variant. [All results](docs/results.md) are against older
-versions of the engine.
+- **Search:** alpha-beta that counts the moves until the drop, on one or more threads
+- **Evaluation:** an NNUE neural net trained only on the engine's own games, built into the engine
+- **Analysis:** MultiPV, and win, draw and loss chances
+- **Rules:** checked against a second implementation in Python, in 10,000 random games
+
+There is no rating list for this variant, so new versions play against older ones:
+
+| Change | Elo |
+|--------|-----|
+| neural net instead of the hand-written evaluation | +234.12 +/- 13.38 |
+| v1.1 against v1.0 (search and net, same rules) | +40.70 +/- 3.15 |
+| v1.2 against v1.1 | +23.70 +/- 2.92 |
+
+[All results](docs/results.md) have the settings of each match, also for the ideas that failed.
 
 chess.com forbids engine help in rated games, so there is no connection to live games.
 
