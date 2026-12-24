@@ -1,0 +1,33 @@
+/* the list of the moves: rows of number, White, Black; between them comments and variations */
+.moves { position: relative; max-height: 270px; overflow-y: auto; font-size: 14px; line-height: 1.5; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.moves .turn { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; }
+.moves .half { display: flex; align-items: baseline; min-width: 0; }
+.moves .no { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.moves .gap { padding-left: 6px; color: var(--muted); }
+.moves .mv { padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.moves .mv:focus-visible { outline-offset: -2px; }
+.moves .mv.cur:focus-visible { outline-color: var(--text); }
+.moves .nag { margin-left: 1px; }
+.moves .clk { margin-left: auto; padding-right: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.moves .note { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.moves .note[title] { cursor: pointer; }
+.moves > .note { display: block; margin: 2px 8px 4px 42px; }
+.moves .var { margin: 2px 0 4px 36px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--text); font-size: 13px; line-height: 1.6; }
+.moves .var .var { margin-left: 4px; }
+.moves .var .mv { padding: 1px 3px; }
+.moves .var .no { margin-left: 2px; }
+.moves .drop { margin: 5px 0; padding-top: 2px; border-top: 1px dashed var(--danger); color: var(--danger); font-size: 13px; }
+.moves .var .drop { display: inline; margin: 0; padding: 0; border: 0; }
+.moves .more { min-height: 0; margin-left: 2px; padding: 0 6px; border-radius: 4px; background: none; color: var(--muted); font-size: 13px; line-height: 20px; }
+.moves .more:hover { background: var(--panel2); color: var(--text); }
+
+.movemenu { inset: auto; width: 236px; margin: 0; padding: 6px; background: var(--panel); color: var(--text); border: 1px solid var(--edge); border-radius: 8px; }
+.movemenu > button { display: block; width: 100%; text-align: left; color: var(--text); font-weight: 400; }
+.movemenu .marks { display: grid; grid-template-columns: repeat(6, 1fr); }
+.movemenu .marks button { padding: 0; color: var(--text); }
+.movemenu textarea { min-height: 72px; font: inherit; font-size: 14px; }
+.movemenu .row { margin-top: 8px; }
+@media (pointer: coarse) {
+  .moves .mv { padding-top: 6px; padding-bottom: 6px; }
+  .moves .more { padding: 6px 12px; }
+}
