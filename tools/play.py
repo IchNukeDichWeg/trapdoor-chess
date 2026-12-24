@@ -550,7 +550,7 @@ class Analysis:
                 w, d, _ = last["wdl"]
                 job["points"].append({"kind": last["kind"], "score": last["score"], "share": (w + d / 2) / 1000,
                                       "depth": last["depth"], "best": best,
-                                      "san": self.lab.line_san(fen, moves[:n], last["pv"][:8])})
+                                      "pv": last["pv"][:8], "san": self.lab.line_san(fen, moves[:n], last["pv"][:8])})
         self.begin(job, work)
 
     def state(self):
