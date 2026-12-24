@@ -1,6 +1,7 @@
 /* the Simulate page */
 .sim-note { margin: 6px 0; font-size: 13px; color: var(--muted); }
 .sim-note.bad { color: var(--danger); }
+.sim-form > .sim-note { margin-bottom: 12px; }
 .sim-form .row, .sim-form .sim-main { margin-top: 10px; }
 .sim-form .fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .sim-form details .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
@@ -8,7 +9,7 @@
 .sim-form .fields + .fields { margin-top: 10px; }
 
 /* a move or a game that is a button: the whole row takes the click, this one the keyboard */
-.sim-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; }
+.sim-link, .sim-link:hover:not(:disabled) { min-height: 0; background: none; border: 0; padding: 0; font-weight: inherit; color: inherit; font: inherit; text-align: left; }
 .sim-crumbs { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 8px 0; font-size: 13.5px; }
 .sim-crumbs .sim-link { color: var(--accent); }
 .sim-crumbs .muted { margin-left: auto; }

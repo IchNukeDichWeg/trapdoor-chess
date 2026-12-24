@@ -21,7 +21,7 @@ const many = (n, what) => `${n.toLocaleString("en-GB")} ${what}${n === 1 ? "" : 
 const sum = a => a.reduce((x, y) => x + y, 0);
 const mean = w => (w[0] + w[1] / 2) / (sum(w) || 1);
 const pct = x => (100 * x).toFixed(1);
-const scored = (w, m) => `${pct(mean(w))} %` + (m === null ? "" : ` \u00b1 ${pct(m)}`);
+const scored = (w, m) => `${pct(mean(w))}\u00a0%` + (m === null ? "" : ` \u00b1\u00a0${pct(m)}`);
 const range = (w, m) => [Math.max(0, mean(w) - m), Math.min(1, mean(w) + m)];
 // an estimate does not know the seconds after the first minutes
 const about = s => s < 90 || s >= 3600 ? span(Math.max(1, s)) : Math.round(s / 60) + " min";
@@ -32,7 +32,7 @@ function rangeBar(w, m) {
   const [lo, hi] = range(w, m), bar = el("i"), dot = el("b");
   bar.style.cssText = `left:${100 * lo}%;width:${100 * (hi - lo)}%`;
   dot.style.left = 100 * mean(w) + "%";
-  return el("div.sim-range", { title: `${Math.round(100 * lo)} to ${Math.round(100 * hi)} %` }, bar, dot);
+  return el("div.sim-range", { title: `${Math.round(100 * lo)} to ${Math.round(100 * hi)}\u00a0%` }, bar, dot);
 }
 
 export function makeSimulate(app, root) {
@@ -256,11 +256,11 @@ export function makeSimulate(app, root) {
 
   // White's part of the points, in words; the words come from the margin alone
   function verdict(w, m) {
-    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)} %`;
+    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}\u00a0%`;
     if (lo > 0.5) return ["White is better here", `With 95 % certainty White's true score is ${text}.`];
     if (hi < 0.5) return ["Black is better here", `With 95 % certainty White's true score is ${text}.`];
     if (m <= 0.05) return ["About equal", `White's true score is ${text}.`];
-    return ["Too few games to say if White or Black is better", `White's true score can be anywhere ${text}. Four times as many different games halve the margin.`];
+    return ["Too few games to say", `White's true score can be anywhere ${text}. Four times as many different games halve the margin.`];
   }
 
   const place = r => r.line.length ? numbered(r) : r.root === app.info.start ? "Start position" : r.fen;
@@ -286,7 +286,7 @@ export function makeSimulate(app, root) {
     else if (r.faults) out.push(el("p.sim-note.bad", {}, `${many(r.faults, "game")} ended with an engine error and ${r.faults === 1 ? "does" : "do"} not count: ${r.fault}`));
     if (!r.done) { fill(head, out, !r.running && !r.error && note("No game was finished.")); return; }
     const [w, d, l] = r.white, [title, text] = verdict(r.white, r.white_margin);
-    out.push(el("div.status", {}, (r.running ? "So far: " : "") + title), note(text), wdlBar(w, d, l),
+    out.push(el("div.status", {}, title + (r.running ? ", so far" : "")), note(text), wdlBar(w, d, l),
       el("div.sim-three", {}, el("span", {}, `White wins ${w}`), el("span", {}, `Draws ${d}`), el("span", {}, `Black wins ${l}`)),
       line("White's score", r.white, r.white_margin, "Wins count 1, draws a half"));
     if (!r.same) {
@@ -353,7 +353,7 @@ export function makeSimulate(app, root) {
       el("button.sim-link", { "data-key": "r" + r.id }, place(r)), el("span", {}, r.done ? scored(r.white, r.white_margin) : ""),
       r.done ? rangeBar(r.white, r.white_margin) : el("span"),
       r.running ? el("span") : el("button.sim-link", { "data-key": "x" + r.id, title: "Remove from the list", onclick: guard(async e => { e.stopPropagation(); await api("sim/forget", { run: r.id }); if (r.id === run) showForm(); await refresh(); }) }, "Remove"),
-      el("div.small.muted", {}, `${r.running ? `${r.done} of ${r.total}` : many(r.done, "game")}, ${tempo(r)}. ` + (r.same ? r.names[0] : `A: ${r.names[0]}. B: ${r.names[1]}. ` + (r.done ? `A scored ${scored(r.a, r.a_margin)}` : ""))))),
+      el("div.small.muted", {}, `${r.running ? `${r.done} of ${r.total}` : many(r.done, "game")}, ${tempo(r)}, ` + (r.same ? r.names[0] : `A ${r.names[0]}, B ${r.names[1]}` + (r.done ? `. A scored ${scored(r.a, r.a_margin)}` : ""))))),
     S.runs.length > 1 && note("White's score with its 95 % range; the line in the middle is 50 %. If two ranges do not touch, the difference is very likely real. The list is empty again when the server stops."));
   }
 
