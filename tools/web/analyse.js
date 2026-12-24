@@ -389,7 +389,7 @@ export function makeAnalyse(app, root) {
   function drawList(any) {
     const old = list.firstElementChild, top = old ? old.scrollTop : 0, focus = list.contains(document.activeElement);
     const box = tree.list(guard(go), n => {
-      const k = line.indexOf(n), g = k >= 0 && grade(loss(k + 1));
+      const k = line.indexOf(n), g = k >= 0 && !(n.nags || []).some(x => x < 7) && grade(loss(k + 1));     // a mark of the file or the user stays
       return g ? el("span." + g[1], { title: `${g[1]}: gave away ${percent(loss(k + 1))} of the expected score` }, g[2]) : null;
     }, guard(moved));
     const shown = any ? box : el("div.small.muted", {}, "Move a piece on the board, or open a game below.");
