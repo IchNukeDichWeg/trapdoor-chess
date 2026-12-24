@@ -84,7 +84,7 @@ export function makePlay(app, root) {
   const fixed = el("div.fields", {}, field("Engine seconds per move", move));
   const timeHint = el("p.hint"), levelHint = el("p.hint");
   const oddsRow = el("label.tick", {}, odds, "Different time for the engine");
-  const oddsFields = el("div.fields", {}, field("Engine minutes", ebase), field("Engine seconds added per move", einc));
+  const oddsFields = el("div.fields", {}, field("Engine minutes", ebase), field("Engine seconds added", einc));
   const limits = el("div.fields", {}, ...E.fields.slice(0, 2));
   const extras = el("span"), wrong = el("p.bad.small", { role: "alert" }), notice = el("p.notice");
   const more = el("details.inner", {}, el("summary", {}, "More settings", extras),
@@ -144,7 +144,7 @@ export function makePlay(app, root) {
   const stay = el("button", { onclick: () => ask(false) }, "Keep playing");
   const sure = el("div.row", { hidden: true, onkeydown: e => { if (e.key === "Escape") ask(false); } },
     el("span", {}, "Resign this game?"), el("button.resign", { onclick: act("resign") }, "Resign"), stay);
-  const older = el("div.row.older", {}, el("span.muted.small", {}, "You are looking at an earlier position."),
+  const older = el("div.row.older", {}, el("span.muted.small", {}, "An earlier position is shown."),
     el("button", { onclick: () => { view = null; draw(); } }, "Back to the last move"));
   const game = el("div.card.game", {}, el("div", {}, status, why), older, buttons, sure, list,
     el("label.tick", {}, showEval, "Show what the engine thinks"), info);
@@ -190,7 +190,7 @@ export function makePlay(app, root) {
     if (t === "none") req.movetime = Math.round(number(move, "Engine seconds per move", 0.01, 600, 1000));
     else if (t === "own") req.clock = { base: number(base, "Minutes", 0.01, 600, 60), inc: number(inc, "Seconds added per move", 0, 600) };
     else { const [b, i] = t.split("+"); req.clock = { base: Number(b), inc: Number(i) }; }
-    if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine seconds added per move", 0, 600) };
+    if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine seconds added", 0, 600) };
     if (level.value === "own") Object.assign(req, { nodes: whole(E.inputs.nodes, "Positions per move", 1e12), depth: whole(E.inputs.depth, "Depth", 100) });
     else req.nodes = level.value;
     if (req.fen) {
@@ -312,7 +312,7 @@ export function makePlay(app, root) {
   // the lines above and below the board ----------------------------------------------------
   const strip = () => {
     const s = { dot: el("span.tomove", { title: "To move" }), name: el("b"), note: el("span.muted.small.note"), lost: el("span.lost"), clock: el("span.clock"), score: el("b.score") };
-    return Object.assign(s, { all: [s.name, s.dot, s.note, s.lost, s.score, s.clock] });
+    return Object.assign(s, { all: [s.name, s.note, s.lost, s.dot, s.score, s.clock] });
   };
   const S = { w: strip(), b: strip() };
 
@@ -345,7 +345,7 @@ export function makePlay(app, root) {
       const group = fell => F.lost.filter(x => x.fell === fell && colour(x.p) !== c).map(x => x.p)
         .sort((a, b) => "kqrbnp".indexOf(a.toLowerCase()) - "kqrbnp".indexOf(b.toLowerCase()));
       const row = (all, title, ...lead) => all.length ? el("span.pieces", { title }, ...lead,
-        all.map((p, i) => el("span.small-piece" + (p === all[i - 1] ? ".again" : ""), {}, pieceEl(p)))) : null;
+        el("span.tray", {}, all.map((p, i) => el("span.small-piece" + (p === all[i - 1] ? ".again" : ""), {}, pieceEl(p))))) : null;
       s.lost.replaceChildren(...[row(group(false), `${enemy} pieces taken`),
         row(group(true), `${enemy} pieces that fell with the rim`, el("span.muted.small", {}, "fell")),
         ahead > 0 ? el("span.muted.small", { title: "More material on the board (pawn 1, knight and bishop 3, rook 5, queen 9)" }, "+" + ahead) : null].filter(Boolean));
@@ -382,7 +382,7 @@ export function makePlay(app, root) {
     game.hidden = !form.hidden;
     back.hidden = !started();
     notice.hidden = !lostGame && !(started() && !over);
-    notice.replaceChildren(...(!lostGame ? ["This ends the game you are playing."] : ["The server was started again, so your last game ended.",
+    notice.replaceChildren(...(!lostGame ? ["A new game ends the one you are playing."] : ["The server was started again, so your last game ended.",
       lostGame.moves.length ? el("button", { type: "button", onclick: guard(() => analyse(lostGame)) }, "Analyse it") : ""]));
 
     let head, text = "";

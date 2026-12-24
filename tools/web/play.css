@@ -2,48 +2,51 @@
 .newgame { display: flex; flex-direction: column; gap: 14px; }
 .newgame > h2, .newgame p { margin: 0; }
 .newgame > .inner { margin-top: 0; }
-/* with every setting open the form is higher than the window; the button stays in sight */
-.newgame .go { position: sticky; bottom: 0; z-index: 1; background: var(--panel); padding: 10px 0; margin: -10px 0; }
+/* on a phone, or with every setting open, the form ends below the window: the button stays in sight */
+.newgame .go { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px -18px; padding: 12px 20px; background: var(--panel); border-top: 1px solid var(--line); }
 .newgame .go .bad { margin-bottom: 8px; }
 .newgame .fields { margin-top: 8px; }
 .newgame summary span { color: var(--text); }
-.newgame .row > label { flex: 1; }
 .hint { font-size: 13px; color: var(--muted); padding-top: 6px; }
 .newgame .bad:empty { display: none; }
-.notice { font-size: 14px; }
-.notice button { margin-left: 8px; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 
 .choice { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
 .choice legend { padding: 0 0 5px; font-size: 13px; color: var(--muted); }
 .choice label { position: relative; display: block; padding: 7px 2px; text-align: center; font-size: 14px; white-space: nowrap; color: var(--text);
-  background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  background: var(--panel2); border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choice label:hover { border-color: var(--muted); }
+.choice label:hover { background: var(--line); }
 .choice label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 .choice label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .game { display: flex; flex-direction: column; gap: 12px; }
 .game > .row { margin-top: 0; }
-.game .status { font-size: 20px; }
 .game .thought:empty { display: none; }
-button.resign { background: var(--danger); border-color: transparent; color: var(--bg); font-weight: 600; }
+button.resign { background: var(--danger); color: var(--panel); font-weight: 600; }
+button.resign:hover:not(:disabled) { background: var(--danger); text-decoration: underline; }
 
-.strip .tomove { width: 9px; height: 9px; border-radius: 50%; flex: none; visibility: hidden; background: var(--accent); }
+.strip .tomove { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; flex: none; visibility: hidden; background: var(--accent); }
 .strip .tomove.on { visibility: visible; }
-.strip .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip .lost { display: flex; align-items: center; gap: 10px; flex: none; }
+.stage .strip b { flex: none; }
+.strip .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip .lost { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
 .strip .pieces { display: flex; align-items: center; }
-.strip .pieces .muted { margin-right: 4px; }
+.strip .pieces .muted { margin-right: 5px; }
+/* the colour of a square: black and white pieces are visible on it in both themes */
+.strip .tray { display: flex; padding: 0 3px; border-radius: 4px; background: var(--dark); }
 /* a piece takes its size from --size, the width of a whole board */
 .small-piece { --size: 160px; width: 17px; height: 20px; flex: none; display: flex; align-items: center; justify-content: center; }
-.small-piece.again { margin-left: -10px; }
-.strip .score { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; }
-.strip .score:not([hidden]) + .clock { margin-left: 0; }
-@media (max-width: 560px) {
+.small-piece.again { margin-left: -6px; }
+.strip .score { font-size: 20px; font-variant-numeric: tabular-nums; }
+.stage .strip .clock { margin-left: 0; }
+@media (pointer: coarse) { .choice label { padding: 11px 2px; } }
+@media (max-width: 599px) {
+  .newgame .go { margin: 0 -14px -16px; padding: 10px 14px; }
   .strip { gap: 6px; }
   .strip .note { display: none; }
   .strip .lost { gap: 6px; }
   .small-piece { --size: 130px; width: 14px; }
-  .small-piece.again { margin-left: -9px; }
+  .small-piece.again { margin-left: -8px; }
   .choice label { font-size: 13px; }
 }

@@ -128,6 +128,12 @@ def game(c):
     s = c("/api/play/resign", {})
     check("resign", (s["result"], s["termination"]) == ("1-0", "Resigned"), s["result"])
 
+    s = c("/api/play/new", {"color": "w", "nodes": 100})
+    c("/api/play/move", {"uci": "e2e4", "game": s["id"], "ply": 1}, 400)
+    c("/api/play/resign", {"game": "1"}, 400)
+    s = c("/api/play/move", {"uci": "e2e4", "game": s["id"], "ply": 0})
+    check("a page that shows another game or an older position changes nothing", s["moves"][:1] == ["e2e4"] and not s["result"], s["moves"])
+
     c("/api/play/new", {"color": "w", "clock": {"base": 0.4, "inc": 0}, "engine_clock": {"base": 30, "inc": 0}, "nodes": 200})
     c("/api/play/move", {"uci": "e2e4"})
     s = c.until("/api/play", lambda s: s["result"])
