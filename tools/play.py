@@ -1030,7 +1030,9 @@ def open_browser(url):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, help="default 8765, or the next free one")
-    ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    # a release has the engine beside tools/, a clone in build/
+    beside = os.path.join(ROOT, "trapdoor")
+    ap.add_argument("--engine", default=beside if os.path.isfile(beside) else os.path.join(ROOT, "build", "trapdoor"))
     ap.add_argument("--no-open", action="store_true", help="do not open the browser")
     args = ap.parse_args()
     engine = os.path.abspath(args.engine)
