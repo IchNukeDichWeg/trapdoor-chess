@@ -100,6 +100,10 @@ dist: no-src $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 	strip -x $(BUILD)/$(DISTDIR)/trapdoor
 	codesign --force --sign - $(BUILD)/$(DISTDIR)/trapdoor
 	cp LICENSE README.md $(BUILD)/$(DISTDIR)/
+	mkdir -p $(BUILD)/$(DISTDIR)/tools/web $(BUILD)/$(DISTDIR)/oracle
+	cp $(addprefix tools/,play.py pgn.py simulate.py match.py sprt.py cores.py) $(BUILD)/$(DISTDIR)/tools/
+	cp $$(git ls-files tools/web) $(BUILD)/$(DISTDIR)/tools/web/
+	cp oracle/trapdoor.py $(BUILD)/$(DISTDIR)/oracle/
 	tar -C $(BUILD) --uid 0 --gid 0 --uname '' --gname '' --no-xattrs -czf $(BUILD)/$(DISTDIR).tar.gz $(DISTDIR)
 	rm -f $(BUILD)/dist-arm64 $(BUILD)/dist-x86_64
 

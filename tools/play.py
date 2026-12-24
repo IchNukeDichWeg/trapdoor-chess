@@ -740,7 +740,8 @@ class Lots:
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
             sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
             net = r.get("net") or "built-in net"
-            names.append(", ".join([name] + [net] * (net != "built-in net") + [f"{r[k]} {k}" for k in ("nodes", "depth") if r.get(k)]))
+            handicap = [text.format(int(r[k])) for k, text in (("nodes", "{:,} positions a move"), ("depth", "depth {}")) if r.get(k)]
+            names.append(", ".join([name] + [net] * (net != "built-in net") + handicap))
         games = number(req.get("games"), 1, 20000, 200)
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)
@@ -1046,7 +1047,9 @@ def open_browser(url):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, help="default 8765, or the next free one")
-    ap.add_argument("--engine", default=os.path.join(ROOT, "build", "trapdoor"))
+    # a release has the engine beside tools/, a clone in build/
+    beside = os.path.join(ROOT, "trapdoor")
+    ap.add_argument("--engine", default=beside if os.path.isfile(beside) else os.path.join(ROOT, "build", "trapdoor"))
     ap.add_argument("--no-open", action="store_true", help="do not open the browser")
     args = ap.parse_args()
     engine = os.path.abspath(args.engine)
