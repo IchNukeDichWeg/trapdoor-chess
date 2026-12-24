@@ -104,7 +104,7 @@ export function makePlay(app, root) {
     const [b, i] = t.split("+");
     timeHint.textContent = !clock ? "Take all the time you want."
       : (t === "own" ? "" : `${plural(b / 60, "minute")} each${i === "0" ? "" : ", plus " + plural(i, "second") + " for every move"}. `)
-      + "The engine plans its own time: more in the opening, less after the drop.";
+      + (n === "" ? "The engine plans its own time: more in the opening, less after the drop." : "");
     levelHint.textContent = n === "" ? "It thinks as long as its time allows."
       : n === "own" ? "Fewer positions or less depth make it weaker. Depth counts half-moves: one move by one side. Empty means no limit."
       : `It looks at no more than ${grouped(n)} positions for each move.`;
@@ -150,7 +150,8 @@ export function makePlay(app, root) {
   const started = () => Boolean(G && G.settings.color);     // a new server has a game that nobody asked for
 
   function headers(g) {
-    const d = new Date(), two = x => String(x).padStart(2, "0"), me = "You", it = app.info.name;
+    const d = new Date(), two = x => String(x).padStart(2, "0"), me = "You", weak = handicap(g);
+    const it = app.info.name + (weak ? ` (${weak})` : "");
     const tc = g.settings.clock;
     return { White: g.you === "w" ? me : it, Black: g.you === "w" ? it : me, Date: `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`,
       Result: g.result || "*", ...(g.termination ? { Termination: g.termination } : {}), ...(tc ? { TimeControl: `${tc.base}+${tc.inc}` } : {}) };
@@ -348,12 +349,20 @@ export function makePlay(app, root) {
     return { white: S.w.all, black: S.b.all };
   }
 
-  function handicap() {
-    const s = G.settings, out = [];
+  // the king stands on the rim, and the rim drops in at most three moves
+  function kingFalls() {
+    if (G.dropped || G.countdown > 6) return "";
+    const s = G.board.indexOf(G.you === "w" ? "K" : "k");
+    if (s % 8 && s % 8 !== 7 && s > 7 && s < 56) return "";
+    return `Your king is on the rim. It falls ${G.countdown === 1 ? "after this move" : "with the rim after Black's 12th move"} if it stays there.`;
+  }
+
+  function handicap(g = G) {
+    const s = g.settings, out = [];
     if (s.nodes) out.push(grouped(s.nodes) + " positions per move");
     if (s.depth) out.push("depth " + s.depth);
     if (s.net && s.net !== "built-in net") out.push(s.net === "no net" ? "no neural net" : s.net);
-    if (!G.clocks && s.movetime) out.push(s.movetime / 1000 + " s per move");
+    if (!g.clocks && s.movetime) out.push(s.movetime / 1000 + " s per move");
     return out.join(", ");
   }
 
@@ -390,6 +399,7 @@ export function makePlay(app, root) {
       head = my ? "Your move" : "The engine is thinking";
       text = pausing ? "The game pauses after its move." : G.check ? (my ? "You are in check." : "The engine is in check.")
         : G.clocks && !G.ticking ? "The clocks start after the first move of each side." : "";
+      text = [text, kingFalls()].filter(Boolean).join(" ");
     }
     if (status.textContent !== head) status.textContent = head;      // a screen reader says it once
     status.classList.toggle("over", over);
