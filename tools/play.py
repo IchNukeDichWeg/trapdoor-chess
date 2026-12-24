@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 import pgn  # noqa: E402
 from match import insufficient  # noqa: E402
-from simulate import VARY_NODES, Simulation  # noqa: E402
+from simulate import VARY_NODES, Kept, Simulation  # noqa: E402
 
 WEB = os.path.join(ROOT, "tools", "web")
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
@@ -572,20 +572,22 @@ class Analysis:
 # ---- simulation -------------------------------------------------------------------------
 
 class Lots:
-    """The last simulation."""
+    """The last simulations. sim is the newest one, the only one that can be running."""
 
     def __init__(self, lab):
-        self.lab, self.sim, self.names, self.id = lab, None, None, 0
+        self.lab, self.sim, self.kept = lab, None, Kept()
         self.lock = threading.Lock()
 
     def start(self, req):
         moves = [str(m) for m in req.get("moves") or []]
-        at = self.lab.walk(self.lab.fen(req.get("fen")), moves)
+        root = self.lab.fen(req.get("fen"))
+        at = self.lab.walk(root, moves)
         if self.lab.over(at):
             raise ValueError("the game is over in this position")
         fen = at[0].fen()
         clock = time_control(req.get("clock"))
-        base = "" if clock else f" movetime {ms}" if (ms := number(req.get("movetime"), 1, 60000)) else ""
+        ms = None if clock else number(req.get("movetime"), 1, 60000)
+        base = f" movetime {ms}" if ms else ""
         sides, names = [], []
         for who in ("a", "b"):
             r = req.get(who) or {}
@@ -600,22 +602,22 @@ class Lots:
             vary = "go" + limits({**r, "nodes": min(number(r.get("nodes"), 1, 10**12, VARY_NODES), VARY_NODES)})
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
             sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
-            names.append(" ".join([name, r.get("net") or "built-in net"]) + limits(r))
+            net = r.get("net") or "built-in net"
+            names.append(", ".join([name] + [net] * (net != "built-in net") + [f"{r[k]} {k}" for k in ("nodes", "depth") if r.get(k)]))
         games = number(req.get("games"), 1, 20000, 200)
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)
-        workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 2)), games)
+        workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 4)), games)
         with self.lock:
             if self.sim and self.sim.running:
                 raise ValueError("a simulation is running already")
-            self.names = names
-            self.id += 1
             self.sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
+            self.kept.add(self.sim, {"names": names, "same": not self.sim.swap, "root": root, "moves": moves, "line": list(at[2]),
+                                     "clock": clock, "movetime": ms, "vary": vary, "window": window})
 
     def state(self):
-        if not self.sim:
-            return {"running": False, "done": 0, "total": 0}
-        return {**self.sim.summary(), "id": self.id, "names": self.names, "same": not self.sim.swap}
+        runs = self.kept.state()
+        return {**(runs[0] if runs else {"running": False, "done": 0, "total": 0}), "runs": runs}
 
 
 # ---- http -------------------------------------------------------------------------------
@@ -677,16 +679,14 @@ def make_handler(lab, play, analysis, lots):
         return run
 
     def explore(req):
-        if not lots.sim:
-            raise ValueError("no simulation yet")
-        return lots.sim.explore([str(m) for m in req.get("moves") or []])
+        return lots.kept.pick(req.get("run"))[0].explore([str(m) for m in req.get("moves") or []], req.get("result"), req.get("why"),
+                                                         number(req.get("skip"), 0, 1 << 30, 0))
 
     def game(req):
-        if not lots.sim:
-            raise ValueError("no simulation yet")
-        g = lots.sim.games[number(req.get("id"), 0, max(0, len(lots.sim.games) - 1), 0)]
-        w, b = lots.names if g["a_white"] else lots.names[::-1]
-        return {"fen": lots.sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
+        sim, about = lots.kept.pick(req.get("run"))
+        g = sim.games[number(req.get("id"), 0, max(0, len(sim.games) - 1), 0)]
+        w, b = about["names"] if g["a_white"] else about["names"][::-1]
+        return {"fen": sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
                                                                       "Termination": g["why"]}}
 
     info = {"name": lab.name, "engines": list(lab.engines), "nets": list(lab.nets), "cores": CORES,
@@ -699,6 +699,7 @@ def make_handler(lab, play, analysis, lots):
              "/api/analysis/stop": done(lambda req: analysis.stop(), analysis.state),
              "/api/sim/start": done(lots.start, lots.state),
              "/api/sim/stop": done(lambda req: lots.sim and lots.sim.stop(), lots.state),
+             "/api/sim/forget": done(lambda req: lots.kept.forget(req.get("run")), lots.state),
              "/api/sim/explore": explore, "/api/sim/game": game}
     for what in ("move", "undo", "resign", "pause", "retry"):
         posts["/api/play/" + what] = done(lambda req, what=what: play.act(what, req), play.state)
@@ -744,7 +745,11 @@ def make_handler(lab, play, analysis, lots):
             if path in gets:
                 return self.answer(gets[path])
             if path == "/api/sim.pgn" and lots.sim:
-                return self.reply(200, lots.sim.pgn(lots.names).encode(), "application/x-chess-pgn",
+                try:
+                    sim, about = lots.kept.pick(self.path.partition("run=")[2])
+                except ValueError as e:
+                    return self.reply(404, {"error": str(e)})
+                return self.reply(200, sim.pgn(about["names"]).encode(), "application/x-chess-pgn",
                                   Content_Disposition='attachment; filename="simulation.pgn"')
             name = "index.html" if path == "/" else path[1:]
             ext = os.path.splitext(name)[1]
