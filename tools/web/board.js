@@ -166,11 +166,11 @@ window.addEventListener("keydown", e => {
   if (!choose && e.key === "Escape" && (sel || prom) && !document.querySelector("dialog[open], [popover]")) { cancel(); return; }
   if (!choose || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select")) return;
   const all = [...pick.querySelectorAll("button")], b = all.find(x => x.dataset.piece === e.key.toLowerCase());
-  const way = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  const way = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
   if (b) b.click();
   else if (e.key === "Escape") cancel();
   else if (way) {
-    const up = pick.firstElementChild.style.flexDirection === "column-reverse";
+    const up = e.key !== "Tab" && pick.firstElementChild.style.flexDirection === "column-reverse";
     all[(all.indexOf(document.activeElement) + (up ? -way : way) + all.length) % all.length].focus();
   } else return;
   e.preventDefault();
@@ -519,6 +519,7 @@ box.addEventListener("keydown", e => {
     else if (canTouch(cur) && sel !== cur) sel = cur;
     else if (sel || prom || !promoteInPlace(cur)) sel = prom = null;
     render();
+    if (sel) voice.textContent = `${word(drawn.board[index(sel)])[0].toUpperCase()}${word(drawn.board[index(sel)]).slice(1)} picked up`;
   } else if (S.edit && (e.key === "Delete" || e.key === "Backspace")) { sel = null; S.edit.drop(cur, null); }
   else if (e.key === "Escape" && (sel || prom)) cancel();
   else return;
@@ -543,5 +544,10 @@ export function showChance(x) {   // White's expected score, or null for no bar
   const b = $("evalbar");
   b.classList.toggle("off", x === null);
   b.classList.toggle("flip", S.flipped);
-  if (x !== null) b.firstElementChild.style.height = 100 * x + "%";
+  if (x === null) return;
+  b.firstElementChild.style.height = 100 * x + "%";
+  b.setAttribute("aria-label", `White's chances: ${Math.round(100 * x)}%`);
 }
+
+// on a phone the page scrolls: bring the board back when something new is on it
+export const inSight = () => frame.scrollIntoView({ block: "nearest" });

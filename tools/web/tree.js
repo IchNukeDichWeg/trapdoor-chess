@@ -283,7 +283,7 @@ function stop(box, line) {
 // the menu of a move: marks, comment, order of the variations, delete
 function menu(tree, box, node, by, comment = false) {
   // "manual": an auto popover that opens with the right button down closes when it goes up
-  const m = el("div.movemenu", { popover: "manual" });
+  const m = el("div.movemenu", { popover: "manual", role: "dialog" });
   m.setAttribute("aria-label", "Change " + (node.san || "the start"));
   const done = change => guard(async () => { close(); change(); await box.changed(); });
   const outside = e => { if (!m.contains(e.target)) close(false); };

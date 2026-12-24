@@ -35,7 +35,8 @@ button.resign:hover:not(:disabled) { background: var(--danger); text-decoration:
 .stage .strip b { flex: none; }
 .strip .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip .lost { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
-.strip .pieces { display: flex; align-items: center; }
+.strip .lost > * { flex: none; }
+.strip .lost > .pieces { flex: 0 1 auto; display: flex; align-items: center; min-width: 0; overflow: hidden; }       /* too many: a piece is cut, not the count */
 .strip .pieces .muted { margin-right: 5px; }
 /* the colour of a square: black and white pieces are visible on it in both themes */
 .strip .tray { display: flex; padding: 0 3px; border-radius: 4px; background: var(--dark); }
@@ -49,8 +50,9 @@ button.resign:hover:not(:disabled) { background: var(--danger); text-decoration:
   .newgame .go { margin: 0 -14px -16px; padding: 10px 14px; }
   .strip { gap: 6px; }
   .strip .note { display: none; }
-  .strip .lost { gap: 6px; }
+  .strip .lost { gap: 5px; }
+  .strip .tray .small-piece + .small-piece { margin-left: -4px; }
+  .strip .tray .small-piece.again { margin-left: -9px; }
   .small-piece { --size: 130px; width: 14px; }
-  .small-piece.again { margin-left: -8px; }
-  .choice label { font-size: 13px; }
 }
+@media (max-width: 719px) { .choice label { padding-left: 0; padding-right: 0; font-size: 13px; } }

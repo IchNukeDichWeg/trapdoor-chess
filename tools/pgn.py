@@ -58,9 +58,9 @@ def mated(pos):
     return not any(made(pos, m) for m in pos.pseudo_moves()) and not pos.legal_children()
 
 
-def san(pos, m, children=None, child=None):
+def san(pos, m, child=None):
     """Standard algebraic notation for the legal move m in pos. child, the position after m, saves
-    time if it is known; children is not needed any more."""
+    time if it is known."""
     child = child or made(pos, m)
     if m >> 16:   # a promotion in place first: b2=Q, then the move, among the moves after it
         s, new = td.in_place(m)
@@ -150,12 +150,6 @@ def _placed(pos, square, piece, fits):
     if not after:
         return []
     return [(m | s << 16 | new << 22, c) for m, c in moves_of(after, lambda mv, p: mv & 63 == s and fits(mv, p))]
-
-
-def find_move(pos, text, children=None):
-    """The legal move that text means (SAN or UCI), or None. children is not needed any more."""
-    hit = find(pos, text)
-    return hit[0] if hit else None
 
 
 # ---- reading ----------------------------------------------------------------------------
