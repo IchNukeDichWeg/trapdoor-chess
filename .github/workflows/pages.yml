@@ -1,0 +1,38 @@
+# The install steps of the README and the suites of the browser pages, on Ubuntu and on
+# Ubuntu inside Windows (WSL). It runs when somebody starts it, or when the pages change.
+name: pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/pages.yml", "tools/play.py", "tools/simulate.py", "tools/pgn.py", "tools/web/**"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: make release
+      - run: python3 tests/test_pgn.py build/trapdoor
+      - run: python3 tests/test_play.py build/trapdoor
+  windows-wsl:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      WSL_UTF8: 1
+    steps:
+      - run: wsl --install -d Ubuntu-24.04 --no-launch
+      - run: wsl -d Ubuntu-24.04 -u root -- bash -c "apt-get update -q && apt-get install -qy git make gcc python3 && python3 --version && uname -r"
+      - run: wsl -d Ubuntu-24.04 -u root -- bash -c "cd && git clone -q https://github.com/${{ github.repository }}.git && cd trapdoor-chess && make release"
+      - run: wsl -d Ubuntu-24.04 -u root -- bash -c "cd ~/trapdoor-chess && python3 tests/test_pgn.py build/trapdoor && python3 tests/test_play.py build/trapdoor"
+      - name: the page opens from Windows
+        shell: pwsh
+        run: |
+          $p = Start-Process wsl -PassThru -ArgumentList '-d','Ubuntu-24.04','-u','root','--','bash','-c','"cd ~/trapdoor-chess && python3 tools/play.py --no-open"'
+          $ok = $false
+          foreach ($i in 1..30) { Start-Sleep 1; try { $r = Invoke-RestMethod http://127.0.0.1:8765/api/info; $ok = $true; break } catch { } }
+          if (-not $ok) { throw "no answer from the page" }
+          $r | ConvertTo-Json -Depth 3
+          (Invoke-WebRequest http://127.0.0.1:8765/study.js).StatusCode
