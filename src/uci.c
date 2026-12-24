@@ -891,7 +891,7 @@ void uci_loop(void)
     }
 }
 
-#define VERSION "1.2"   /* the released version; docs/releasing.md */
+#define VERSION "1.3"   /* the released version; docs/releasing.md */
 
 /* Returns 0 on quit. */
 int uci_command(char *line)
