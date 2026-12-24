@@ -122,7 +122,7 @@ export function makeSimulate(app, root) {
   function learn(r) {
     if (!mine || r.id !== mine.id || r.running || r.done < 5) return;
     delete rates[mine.key];
-    rates[mine.key] = r.seconds * r.workers / r.done;
+    rates[mine.key] = r.played * r.workers / r.done;       // without the search for the first moves
     for (const k of Object.keys(rates).slice(0, -30)) delete rates[k];
     try { localStorage.setItem("simrates", JSON.stringify(rates)); } catch { /* private window */ }
     mine = null;
@@ -313,12 +313,13 @@ export function makeSimulate(app, root) {
   function drawResult(r) {
     fill(top, el("h2.sim-place", { title: r.fen }, place(r)),
       r.same ? r.names[0] !== "this version" && el("div.small.muted", {}, "Both sides: " + r.names[0]) : el("div.small.muted", {}, `A: ${r.names[0]}. B: ${r.names[1]}.`));
-    const rate = r.done / r.seconds, speed = rate >= 1 ? `${rate.toFixed(1)} games/s` : `${span(1 / rate)} per game`;
+    const rate = r.done / r.played, speed = rate >= 1 ? `${rate.toFixed(1)} games/s` : `${span(1 / rate)} per game`;
     state.textContent = lost ? "The server does not answer. Trying again."
-      : r.running ? `${r.done} of ${many(r.total, "game")}, ${tempo(r)}` + (r.eta === null ? ", measuring the speed" : `, about ${about(r.eta)} left (${speed})`)
-        : r.done + r.faults < r.total ? `Stopped after ${r.done} of ${many(r.total, "game")}, ${tempo(r)}` : `${many(r.done, "game")} in ${span(Math.max(1, r.seconds))}, ${tempo(r)}`;
+      : r.running && !r.playing && r.ply ? `Choosing the first moves: half-move ${r.ply} of ${r.vary}`
+        : r.running ? `${r.done} of ${many(r.total, "game")}, ${tempo(r)}` + (r.eta === null ? ", measuring the speed" : `, about ${about(r.eta)} left (${speed})`)
+          : r.done + r.faults < r.total ? `Stopped after ${r.done} of ${many(r.total, "game")}, ${tempo(r)}` : `${many(r.done, "game")} in ${span(Math.max(1, r.seconds))}, ${tempo(r)}`;
     meter.hidden = !r.running;
-    meter.firstElementChild.style.width = 100 * (r.done + r.faults) / r.total + "%";
+    meter.firstElementChild.style.width = 100 * (r.playing || !r.ply ? (r.done + r.faults) / r.total : (r.ply - 1) / r.vary) + "%";
     stop.hidden = !r.running;
     again.classList.toggle("main", !r.running);
     const out = [];

@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import urllib.error
 import urllib.request
 
@@ -26,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import pgn  # noqa: E402
 import play  # noqa: E402
+import simulate  # noqa: E402
 from play import td  # noqa: E402
 
 IN_PLACE = "8/1P1k4/2p5/8/8/4K3/8/8 w - - 0 20"     # b7=Q and then the queen moves
@@ -592,8 +594,6 @@ def analysis(c, analyser):
 def simulation(c, lots):
     c("/api/sim/start", {"games": 12, "workers": 2, "clock": {"base": 0.3, "inc": 0.01}, "a": {}, "b": {"nodes": 30}})
     c("/api/sim/start", {"games": 1, "movetime": 1}, 400)
-    vary = [side["vary"] for side in lots.sim.jobs[0]["sides"]]
-    check("a handicap holds in the varied plies", vary == ["go nodes 10000", "go nodes 30"], vary)
     s = c.until("/api/sim", lambda s: not s["running"], 60)
     check("12 games, the full engine beats 30 nodes", s["done"] == 12 == sum(s["white"]) == sum(s["a"]) and not s["error"]
           and s["a"][0] >= 9 and s["distinct"] > 6, s)
@@ -628,6 +628,7 @@ def simulation(c, lots):
     s = c.until("/api/sim", lambda s: not s["running"])
     check("stop", time.monotonic() - t < 5 and s["done"] < 500, s["done"])
     # a worker dies: in its game, or while it waits for one that does not come any more
+    old, simulate.VARY_NODES = simulate.VARY_NODES, 10000      # here only the games count
     for what, games, ready in (("in a game", 500, 3), ("while it waits", 2, 1)):
         for _ in range(8):          # both games can end together, before the kill: then once more
             c("/api/sim/start", {"games": games, "workers": 2, "movetime": 5 if games > 2 else 20, "vary": 6})
@@ -639,8 +640,71 @@ def simulation(c, lots):
                 break
         check(f"a worker killed {what} ends the simulation, its games stay", s["error"] and ready <= s["done"] < games
               and len(c("/api/sim/explore", {"moves": []})["games"]) == min(s["done"], 50), (s["done"], s["error"]))
+    simulate.VARY_NODES = old
     c("/api/sim/forget", {"run": s["runs"][0]["id"]})
     check("the newest simulation can be removed, and its memory", lots.sim is None and all(r["id"] != s["id"] for r in c("/api/sim")["runs"]))
+
+
+def first_plies(c):
+    """The varied plies: a search deep enough, once for each position, within the handicaps."""
+    from simulate import VARY_NODES, Simulation
+    # the rim drops after this move, and only c3d2 holds: 10,000 nodes chose f7f6 and g7g5, which lose
+    fen = "r6r/pppk1ppp/2n1p3/1Q1p1q2/3PnB2/2b1PN2/PPPRKPPP/7R b - - 1 12"
+    c("/api/sim/start", {"games": 20, "workers": 2, "movetime": 1, "vary": 1, "fen": fen})
+    s = c.until("/api/sim", lambda s: not s["running"], 60)
+    x = c("/api/sim/explore", {"moves": []})
+    check("a move that loses is not among the random first ones", s["done"] == 20 and s["ply"] == 1
+          and [r["uci"] for r in x["next"]] == ["c3d2"], x["next"])
+    asked = []
+
+    def run(games, a, b, swap, answer, fen=play.td.START_FEN, back=False):
+        """The jobs after openings(), with answer in place of the engines, and what was asked."""
+        def results(work, tasks):
+            asked.append(sorted((t["slot"], t["go"]) for t in tasks))
+            for t in tasks[::-1] if back else tasks:        # the workers answer in any order
+                yield (t["key"], *answer(t))
+        asked.clear()
+        sim = Simulation.__new__(Simulation)
+        sim.fen, sim.vary, sim.window, sim.rng = fen, 3, 40, random.Random(5)
+        sim.stopping, sim.lock, sim.results, sim.games, sim.faults = threading.Event(), threading.Lock(), results, [], 0
+        sim.jobs = [{"sides": [a, b], "start": [], "a_white": not (swap and i % 2)} for i in range(games)]
+        sim.openings()
+        return sim, list(asked)
+
+    def two(t):         # two good moves everywhere, but the game is over after e2e4 e7e5
+        return [] if t["moves"] == ("e2e4", "e7e5") else (("e2e4", "d2d4"), ("e7e5", "d7d5"), ("g1f3", "b1c3"))[len(t["moves"])], None
+    full, weak = {"nodes": None, "vary": ""}, {"nodes": 30, "vary": " depth 5"}
+    sim, gos = run(400, full, full, False, two)
+    jobs = sim.jobs
+    check("one search for each position, and never too many nodes", [len(g) for g in gos] == [1, 2, 4]
+          and {go for g in gos for _, go in g} == {f"go nodes {VARY_NODES}"}, gos)
+    check("every game gets its moves, and none after its end", all(len(j["start"]) == 2 if j["start"][:2] == ["e2e4", "e7e5"]
+          else len(j["start"]) == 3 for j in jobs) and len({tuple(j["start"]) for j in jobs}) == 7, jobs[:3])
+    check("the same seed gives the same first moves, whichever worker is faster",
+          [j["start"] for j in jobs] == [j["start"] for j in run(400, full, full, False, two, back=True)[0].jobs])
+    # each side searches its own moves: the answers name the side that was asked
+    for name, fen, first in (("White", play.td.START_FEN, True), ("Black", play.td.START_FEN.replace(" w ", " b "), False)):
+        sim, gos = run(40, full, weak, True, lambda t: ([f"{t['slot']}x", f"{t['slot']}y"], None), fen)
+        check(f"every engine chooses its own first moves, {name} begins", len(sim.jobs) == 40 and all(
+              [m[0] for m in j["start"]] == ["0" if j["a_white"] == (first == (k % 2 == 0)) else "1" for k in range(3)] for j in sim.jobs), sim.jobs[:2])
+    check("a handicap holds in the varied plies, for the side that has it", gos[0] == [(0, f"go nodes {VARY_NODES}"), (1, "go nodes 30 depth 5")]
+          and all({go for slot, go in g if slot} == {"go nodes 30 depth 5"} for g in gos), gos)
+    sim, _ = run(100, full, full, False, lambda t: ([], "Engine failure (x)") if t["moves"] == ("e2e4", "d7d5") else two(t))
+    check("a failure in one position is counted, and the other games go on", 3 <= sim.faults == 100 - len(sim.jobs) < 50
+          and sim.fault == "Engine failure (x)", sim.faults)
+    try:
+        run(100, full, full, False, lambda t: ([], "Engine failure (x)"))
+        check("an engine that always fails stops all", False)
+    except RuntimeError as e:
+        check("an engine that always fails stops all", "too often" in str(e), e)
+    old, simulate.player, simulate.good_moves = (simulate.player, simulate.good_moves), lambda *_: types.SimpleNamespace(new_game=lambda: None), lambda *_: ["e2e4", "a1a1"]
+    got = simulate.vary_one({"key": 1, "slot": 0, "spec": {}, "fen": play.td.START_FEN, "moves": (), "go": "", "window": 40})
+    simulate.player, simulate.good_moves = old
+    check("an illegal move there is a failure too", got == (1, [], "Illegal move a1a1"), got)
+    old, simulate.VARY_GAMES, simulate.VARY_SHARE = (simulate.VARY_GAMES, simulate.VARY_SHARE), 1, 1000
+    gos = run(100, full, full, False, two)[1]
+    simulate.VARY_GAMES, simulate.VARY_SHARE = old
+    check("the positions of a ply share its nodes", [g[0][1] for g in gos] == ["go nodes 100000", "go nodes 50000", "go nodes 25000"], gos)
 
 
 def kept_simulations(c):
@@ -690,6 +754,7 @@ def main():
         analysis(c, server.analysis)
         pages(c, server)
         simulation(c, server.lots)
+        first_plies(c)
         ends(os.path.abspath(sys.argv[1]))
         kept_simulations(c)
     except AssertionError as e:

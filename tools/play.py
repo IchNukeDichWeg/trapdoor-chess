@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 import pgn  # noqa: E402
 from match import insufficient  # noqa: E402
-from simulate import VARY_NODES, Kept, Simulation  # noqa: E402
+from simulate import Kept, Simulation  # noqa: E402
 
 WEB = os.path.join(ROOT, "tools", "web")
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".txt": "text/plain",
@@ -735,10 +735,12 @@ class Lots:
             go = "go" + limits(r) + base
             if go == "go" and not clock:
                 raise ValueError("Choose a time, or set positions per move or a depth for both engines.")
-            # a handicap holds in the varied plies too; a search without a clock may take long
-            vary = "go" + limits({**r, "nodes": min(number(r.get("nodes"), 1, 10**12, VARY_NODES), VARY_NODES)})
+            # a handicap holds in the varied plies too: the nodes here, the depth in vary
+            nodes, vary = number(r.get("nodes"), 1, 10**12), limits({"depth": r.get("depth")})
+            # a search without a clock may take long
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
-            sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
+            sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go,
+                          "nodes": nodes, "vary": vary, "wait": wait})
             net = r.get("net") or "built-in net"
             handicap = [text.format(int(r[k])) for k, text in (("nodes", "{:,} positions per move"), ("depth", "depth {}")) if r.get(k)]
             names.append(", ".join([name] + [net] * (net != "built-in net") + handicap))

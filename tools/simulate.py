@@ -1,8 +1,9 @@
 """tools/simulate.py -- many quick games of the engine from one position, for tools/play.py.
 
 The same engine at the same limit repeats itself, so the first plies vary: each side picks
-at random among the moves its search scores close to the best one. That tells which moves
-work from a position, not which engine is stronger: tools/match.py is the tool for that.
+at random among the moves its search scores close to the best one. All games begin in the same
+few positions, so each of those is searched once, before the first game, and well. That tells
+which moves work from a position, not which engine is stronger: tools/match.py is the tool for that.
 
 The last few simulations stay in memory (Kept), so that a page can compare them.
 
@@ -27,7 +28,14 @@ from match import Player, insufficient, td  # noqa: E402
 import pgn  # noqa: E402
 
 MAX_PLIES = 400
-VARY_NODES = 10000      # for each varied move; about 5 ms
+# Nodes for each position of the varied plies. It was 10,000 until 24.12.2026: too few near the
+# drop of the rim. In r6r/pppk1ppp/2n1p3/1Q1p1q2/3PnB2/2b1PN2/PPPRKPPP/7R b - - 1 12 that search
+# gives the best move (c3d2, equal) -186 and picked only g7g5 and f7f6, which lose, so White won
+# all games. It finds c3d2 from 150,000 on. In 45 positions against 12,000,000 nodes a picked move
+# lost 38 cp on average with 10,000 nodes, 14 with 100,000, 19 with 300,000 and 17 with 1,000,000.
+VARY_NODES = 500000     # at most, about 0.25 s
+VARY_SHARE = 100000     # and what a game adds to the nodes for each ply, which its positions share:
+VARY_GAMES = 20         # a ply has as many positions as games at most. Fewer games count as this many
 VARY_LINES = 6
 FAULTS = ("Engine failure", "Illegal move")     # such a game says nothing about the position
 KEEP_RUNS = 8           # finished simulations that stay, and all their games together:
@@ -53,8 +61,8 @@ def player(slot, spec):
     return p
 
 
-def varied(p, fen, moves, go, window, rng):
-    """A random move among those that score within window centipawns of the best."""
+def good_moves(p, fen, moves, go, window):
+    """The moves that score within window centipawns of the best."""
     lines, w = {}, []
     with p.limit():
         p.send(f"setoption name MultiPV value {VARY_LINES}")
@@ -70,13 +78,36 @@ def varied(p, fen, moves, go, window, rng):
         p.send("setoption name MultiPV value 1")
     best = lines.get(1)
     if best is None or best[0] == "mate":
-        return best[2] if best else (w[1:] or [""])[0]
-    return rng.choice([u for kind, s, u in lines.values() if kind == "cp" and s >= best[1] - window])
+        return [best[2] if best else (w[1:] or [""])[0]]
+    return [u for _, (kind, s, u) in sorted(lines.items()) if kind == "cp" and s >= best[1] - window]
+
+
+def vary_one(job):
+    """(key, the good moves, None) for one position of the varied plies, no moves if the game
+    is over there; or (key, [], what is wrong) if the engine fails twice or gives no legal move."""
+    game = td.Game(job["fen"])
+    for u in job["moves"]:
+        game.push_uci(u)
+    if game.status() or insufficient(game.pos):
+        return job["key"], [], None
+    p = player(job["slot"], job["spec"])
+    for _ in range(2):      # many games wait for this one search
+        try:
+            p.new_game()    # the same moves whichever worker searches
+            moves = good_moves(p, job["fen"], job["moves"], job["go"], job["window"])
+            legal = {td.move_uci(m) for m, _ in game.pos.legal_children()}
+            if bad := [u for u in moves if u not in legal]:
+                return job["key"], [], f"Illegal move {bad[0] or '(none)'}"
+            return job["key"], moves, None
+        except (RuntimeError, OSError) as e:
+            p.restart()
+            wrong = f"Engine failure ({e})"
+    return job["key"], [], wrong
 
 
 def play_one(job):
-    """One game: {white: 0 or 1, moves, san, result, why}. sides[0] is engine A."""
-    rng = random.Random(job["seed"])
+    """One game: {a_white, moves, san, result, why}. sides[0] is engine A. It begins with
+    the moves in job["start"]."""
     a_white = job["a_white"]
     specs = job["sides"]
     ps = [player(i, specs[i]) for i in (0, 1)]
@@ -106,8 +137,8 @@ def play_one(job):
         p, spec = by_color[side], spec_of[side]
         loss = "0-1" if side == td.WHITE else "1-0"
         try:
-            if len(moves) < job["vary"]:
-                u = varied(p, job["fen"], moves, spec["vary"], job["window"], rng)
+            if len(moves) < len(job["start"]):
+                u = job["start"][len(moves)]
             else:
                 go, wait = spec["go"], spec["wait"]
                 if clock:
@@ -173,8 +204,11 @@ class Simulation:
         self.fen, self.total, self.swap = fen, games, swap
         self.workers = workers
         seed = random.randrange(1 << 30) if seed is None else seed
-        self.jobs = [{"fen": fen, "sides": sides, "clock": clock, "vary": vary, "window": window,
-                      "a_white": not (swap and i % 2), "seed": seed + i} for i in range(games)]
+        self.vary, self.window, self.rng = vary, window, random.Random(seed)
+        self.jobs = [{"fen": fen, "sides": sides, "clock": clock, "start": [], "a_white": not (swap and i % 2)}
+                     for i in range(games)]
+        self.ply = 0            # of the varied ones, the one that is searched now
+        self.t_games = None     # when the games began
         self.games, self.error = [], None
         self.white, self.a, self.why, self.plies = Tally(), Tally(), {}, 0
         self.known = {}         # moves -> number of the line, the same for equal games
@@ -187,17 +221,62 @@ class Simulation:
         self.first = list(self.pool._pool)      # Pool puts a new worker in the place of a dead one and says nothing
         threading.Thread(target=self.run, daemon=True).start()
 
+    def results(self, work, jobs):
+        """What the workers make of the jobs, as it comes; it ends early after stop()"""
+        it, left = self.pool.imap_unordered(work, jobs), len(jobs)
+        while left and not self.stopping.is_set():
+            if any(p.exitcode is not None for p in self.first):     # its result never comes
+                raise RuntimeError("one of its processes was ended from outside. The finished games are kept.")
+            try:
+                r = it.next(timeout=0.2)
+            except multiprocessing.TimeoutError:
+                continue
+            left -= 1
+            yield r
+
+    def openings(self):
+        """The first plies of every game, one ply after the other: search each position that
+        some game has reached, then let every game pick one of its good moves."""
+        black = self.fen.split()[1] == "b"
+        live = self.jobs
+        for ply in range(self.vary):
+            at, self.ply = {}, ply + 1
+            for j in live:
+                white = (ply % 2 == 0) != black
+                slot = 0 if white == j["a_white"] else 1        # as in play_one: sides[0] is A
+                at.setdefault((slot, tuple(j["start"])), []).append(j)
+            if not at:
+                return
+            share = min(VARY_NODES, VARY_SHARE * max(len(self.jobs), VARY_GAMES) // len(at))
+            tasks = []
+            for slot, moves in at:
+                spec = self.jobs[0]["sides"][slot]
+                tasks.append({"key": (slot, moves), "slot": slot, "spec": spec, "fen": self.fen, "moves": moves,
+                              "window": self.window, "go": f"go nodes {min(share, spec['nodes'] or share)}{spec['vary']}"})
+            good = {key: (moves, wrong) for key, moves, wrong in self.results(vary_one, tasks)}
+            if self.stopping.is_set():
+                return
+            live, failed = [], set()
+            for key, jobs in at.items():        # in this order, whichever worker was faster
+                moves, wrong = good[key]
+                for j in jobs:
+                    if wrong:
+                        failed.add(id(j))
+                        self.faults, self.fault = self.faults + 1, wrong
+                    elif moves:
+                        j["start"].append(self.rng.choice(moves))
+                        live.append(j)
+            self.jobs = [j for j in self.jobs if id(j) not in failed]
+            if self.faults > len(self.jobs):        # one bad position does not stop the other games
+                raise RuntimeError(f"the engine fails too often: {self.fault}")
+
     def run(self):
-        it = self.pool.imap_unordered(play_one, self.jobs)
         try:
-            while len(self.games) + self.faults < self.total and not self.stopping.is_set():
-                if any(p.exitcode is not None for p in self.first):     # its game never comes
-                    raise RuntimeError("one of its processes was ended from outside. The finished games are kept.")
-                try:
-                    g = it.next(timeout=0.2)
-                except multiprocessing.TimeoutError:
-                    continue
-                self.add(g)
+            self.openings()
+            if not self.stopping.is_set():
+                self.t_games = time.monotonic()
+                for g in self.results(play_one, self.jobs):
+                    self.add(g)
         except Exception as e:      # an engine that cannot start stops all
             self.error = str(e) or type(e).__name__
         finally:
@@ -244,11 +323,13 @@ class Simulation:
     def summary(self):
         with self.lock:
             n = len(self.games)
-            took, left = (self.t1 or time.monotonic()) - self.t0, self.total - n - self.faults
+            now, left = self.t1 or time.monotonic(), self.total - n - self.faults
+            played = now - (self.t_games or now)
             # the first games to end are the short ones, so a rate from them alone is too good
             ready = n >= min(2 * self.workers, self.total) and n
             return {"running": self.running, "error": self.error, "done": n, "total": self.total, "fen": self.fen,
-                    "seconds": took, "eta": took / n * left if ready and self.running else None,
+                    "seconds": now - self.t0, "eta": played / n * left if ready and self.running else None,
+                    "played": played, "ply": self.ply, "playing": self.t_games is not None,
                     "white": list(self.white.wdl), "a": list(self.a.wdl),
                     "white_margin": self.white.margin(), "a_margin": self.a.margin(),
                     "why": [[k, list(v)] for k, v in sorted(self.why.items(), key=lambda x: -sum(x[1]))],
