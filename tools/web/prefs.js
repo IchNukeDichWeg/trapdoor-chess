@@ -3,7 +3,7 @@
 export const DEFAULTS = {
   theme: "auto",         // auto, light, dark
   board: "wood",         // a name in boards.js
-  pieces: "symbols",     // a name in pieces.js
+  pieces: "classic",     // a name in pieces.js
   coords: true,          // letters and numbers on the board
   dots: true,            // show where a piece can go
   animate: true,         // pieces glide
