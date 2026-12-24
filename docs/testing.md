@@ -332,6 +332,7 @@ the committed record of the frozen builds.
 | m6c | 2759fea (move list in stages) | 122,079 |
 | v1.0 | 5c8bde4 (first release, starts with its net) | 78,928 |
 | v1.1 | 87dda5d (promotion in place, net b2n, LMRDeep) | 58,667 |
+| v1.2 | e7f757a (five search changes and the speed patches of the second audit) | 52,087 |
 
 The engines before v1.0 start with the hand-written eval, v1.0 and later ones with
 their built-in net. To compare only the search, give both sides the same net with
