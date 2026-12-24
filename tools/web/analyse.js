@@ -16,7 +16,7 @@ const MAX_LINES = 10, SHOWN = 200;      // a file can hold thousands of games: t
 const FILES = "abcdefgh", at = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
 const day = d => (d || "").replace(/^(\d{4})\.(\d\d)\.(\d\d)$/, "$3.$2.$1");
-const percent = x => (100 * x).toFixed(1) + " %";
+const percent = x => (100 * x).toFixed(1) + "%";
 
 function ending(pos) {
   const why = WHY[pos.termination] || (pos.termination || "").toLowerCase();
@@ -426,6 +426,7 @@ export function makeAnalyse(app, root) {
     toggle.disabled = busy;
     const best = top || known;
     score.textContent = pos.result || (best ? scoreText(best) : "\u2013");
+    score.hidden = !on && !pos.result && !best;
     score.title = pos.result ? "" : "In pawns, from White's side. #3 means mate in 3 moves, -#3 that Black mates.";
     const fast = A && A.kind === "live" && A.lines && A.lines[0];
     state.textContent = pos.result ? ending(pos)
@@ -547,7 +548,8 @@ export function makeAnalyse(app, root) {
   const NS = "http://www.w3.org/2000/svg";
   function drawGraph(pts, n) {
     if (held && graph.matches(":active")) return;
-    const W = 400, H = 100, x = i => W * i / n, y = s => H * (1 - s), svg = document.createElementNS(NS, "svg");
+    const W = 400, H = 100, x = i => W * i / n, y = s => 5 + (H - 10) * (1 - s),      // room for the dots at 0 and 100%
+      svg = document.createElementNS(NS, "svg");
     const put = (cls, d) => { const e = document.createElementNS(NS, "path"); e.setAttribute("class", cls); e.setAttribute("d", d); svg.append(e); return e; };
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.setAttribute("preserveAspectRatio", "none");
