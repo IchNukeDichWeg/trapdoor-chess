@@ -5,6 +5,9 @@ at random among the moves its search scores close to the best one. All games beg
 few positions, so each of those is searched once, before the first game, and well. That tells
 which moves work from a position, not which engine is stronger: tools/match.py is the tool for that.
 
+With tries, two to six moves to compare, every game begins with one of them, and each gets the
+same number of games.
+
 The last few simulations stay in memory (Kept), so that a page can compare them.
 
 Every worker is a process of its own (a busy page must not cost the engines time on their
@@ -38,6 +41,11 @@ VARY_SHARE = 100000     # and what a game adds to the nodes for each ply, which 
 VARY_GAMES = 20         # a ply has as many positions as games at most. Fewer games count as this many
 VARY_LINES = 6
 FAULTS = ("Engine failure", "Illegal move")     # such a game says nothing about the position
+FEW_GAMES = 20          # a move with fewer different games is not compared: its score is mostly luck
+# How far apart the best and another of 2 to 6 equal moves are in 5 % of all comparisons, in
+# standard errors of one difference: Tukey's range, q(0.05, k, inf) / sqrt(2). With 1.96 for all,
+# one of six equal moves would be called worse than the best in 37 % of them.
+APART = {2: 1.960, 3: 2.344, 4: 2.569, 5: 2.728, 6: 2.850}
 KEEP_RUNS = 8           # finished simulations that stay, and all their games together:
 KEEP_GAMES = 20000      # about 60 MB
 PLAYERS = {}            # one worker's engines: (path, options, side) -> Player
@@ -220,15 +228,20 @@ class Tally:
 
 
 class Simulation:
-    def __init__(self, fen, sides, clock, games, vary, window, workers, swap, seed=None, root=None, before=()):
-        """The games begin at fen; the moves before led there from root."""
+    tries = ()      # the moves to compare
+
+    def __init__(self, fen, sides, clock, games, vary, window, workers, swap, seed=None, root=None, before=(), tries=()):
+        """The games begin at fen; the moves before led there from root. tries: moves to compare, as
+        (uci, san); game i begins with move i % len(tries), so they are equal after a stop too."""
         self.fen, self.total, self.swap = fen, games, swap
         self.root, self.before, self.date = root or fen, tuple(before), time.strftime("%Y.%m.%d")
         self.workers = workers
         seed = random.randrange(1 << 30) if seed is None else seed
         self.vary, self.window, self.rng = vary, window, random.Random(seed)
-        self.jobs = [{"fen": self.root, "before": self.before, "sides": sides, "clock": clock, "start": [], "a_white": not (swap and i % 2)}
+        self.jobs = [{"fen": self.root, "before": self.before, "sides": sides, "clock": clock,
+                      "start": [tries[i % len(tries)][0]] if tries else [], "a_white": not (swap and i // (len(tries) or 1) % 2)}
                      for i in range(games)]
+        self.tries, self.tried = tuple(tries), {u: Tally() for u, _ in tries}
         self.ply = 0            # of the varied ones, the one that is searched now
         self.t_games = None     # when the games began
         self.games, self.error = [], None
@@ -259,13 +272,14 @@ class Simulation:
 
     def openings(self):
         """The first plies of every game, one ply after the other: search each position that
-        some game has reached, then let every game pick one of its good moves."""
+        some game has reached, then let every game pick one of its good moves. A move that is
+        compared comes before these plies."""
         black = self.fen.split()[1] == "b"
         live = self.jobs
         for ply in range(self.vary):
             at, self.ply = {}, ply + 1
             for j in live:
-                white = (ply % 2 == 0) != black
+                white = (len(j["start"]) % 2 == 0) != black
                 slot = 0 if white == j["a_white"] else 1        # as in play_one: sides[0] is A
                 at.setdefault((slot, tuple(j["start"])), []).append(j)
             if not at:
@@ -338,8 +352,30 @@ class Simulation:
             self.games.append(g)
             self.white.add(k, g["line"])
             self.a.add(k if g["a_white"] else 2 - k, g["line"])
+            if self.tries:
+                self.tried[g["moves"][0]].add(k, g["line"])
             self.why.setdefault(g["why"], [0, 0, 0])[k] += 1
             self.plies += len(g["moves"])
+
+    def compare(self):
+        """The moves that are compared, the best one for the side to move first. behind: this one
+        is worse than the best, and that is no luck. Only moves with enough different games are
+        judged; the others come last."""
+        sign = -1 if self.fen.split()[1] == "b" else 1
+        rows = [{"uci": u, "san": s, "wdl": list(t.wdl), "distinct": len(t.lines), "effective": t.effective,
+                 "margin": t.margin(), "judged": t.effective >= FEW_GAMES, "behind": False}
+                for u, s in self.tries for t in (self.tried[u],)]
+
+        def score(r):
+            w, d, l = r["wdl"]
+            return sign * (w + d / 2) / ((w + d + l) or 1)
+        rows.sort(key=lambda r: (not r["judged"], not r["distinct"], -score(r)))
+        judged = [r for r in rows if r["judged"]]
+        for r in judged[1:]:
+            # margin() is the longer side of each interval, so this errs towards "not clear"
+            sure = APART[len(judged)] / 1.96 * math.hypot(judged[0]["margin"], r["margin"])
+            r["behind"] = score(judged[0]) - score(r) > sure
+        return rows
 
     def stop(self):
         self.stopping.set()
@@ -363,7 +399,7 @@ class Simulation:
                     "why": [[k, list(v)] for k, v in sorted(self.why.items(), key=lambda x: -sum(x[1]))],
                     "plies": self.plies / n if n else 0, "distinct": len(self.known),
                     "effective": self.white.effective, "starts": len(self.starts), "workers": self.workers,
-                    "faults": self.faults, "fault": self.fault}
+                    "faults": self.faults, "fault": self.fault, "tries": self.compare()}
 
     def explore(self, moves, result=None, why=None, skip=0, count=50):
         """The games that begin with moves: what was played next, and how it ended; and count of

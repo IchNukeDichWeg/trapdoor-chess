@@ -1,6 +1,6 @@
 // play.js -- a game against the engine. The server has the game and the clocks.
 
-import { api, clockText, copy, dot, el, field, guard, keyed, numberField, remember, scoreText, count, share, value, whole } from "./util.js";
+import { api, choice, clockText, copy, count, dot, el, field, guard, keyed, numberField, remember, scoreText, share, value, whole } from "./util.js";
 import * as board from "./board.js";
 import { pieceEl } from "./pieces.js";
 import { sound } from "./sound.js";
@@ -18,20 +18,6 @@ const grouped = n => Number(n).toLocaleString("en-US");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const colour = p => p === p.toUpperCase() ? "w" : "b";
 const other = c => c === "w" ? "b" : "w";
-
-// one choice out of a few, all visible: radio buttons, so the arrow keys work. It has a value
-// and a change event like a select, for remember()
-function choice(name, text, options, start, columns) {
-  const box = el("fieldset.choice", {}, el("legend", {}, text), options.map(([v, label]) =>
-    el("label", {}, el("input", { type: "radio", name, value: v, checked: v === start }), label)));
-  box.style.setProperty("--columns", columns);
-  const all = [...box.querySelectorAll("input")];
-  Object.defineProperty(box, "value", {
-    get: () => all.find(i => i.checked).value,
-    set: v => { const i = all.find(i => i.value === v); if (i) i.checked = true; },
-  });
-  return box;
-}
 
 // what the moves did to the board: every lost piece, and what the last move was. The server
 // only tells the position after them

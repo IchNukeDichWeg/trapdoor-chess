@@ -9,6 +9,11 @@
 .sim-form .side { margin: 16px 0 8px; }
 .sim-form .fields + .fields { margin-top: 10px; }
 
+.sim-form .choice { margin: 12px 0; }
+.sim-tries { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sim-versus .sim-bar { width: 24%; }
+.sim-versus td:last-child { color: var(--muted); white-space: nowrap; }
+
 /* a move or a game that is a button: the whole row takes the click, this one the keyboard */
 .sim-link, .sim-link:hover:not(:disabled) { min-height: 0; background: none; border: 0; padding: 0; font-weight: inherit; color: inherit; font: inherit; text-align: left; }
 .sim-crumbs { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 8px 0; font-size: 13.5px; }

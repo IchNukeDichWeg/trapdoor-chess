@@ -88,6 +88,19 @@ export function select(options, value) {
   if (value !== undefined) s.value = value;
   return s;
 }
+// one choice out of a few, all visible: radio buttons, so the arrow keys work. It has a value
+// and a change event like a select, for remember()
+export function choice(name, text, options, start, columns) {
+  const box = el("fieldset.choice", {}, el("legend", {}, text), options.map(([v, label]) =>
+    el("label", {}, el("input", { type: "radio", name, value: v, checked: v === start }), label)));
+  box.style.setProperty("--columns", columns);
+  const all = [...box.querySelectorAll("input")];
+  Object.defineProperty(box, "value", {
+    get: () => all.find(i => i.checked).value,
+    set: v => { const i = all.find(i => i.value === v); if (i) i.checked = true; },
+  });
+  return box;
+}
 export function remember(name, inputs) {
   const read = () => {
     try { const x = JSON.parse(localStorage.getItem(name)); return x && typeof x === "object" ? x : {}; } catch { return {}; }     // a new browser

@@ -38,7 +38,8 @@ the mistakes. You can add variations and comments and save everything as PGN.
 ### Simulate openings
 
 Let the engine play up to 20,000 quick games from one position. You see how often each side
-wins, how the games end and how each first move scores, so you can compare openings.
+wins, how the games end and how each first move scores, so you can compare openings. Or pick two
+to six moves: each one gets the same number of games, and the page tells you if one is really better.
 
 The board comes in 8 colours with 5 piece sets, in a light and a dark theme.
 

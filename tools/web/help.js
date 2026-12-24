@@ -71,6 +71,7 @@ const PARTS = [
     h("Simulate"),
     p("The engine plays many quick games against itself from one position. You see how often each side won and which moves were played. "
       + "Click a game to open it in Analyse. The last simulations stay in a list, so you can compare two openings."),
+    p("To find the best of a few moves, choose \u201cWhich move is best\u201d and make two to six moves on the board. Each one gets the same number of games, and the page says which difference is more than luck."),
   ]],
   ["keys", "Keys and mouse", () => [
     table([["\u2190 / \u2192", "One move back or on"], ["\u2191 / \u2193", "First or last position"], ["F", "Turn the board"], ["?", "Open this help"],

@@ -756,7 +756,8 @@ class Lots:
             net = r.get("net") or "built-in net"
             handicap = [text.format(int(r[k])) for k, text in (("nodes", "{:,} positions per move"), ("depth", "depth {}")) if r.get(k)]
             names.append(", ".join([name] + [net] * (net != "built-in net") + handicap))
-        games = number(req.get("games"), 1, 20000, 200)
+        tries = self.tries(req, root, moves)
+        games = number(req.get("games"), 1, 20000 // (len(tries) or 1), 200) * (len(tries) or 1)      # for each move
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)
         workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 4)), games)
@@ -772,12 +773,25 @@ class Lots:
             signal.pthread_sigmask(signal.SIG_BLOCK, mine)
             try:
                 sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1],
-                                 root=root, before=moves)
+                                 root=root, before=moves, tries=tries)
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, old)
             self.sim = sim
             self.kept.add(sim, {"names": names, "same": not sim.swap, "root": root, "moves": moves, "line": list(at[2]),
                                 "clock": clock, "movetime": ms, "vary": vary, "window": window})
+
+    def tries(self, req, root, moves):
+        """The moves to compare, as (uci, san)."""
+        tries = moves_of({"moves": req.get("tries")})
+        if tries and not (2 <= len(tries) <= 6 and len(set(tries)) == len(tries)):
+            raise ValueError("Choose 2 to 6 different moves to compare.")
+        out = []
+        for u in tries:
+            at = self.lab.walk(root, [*moves, u])
+            if self.lab.over(at):
+                raise ValueError(f"{at[2][-1]} ends the game at once, so there is nothing to simulate. Take it out.")
+            out.append((u, at[2][-1]))
+        return out
 
     def stop(self, req):
         """Stop the run that the page names: another page may have begun a new one meanwhile."""

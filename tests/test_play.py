@@ -721,6 +721,58 @@ def simulation(c, lots):
     check("the newest simulation can be removed, and its memory", lots.sim is None and all(r["id"] != s["id"] for r in c("/api/sim")["runs"]))
 
 
+def compared(c):
+    """Moves that are compared: the same number of games for each, and a verdict that is no luck."""
+    from simulate import Simulation, Tally
+    fast = {"vary": 2, "workers": 2, "a": {"nodes": 30}, "b": {"nodes": 30}, "clock": {"base": 5, "inc": 0.1}}
+    c("/api/sim/start", {**fast, "games": 6, "moves": ["e2e4"], "tries": ["e7e5", "c7c5", "g8f6"]})
+    s = c.until("/api/sim", lambda s: not s["running"], 60)
+    x = c("/api/sim/explore", {"moves": []})
+    check("every compared move gets its games", s["done"] == 18 and {r["uci"]: sum(r["wdl"]) for r in x["next"]} == {"e7e5": 6, "c7c5": 6, "g8f6": 6}
+          and sorted((r["san"], sum(r["wdl"])) for r in s["tries"]) == [("Nf6", 6), ("c5", 6), ("e5", 6)], (s["done"], s["tries"]))
+    check("the random plies come after it", s["ply"] == 2 and not s["error"], (s["ply"], s["error"]))
+    c("/api/sim/start", {**fast, "b": {"nodes": 40}, "games": 4, "tries": ["e2e4", "d2d4"]})
+    c.until("/api/sim", lambda s: not s["running"], 60)
+    games = c("/api/sim/explore", {"moves": []})["games"]
+    first = [(g["line"][0], g["a_white"]) for g in games]
+    check("each move has both colours of A", sorted(first) == [(m, w) for m in ("d4", "e4") for w in (False, False, True, True)], first)
+    for bad in (["e2e4"], ["e2e4", "e2e4"], ["e2e4", "e2e5"], ["a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3"], "e2e4"):
+        c("/api/sim/start", {**fast, "games": 1, "tries": bad}, 400)
+    c("/api/sim/start", {**fast, "games": 10001, "tries": ["e2e4", "d2d4"]}, 400)
+    mate = c("/api/sim/start", {**fast, "games": 1, "moves": ["f2f3", "e7e5", "g2g4"], "tries": ["d8h4", "d7d5"]}, 400)
+    check("a move that ends the game is named", mate["error"].startswith("Qh4# ends the game"), mate)
+    # the search for the first moves: the side after the compared move is the other one
+    for fen, slot in ((play.td.START_FEN, 1), (play.td.START_FEN.replace(" w ", " b "), 0)):
+        asked, sim = [], Simulation.__new__(Simulation)
+        sim.fen = sim.root = fen
+        sim.before, sim.vary, sim.window, sim.rng = (), 1, 40, random.Random(5)
+        sim.stopping, sim.lock, sim.games, sim.faults = threading.Event(), threading.Lock(), [], 0
+        side = {"nodes": None, "vary": ""}
+        sim.results = lambda work, tasks: (asked.append(t["slot"]) or (t["key"], ["x"], None) for t in tasks)
+        sim.jobs = [{"sides": [side, side], "start": ["e2e4"], "a_white": True}]
+        sim.openings()
+        check("the reply is chosen by the other engine", asked == [slot] and sim.jobs[0]["start"] == ["e2e4", "x"], (asked, slot))
+
+    def verdict(turn, *moves):
+        """compare() for moves with (wins, draws, losses, number of different games)"""
+        sim = Simulation.__new__(Simulation)
+        sim.fen, sim.tries, sim.tried = f"x {turn}", [(m, m) for m, *_ in moves], {}
+        for m, w, d, l, lines in moves:
+            t = sim.tried[m] = Tally()
+            for i in range(w + d + l):
+                t.add(0 if i < w else 1 if i < w + d else 2, i % lines)
+        return [r["uci"] + "-" * r["behind"] + "?" * (not r["judged"]) for r in sim.compare()]
+    clear = (("a", 40, 100, 60, 200), ("b", 100, 80, 20, 200), ("c", 98, 80, 22, 200))
+    check("the best move first, only the clear loser is behind", verdict("w", *clear) == ["b", "c", "a-"], verdict("w", *clear))
+    check("for Black the other way round", verdict("b", *clear) == ["a", "c-", "b-"], verdict("b", *clear))
+    check("equal games do not make a verdict", verdict("w", ("a", 200, 0, 0, 2), ("b", 60, 80, 60, 200), ("c", 0, 0, 0, 1)) == ["b", "a?", "c?"])
+    rng, wrong = random.Random(3), 0
+    for _ in range(400):        # six equal moves: one of them is called worse in at most 5 %
+        rows = [(str(i), *(lambda x: (x.count(0), x.count(1), x.count(2)))(rng.choices((0, 1, 2), (3, 4, 3), k=100)), 100) for i in range(6)]
+        wrong += any("-" in v for v in verdict("w", *rows))
+    check("six equal moves are seldom told apart", wrong <= 28, wrong)
+
+
 def first_plies(c):
     """The varied plies: a search deep enough, once for each position, within the handicaps."""
     from simulate import VARY_NODES, Simulation
@@ -837,6 +889,7 @@ def main():
         simulation(c, server.lots)
         first_plies(c)
         ends(os.path.abspath(sys.argv[1]))
+        compared(c)
         kept_simulations(c)
     except AssertionError as e:
         check("answers", False, e)
