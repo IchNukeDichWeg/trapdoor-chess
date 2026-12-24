@@ -533,7 +533,8 @@ export function showDoor(pos) {
     : n === 1 ? "The rim drops after this move" : n === 2 ? "The rim drops after Black's next move" : `The rim drops in ${Math.ceil(n / 2)} moves`;
   d.title = "The rim is files a and h and ranks 1 and 8. It drops right after Black's 12th move, with every piece on it";
   if (d.firstElementChild.textContent !== text) d.firstElementChild.textContent = text;
-  d.querySelector(".meter div").style.width = (pos.dropped ? 100 : 100 * (24 - n) / 24) + "%";
+  d.querySelector(".meter").hidden = Boolean(pos.dropped);
+  d.querySelector(".meter div").style.width = 100 * (24 - n) / 24 + "%";
 }
 
 export function showChance(x) {   // White's expected score, or null for no bar
