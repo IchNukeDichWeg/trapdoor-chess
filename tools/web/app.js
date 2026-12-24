@@ -86,7 +86,7 @@ guard(async () => {
   app.pages = { play: makePlay(app, section("play")), analyse: makeAnalyse(app, section("analyse")), simulate: makeSimulate(app, section("simulate")) };
   const want = location.hash.slice(1);
   // the tabs are links: a click, the back button and a typed address all end here
-  window.addEventListener("hashchange", guard(() => { const to = location.hash.slice(1); if (app.pages[to]) return app.go(to); }));
-  await app.go(app.pages[want] ? want : "play");
+  window.addEventListener("hashchange", guard(() => { const to = location.hash.slice(1); if (Object.hasOwn(app.pages, to)) return app.go(to); }));
+  await app.go(Object.hasOwn(app.pages, want) ? want : "play");
 })();
 window.addEventListener("unhandledrejection", e => toast(e.reason && e.reason.message || "Something went wrong. Load the page again."));
