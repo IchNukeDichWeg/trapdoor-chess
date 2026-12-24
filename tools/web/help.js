@@ -76,9 +76,10 @@ const PARTS = [
       ["Q / R / B / N", "Choose the piece when a pawn promotes"], ["Esc", "Cancel the choice, or close a window"]]),
     h("Moving"),
     p("Drag a piece, or click it and then click the square."),
+    p("With the keyboard: press Tab until the board has the focus, choose a square with the arrow keys, pick the piece up with Enter and put it down with Enter."),
     h("Arrows and circles"),
     table([["Right-drag", "Draw an arrow"], ["Right-click", "Draw a circle"], ["Shift", "Hold it for red"], ["Alt", "Hold it for blue (Option on a Mac)"], ["Shift + Alt", "Hold both for yellow"]]),
-    p("Draw the same arrow or circle again to remove it."),
+    p("Draw the same arrow or circle again to remove it. A click on the board removes all of them."),
   ]],
   ["words", "Words", () => [words([
     ["Rim", "The 28 squares at the edge of the board: files a and h, ranks 1 and 8."],
@@ -86,15 +87,15 @@ const PARTS = [
     ["PGN", "The usual text format for whole games. Most chess programs can read it."],
     ["Score", "How good the position is for White, in pawns: +1.00 is about one pawn better, -1.00 one pawn worse. #3 means that White mates in 3 moves, -#3 that Black does."],
     ["Depth", "How far the engine looks ahead, in half-moves. A half-move is one move by one side."],
-    ["Nodes", "The number of positions the engine looks at. Fewer nodes make it weaker."],
+    ["Positions (nodes)", "How many positions the engine looks at while it thinks. Fewer make it weaker."],
     ["Lines", "How many of the best moves the engine shows, each with the moves it expects next."],
     ["Neural net", "The part of the engine that judges a position. The hand-written evaluation does the same job, but a lot worse."],
     ["Threads", "How many processor cores one engine uses. More is faster."],
-    ["Memory", "The table in which the engine keeps positions it has seen. More helps in long searches."],
+    ["Memory (hash)", "The table in which the engine keeps positions it has seen. More helps in long searches."],
   ])]],
   ["data", "Your data", () => [
     p("The page and the engine run on this computer. Nothing goes to the internet, and there is no account."),
-    list("The game you play, the analysis by the engine and the last simulation are in the memory of the program that shows this page (tools/play.py). They are gone when you stop it.",
+    list("The game you play, the analysis by the engine and the last simulations are in the memory of the program that shows this page (tools/play.py). They are gone when you stop it.",
       "To keep a game, copy its PGN and save it. Simulated games can be downloaded as one PGN file.",
       "Your settings stay in this browser. If you delete the browser data of this page, they go back to normal."),
   ]],
@@ -139,7 +140,7 @@ function seen() {
 let known = false;
 try { known = !!localStorage.getItem("helpSeen"); } catch { /* private window */ }
 if (!known) {
-  hint = el("p.hint", {}, "New to Trap Door Chess? ", el("button", { type: "button", onclick: () => openHelp("rules") }, "Read the rules"),
+  hint = el("p.newcomer", {}, "New to Trap Door Chess? ", el("button", { type: "button", onclick: () => openHelp("rules") }, "Read the rules"),
     el("button", { type: "button", onclick: seen }, "Hide"));
   document.querySelector("aside").prepend(hint);
 }
