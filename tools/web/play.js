@@ -403,7 +403,7 @@ export function makePlay(app, root) {
     B.undo.disabled = B.again.disabled = n < (my ? 2 : 1);
     B.pause.hidden = !G.clocks || over || Boolean(G.error);
     B.pause.textContent = G.paused ? "Continue" : pausing ? "Do not pause" : "Pause";
-    B.resign.hidden = over;
+    B.resign.hidden = over || G.paused;      // Analyse has its place, or the row would need two lines
     B.analyse.hidden = copyPgn.hidden = !over && !G.paused;
     B.analyse.disabled = copyPgn.disabled = !G.moves.length;
 

@@ -54,4 +54,5 @@ button.resign:hover:not(:disabled) { background: var(--danger); text-decoration:
   .small-piece { --size: 130px; width: 14px; }
   .small-piece.again { margin-left: -8px; }
   .choice label { font-size: 13px; }
+  .game > .row button { padding: 6px 8px; }         /* four in one line, also when the game is paused */
 }
