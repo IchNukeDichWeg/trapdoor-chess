@@ -5,9 +5,10 @@
 3. `sh tools/freeze.sh HEAD vX.Y` keeps this engine for later matches. Add its row to
    the table in `docs/testing.md`.
 4. `make dist` builds `build/trapdoor-X.Y-macos.tar.gz`, one file for Apple Silicon
-   and Intel.
+   and Intel, with the browser pages.
 5. Unpack it into an empty directory and run `trapdoor bench` there, also with
    `arch -x86_64`. Both must print the number in `tests/bench_signature.txt`.
+   Start `python3 tools/play.py` there too and play a move.
 6. Tag the commit `vX.Y`, push the tag, and publish the file with the notes on GitHub.
 7. Download it from GitHub again and compare its SHA-256.
 
