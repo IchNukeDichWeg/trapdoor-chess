@@ -3,18 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>
-// before the styles, so the page never shows the wrong colours first. app.js calls it after a change
-let theme = "auto";
-const system = matchMedia("(prefers-color-scheme: dark)");
-function applyTheme(want = theme) {
-  theme = want;
-  document.documentElement.dataset.theme = want === "light" || want === "dark" ? want : system.matches ? "dark" : "light";
-}
-try { theme = JSON.parse(localStorage.getItem("prefs")).theme; } catch { /* a new browser */ }
-applyTheme();
-system.addEventListener("change", () => applyTheme());
-</script>
+<script src="theme.js"></script>
 <title>Trap Door Chess</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">

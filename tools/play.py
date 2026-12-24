@@ -778,7 +778,6 @@ def make_server(engine, port):
     kind = type("Server", (http.server.ThreadingHTTPServer,), {"request_queue_size": 128})
     server = kind(("127.0.0.1", port), make_handler(lab, play, analysis, lots))
     server.daemon_threads = True
-    server.socket.listen(64)      # a page asks for about 20 files at once; the default queue of 5 resets some of them
     server.analysis, server.lots = analysis, lots       # for tests/test_play.py
 
     def close():

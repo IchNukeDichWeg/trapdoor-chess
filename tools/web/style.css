@@ -6,7 +6,7 @@
   --line: #d5dad6; --edge: #8a948d;                /* --edge: the border of a field */
   --accent: #21664a; --accent2: #1a523b; --on-accent: #ffffff; --danger: #b02f28; --good: #2a7044;
   --light: #e9dcc2; --dark: #b08b62;
-  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2356605a' stroke-width='1.6'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2356605a' stroke-width='1.6'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
   /* the board takes what the header, the names and the buttons leave free */
   --side: clamp(340px, 34vw, 520px);
   --fit: max(280px, min(100dvh - 206px, 100vw - var(--side) - 72px));
@@ -19,7 +19,7 @@
   --bg: #161817; --panel: #1f2221; --panel2: #2f3432; --text: #e4e7e5; --muted: #a2aaa5;
   --line: #323735; --edge: #737d77;
   --accent: #72b08d; --accent2: #89c2a1; --on-accent: #0c1812; --danger: #ee8076; --good: #86c493;
-  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a2aaa5' stroke-width='1.6'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a2aaa5' stroke-width='1.6'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -92,7 +92,7 @@ button, select, input, textarea { min-width: 0; min-height: 36px; padding: 6px 1
   background: var(--panel2); color: var(--text); font: inherit; font-size: 14px; }
 input, select, textarea { width: 100%; background-color: var(--panel); border-color: var(--edge); font-variant-numeric: tabular-nums; }
 select { appearance: none; -webkit-appearance: none; padding-right: 28px; text-overflow: ellipsis; cursor: pointer;
-         background-image: var(--arrow); background-repeat: no-repeat; background-position: right 9px center; background-size: 12px; }
+         background-image: var(--chevron); background-repeat: no-repeat; background-position: right 9px center; background-size: 12px; }
 input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--text); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
