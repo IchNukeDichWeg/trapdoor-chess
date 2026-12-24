@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- the board after the drop, with the squares of the rim falling away; every edge is on a whole pixel at 16 px -->
+  <path fill="#dfa24a" d="M6 6h10v10H6zM16 16h10v10H16zM0 0h4v4H0zM20 0h4v4h-4zM28 8h4v4h-4zM0 20h4v4H0zM28 28h4v4h-4zM8 28h4v4H8z"/>
+  <path fill="#9a5f33" d="M16 6h10v10H16zM6 16h10v10H6zM8 0h4v4H8zM28 0h4v4h-4zM0 8h4v4H0zM28 20h4v4h-4zM0 28h4v4H0zM20 28h4v4h-4z"/>
+</svg>
