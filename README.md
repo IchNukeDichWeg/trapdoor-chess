@@ -32,7 +32,8 @@ checked on.
 
 The macOS build is on the
 [releases page](https://github.com/IchNukeDichWeg/trapdoor-chess/releases). It
-is one file for Apple Silicon and Intel Macs with AVX2, with the net inside. The file
+has one engine file for Apple Silicon and Intel Macs with AVX2, with the net inside, and the
+browser pages. The engine
 is not signed by Apple, so macOS blocks it after a download in the browser. This
 command in the unpacked folder allows it:
 
@@ -58,7 +59,8 @@ with an Intel Xeon. There is no Windows build.
 
 ## Play and analyse in the browser
 
-The pages need Python 3.11 or newer and the engine from `make release`, nothing else.
+The pages need Python 3.11 or newer, nothing else. Run this in the unpacked download, or in
+the source folder after `make release`:
 
 ```bash
 python3 tools/play.py
