@@ -321,6 +321,7 @@ class Play:
         movetime = number(req.get("movetime"), 10, 600000, None if you or handicap else 1000)
         with self.lock:
             self.halt()
+            self.id = str(time.time_ns())   # a page names the game it means, see act()
             self.fen, self.moves, self.options = fen, moves, options
             self.you = "b" if req.get("color") == "b" else "w"
             self.handicap, self.movetime = handicap, movetime
@@ -344,8 +345,8 @@ class Play:
         return "w" if self.lab.walk(self.fen, self.moves)[0].turn == td.WHITE else "b"
 
     def ticking(self):
-        """Both first moves are free, as on chess sites."""
-        return bool(self.left) and not self.paused and not self.over() and len(self.moves) - self.first >= 2
+        """Both first moves are free, as on chess sites. A crash of the engine costs nobody time."""
+        return bool(self.left) and not self.paused and not self.error and not self.over() and len(self.moves) - self.first >= 2
 
     def spent(self):
         return time.monotonic() - self.since if self.ticking() else 0
@@ -408,6 +409,9 @@ class Play:
 
     def act(self, what, req):
         with self.lock:
+            # another tab may have gone on, or the server was started again
+            if req.get("game") not in (None, self.id) or req.get("ply") not in (None, len(self.moves)):
+                raise ValueError("the game went on without this page, here it is now")
             self.flag()
             if what == "move":
                 if self.over() or self.paused or self.turn() != self.you:
@@ -456,7 +460,7 @@ class Play:
                 out.update(result=self.forced[0], termination=self.forced[1], legal=[])
             t = self.turn()
             clocks = {c: max(0, v - (self.spent() if c == t else 0)) for c, v in self.left.items()} if self.left else None
-            out.update(at=time.time(), you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
+            out.update(at=time.time(), id=self.id, you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
                        error=self.error, first=self.first, settings=self.settings,
                        score=next((s for s in reversed(self.scores) if s), None))
             return out

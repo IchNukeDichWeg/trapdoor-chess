@@ -1,1 +1,49 @@
-/* the Play page */
+/* the new-game form, the names and clocks beside the board, the running game */
+.newgame { display: flex; flex-direction: column; gap: 14px; }
+.newgame > h2, .newgame p { margin: 0; }
+.newgame > .inner { margin-top: 0; }
+/* with every setting open the form is higher than the window; the button stays in sight */
+.newgame .go { position: sticky; bottom: 0; z-index: 1; background: var(--panel); padding: 10px 0; margin: -10px 0; }
+.newgame .go .bad { margin-bottom: 8px; }
+.newgame .fields { margin-top: 8px; }
+.newgame summary span { color: var(--text); }
+.newgame .row > label { flex: 1; }
+.hint { font-size: 13px; color: var(--muted); padding-top: 6px; }
+.newgame .bad:empty { display: none; }
+.notice { font-size: 14px; }
+.notice button { margin-left: 8px; }
+
+.choice { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+.choice legend { padding: 0 0 5px; font-size: 13px; color: var(--muted); }
+.choice label { position: relative; display: block; padding: 7px 2px; text-align: center; font-size: 14px; white-space: nowrap; color: var(--text);
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice label:hover { border-color: var(--muted); }
+.choice label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.choice label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.game { display: flex; flex-direction: column; gap: 12px; }
+.game > .row { margin-top: 0; }
+.game .status { font-size: 20px; }
+.game .thought:empty { display: none; }
+button.resign { background: var(--danger); border-color: transparent; color: var(--bg); font-weight: 600; }
+
+.strip .tomove { width: 9px; height: 9px; border-radius: 50%; flex: none; visibility: hidden; background: var(--accent); }
+.strip .tomove.on { visibility: visible; }
+.strip .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip .lost { display: flex; align-items: center; gap: 10px; flex: none; }
+.strip .pieces { display: flex; align-items: center; }
+.strip .pieces .muted { margin-right: 4px; }
+/* a piece takes its size from --size, the width of a whole board */
+.small-piece { --size: 160px; width: 17px; height: 20px; flex: none; display: flex; align-items: center; justify-content: center; }
+.small-piece.again { margin-left: -10px; }
+.strip .score { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; }
+.strip .score:not([hidden]) + .clock { margin-left: 0; }
+@media (max-width: 560px) {
+  .strip { gap: 6px; }
+  .strip .note { display: none; }
+  .strip .lost { gap: 6px; }
+  .small-piece { --size: 130px; width: 14px; }
+  .small-piece.again { margin-left: -9px; }
+  .choice label { font-size: 13px; }
+}
