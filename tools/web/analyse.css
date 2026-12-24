@@ -6,18 +6,69 @@
 .moves .mv.cur { background: var(--accent); color: #1b1408; }
 .moves .var { display: block; margin-left: 14px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-size: 13px; }
 .moves .drop { display: block; color: var(--danger); font-size: 12px; border-top: 1px dashed #e0655f66; margin: 5px 0; padding-top: 2px; }
-.mv .inaccuracy { color: #e6c34f; } .mv .mistake { color: #ec9440; } .mv .blunder { color: var(--danger); font-weight: 700; }
+.game { --mistake: color-mix(in srgb, var(--accent), var(--danger)); }
+.mv .inaccuracy { color: var(--accent); } .mv .mistake { color: var(--mistake); font-weight: 600; } .mv .blunder { color: var(--danger); font-weight: 700; }
 .mv.cur span { color: inherit !important; }
-.pvline { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
-.pvline b { min-width: 52px; font-variant-numeric: tabular-nums; }
-.pvline span { cursor: pointer; margin-right: 5px; white-space: nowrap; display: inline-block; }
-.pvline span:hover { color: var(--accent); }
+.pvline { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 21px; }
+.pvline b { flex: 0 0 48px; font-variant-numeric: tabular-nums; }
+/* a fixed height: the lines keep their places while they change */
+.pv { flex: 1; min-width: 0; height: 42px; overflow: hidden; }
+.tight .pv { height: 21px; }
+.pv button { background: none; border: 0; border-radius: 4px; padding: 0 3px; font-size: inherit; line-height: 21px; vertical-align: top; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pv button:hover { background: var(--panel2); }
+.pv button:focus-visible { outline-offset: -2px; }
 .wdl { display: flex; height: 20px; border-radius: 4px; overflow: hidden; font-size: 11.5px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .wdl div { overflow: hidden; white-space: nowrap; }
 .wdl .w { background: #f2f0ea; color: #222; } .wdl .d { background: #7b808a; color: #fff; } .wdl .l { background: #060708; color: #ddd; }
-.graph { width: 100%; height: 110px; display: block; margin: 8px 0; background: #0f1014; border-radius: 6px; cursor: pointer; }
-.palette { display: flex; flex-wrap: wrap; gap: 4px; }
-.palette button { width: 44px; height: 44px; padding: 0; font-size: 30px; background: #8f7550; }
-.palette button.on { outline: 3px solid var(--accent); }
-.palette .pc { font-size: 32px; }
 
+.engine .score { font-size: 26px; font-weight: 600; line-height: 34px; min-width: 76px; font-variant-numeric: tabular-nums; }
+.engine .state { flex: 1; min-width: 0; }
+.engine .chances { height: 20px; margin: 8px 0; }
+.stepper button { width: 30px; height: 28px; padding: 0; }
+.stepper span:not(.muted) { min-width: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.engine details.inner { margin-top: 10px; }
+
+.per input { width: 58px; }
+.progress { height: 5px; margin-top: 12px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.progress div { height: 100%; background: var(--accent); }
+.report { margin-top: 12px; }
+.report .table { margin-top: 10px; }
+.graphbox { position: relative; }
+.graph { width: 100%; height: 100px; display: block; margin-bottom: 4px; background: #2b2e35; border-radius: 4px; cursor: pointer; touch-action: pan-y; }
+.graph path { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
+.graph .area { fill: #e9e6df; }
+.graph .half { stroke: #8888; stroke-width: 1; }
+.graph .fall { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.graph .cur { stroke: var(--accent); stroke-width: 3; }
+.graph .cross { stroke: #888; stroke-width: 1; }
+.graph .rimdot { stroke: #2b2e35; stroke-width: 10; stroke-linecap: round; }
+.graph .dot { stroke-width: 7; stroke-linecap: round; }
+.graph .inaccuracy { stroke: var(--accent); } .graph .mistake { stroke: var(--mistake); } .graph .blunder { stroke: var(--danger); }
+.fallname { position: absolute; top: 2px; transform: translateX(4px); font-size: 11px; line-height: 15px; padding: 0 4px; border-radius: 3px; background: var(--panel); color: var(--danger); pointer-events: none; }
+.tip { position: absolute; bottom: calc(100% + 4px); padding: 3px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel2); font-size: 13px; white-space: pre; pointer-events: none; z-index: 5; }
+.said { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin: 6px 0; font-size: 14px; }
+.said button { flex: none; }
+.said.inaccuracy b { color: var(--accent); } .said.mistake b { color: var(--mistake); } .said.blunder b { color: var(--danger); }
+
+.mini { --size: 200px; position: fixed; z-index: 40; width: 200px; height: 200px; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  border-radius: 4px; overflow: hidden; outline: 3px solid var(--panel2); pointer-events: none; }
+
+.open > summary { color: var(--text); font-size: 14px; }
+.open textarea { display: block; }
+.games { margin-top: 8px; max-height: 230px; }
+.gamerow { display: flex; gap: 8px; width: 100%; padding: 5px 8px; border: 0; background: none; text-align: left; font-size: 13.5px; }
+.gamerow:hover { background: var(--panel2); }
+.gamerow.cur { background: var(--panel2); font-weight: 600; }
+.gamerow .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice { border-left: 3px solid var(--danger); overflow-wrap: anywhere; }
+.notice .mono { margin-top: 6px; color: var(--muted); }
+.dropfile { position: fixed; inset: 12px; z-index: 80; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent); font-size: 20px; pointer-events: none; }
+
+.editor > * + * { margin-top: 10px; }
+.palette { --size: 330px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.palette button { height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; background: var(--dark); touch-action: none; }
+.palette button.on { outline: 3px solid var(--accent); outline-offset: -1px; }
+.editor .tick:has(:disabled) { opacity: .5; cursor: default; }
+.verdict { min-height: 22px; font-size: 14px; color: var(--good); }
+.verdict.bad { color: var(--danger); }
