@@ -20,6 +20,7 @@ are in `docs/results.md`.
 | M10 | The six ideas M9 left open and `RepRoot`, on top of the M9 defaults (`tools/campaign.py --campaign m10`) | done on 23.12.2026 with five more ideas for the reductions and the correction history: `LMRDeep` is on, `TTBucket` passed with a 1 MB hash but gained nothing with 64 MB. Eight more ideas for the drop failed a cheap screen on 22.12.2026 and play no match |
 | Rule fix | A pawn left on the new last rank by the drop promotes where it stands, and the new piece makes the move of that turn (`docs/rules.md`, rows 10 and 15 to 18). Version 1.0 has the old rule | done 23.12.2026, no match: the case is rare in self-play |
 | Second audit | 112 findings in `docs/hunt2.md`; the speed patches and thirteen search ideas were played on a rented box | done 23.12.2026: `FailLowMove`, `FutLMR`, `QsTTStand`, `DeltaVal=150` and `TimeEarly=100` are on, and thirteen speed patches are in. Together +23.70 +/- 2.92 Elo against v1.1 at 5+0.05 on a Xeon. Released as v1.2. The nets, the test gaps and most other bugs of the report are open |
+| Browser pages | Play with a clock, analyse and review games, simulate positions (`tools/play.py`), and the pages in the download | done 24.12.2026. The search and the net did not change, so there was no match |
 
 M5b, M6b and M8 to M10 are not in the original prompt. M5b comes before M6 because
 the net needs a lot of self-play, and faster search means more games per
