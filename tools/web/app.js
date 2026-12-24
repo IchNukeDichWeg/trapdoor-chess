@@ -14,13 +14,13 @@ const app = { info: null, tab: null, pages: {} };
 // the settings of an engine; which: the ones a page wants
 app.engineFields = (which, text = {}) => {
   const all = {
-    net: () => ["Evaluation", select(app.info.nets), "The hand-written eval is a lot weaker than a neural net"],
-    nodes: () => ["Nodes per move", numberField({ placeholder: "no limit" }), "The engine looks at this many positions at most"],
-    depth: () => ["Depth", numberField({ placeholder: "no limit" }), "The engine looks this many plies ahead at most"],
-    threads: () => ["Threads", numberField({ value: "1" }), `1 to ${Math.min(128, app.info.cores)}`],
-    hash: () => ["Hash (MB)", numberField({ value: "64" }), `1 to ${app.info.max_hash}`],
-    engine: () => ["Version", select(app.info.engines), "Frozen versions from engines/"],
-    multipv: () => ["Lines", numberField({ value: "3" }), "How many best moves to show (MultiPV)"],
+    net: () => ["Evaluation", select(app.info.nets), "The part of the engine that judges a position. The hand-written one is a lot weaker than a neural net"],
+    nodes: () => ["Positions per move", numberField({ placeholder: "no limit" }), "The engine looks at this many positions (nodes) for each move at most. Fewer make it weaker"],
+    depth: () => ["Depth", numberField({ placeholder: "no limit" }), "The engine looks this many half-moves ahead at most. A half-move is one move by one side"],
+    threads: () => ["Threads", numberField({ value: "1" }), `Processor cores for the engine, 1 to ${Math.min(128, app.info.cores)}`],
+    hash: () => ["Memory (MB)", numberField({ value: "64" }), `For positions the engine has seen, 1 to ${app.info.max_hash}. Other chess programs call it hash`],
+    engine: () => ["Version", select(app.info.engines), "This version, or an older release from the folder engines"],
+    multipv: () => ["Lines", numberField({ value: "3" }), "How many of the best moves to show, 1 to 20"],
   };
   const inputs = {}, fields = [];
   for (const k of which) {
@@ -89,4 +89,4 @@ guard(async () => {
   window.addEventListener("hashchange", guard(() => { const to = location.hash.slice(1); if (app.pages[to]) return app.go(to); }));
   await app.go(app.pages[want] ? want : "play");
 })();
-window.addEventListener("unhandledrejection", e => toast(e.reason && e.reason.message || "error"));
+window.addEventListener("unhandledrejection", e => toast(e.reason && e.reason.message || "Something went wrong. Load the page again."));

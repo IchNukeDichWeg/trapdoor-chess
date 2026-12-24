@@ -1,6 +1,6 @@
 // analyse.js -- replay a game or a position with the engine beside it
 
-import { api, copy, count, el, field, guard, numberField, remember, scoreText, select, share, span, toast, value, wdlBar } from "./util.js";
+import { api, copy, count, dot, el, field, guard, numberField, remember, scoreText, select, share, span, toast, value, wdlBar } from "./util.js";
 import { flipped, pieceEl } from "./board.js";
 import { prefs } from "./prefs.js";
 import { Tree, keepInView } from "./tree.js";
@@ -11,7 +11,7 @@ const grade = loss => GRADES.find(g => loss >= g[0]);
 const MANY = { blunder: "Blunders", mistake: "Mistakes", inaccuracy: "Inaccuracies" };
 const SHARE = { "1-0": 1, "0-1": 0, "1/2-1/2": 0.5 };
 const WON = { "1-0": "White won", "0-1": "Black won", "1/2-1/2": "Draw" };
-const WHY = { "King exploded": "the king fell with the rim", "Kings exploded": "both kings fell with the rim" };
+const WHY = { "King exploded": "a king fell with the rim", "Kings exploded": "both kings fell with the rim" };
 const MAX_LINES = 10, SHOWN = 200;      // a file can hold thousands of games: the list shows so many
 const FILES = "abcdefgh", at = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
@@ -56,8 +56,8 @@ export function makeAnalyse(app, root) {
   const wanted = () => Math.min(MAX_LINES, Math.max(1, Math.floor(Number(value(E.inputs.multipv))) || 1));
   const toggle = el("button", { onclick: guard(() => { on = !on; draw(); return restart(); }) });
   const score = el("div.score"), state = el("div.muted.small.state"), chances = el("div.chances"), lines = el("div");
-  const more = el("button", { title: "One line more", "aria-label": "One line more", onclick: guard(() => setLines(1)) }, "+");
-  const fewer = el("button", { title: "One line less", "aria-label": "One line less", onclick: guard(() => setLines(-1)) }, "\u2212");
+  const more = el("button", { title: "Show one line more", "aria-label": "Show one line more", onclick: guard(() => setLines(1)) }, "+");
+  const fewer = el("button", { title: "Show one line less", "aria-label": "Show one line less", onclick: guard(() => setLines(-1)) }, "\u2212");
   const howMany = el("span");
   const settings = el("details.inner", {}, el("summary", {}, "Engine settings"),
     el("div.fields.three", {}, ...E.fields.slice(1), field("Seconds", secs, "The engine stops after this time")));
@@ -85,7 +85,7 @@ export function makeAnalyse(app, root) {
   const nextBad = el("button", { onclick: guard(() => jump(1)) }, "Next mistake");
   const report = el("div.report", {}, graph, said, el("div.row", {}, prevBad, nextBad), table);
   const moves = el("div.card.game", {}, title, list, report, progress,
-    el("div.row", {}, review, el("label.tick.per", {}, per, "s per move"), plan));
+    el("div.row", {}, review, el("label.tick.per", {}, per, "seconds per move"), plan));
 
   // position and files ---------------------------------------------------------------------
   const fen = el("input.mono", { type: "text", readOnly: true, "aria-label": "FEN of this position", onclick: e => e.target.select() });
@@ -152,7 +152,7 @@ export function makeAnalyse(app, root) {
   });
 
   async function read(f) {
-    if (f.size > 7e6) return complain("The file is larger than 7 MB.");
+    if (f.size > 7e6) return complain("The file is larger than 7 MB. Open a smaller one.");
     await take(await f.text());
   }
 
@@ -182,7 +182,7 @@ export function makeAnalyse(app, root) {
     const mine = ++opened;
     let r;
     try { r = await api("import", { text: t }); }
-    catch (e) { if (mine === opened) { input.open = true; complain("This could not be opened: " + e.message + ".", t, e.message); } return; }
+    catch (e) { if (mine === opened) { input.open = true; complain("This could not be opened. " + dot(e.message), t, e.message); } return; }
     if (mine !== opened) return;
     games = r.games;
     game = 0;
@@ -205,8 +205,8 @@ export function makeAnalyse(app, root) {
   async function show(g, source) {
     if (!await load(g, true)) return;
     drawPicker();
-    if (g.error) complain(g.moves.length ? `The game was read up to an error: ${g.error}.` : `This game could not be read: ${g.error}.`, source, g.error);
-    else if ((g.problems || []).length) complain(`${g.problems[0].text}.`.replace(/\.\.$/, ".") + " The rest of the game was read.", source);
+    if (g.error) complain(g.moves.length ? `The game was read up to an error. ${dot(g.error)}` : `This game could not be read. ${dot(g.error)}`, source, g.error);
+    else if ((g.problems || []).length) complain(dot(g.problems[0].text) + " The rest of the game was read.", source);
   }
 
   function drawPicker() {
@@ -310,10 +310,10 @@ export function makeAnalyse(app, root) {
       return restart();
     }
     const now = tree.main();
-    if (!now.length) throw new Error("open a game first");
+    if (!now.length) throw new Error("Open a game or play some moves, then start the review.");
     clearTimeout(wait);
     const s = Number(value(per));
-    if (!(s >= 0.01)) throw new Error("the review needs at least 0.01 s per move");
+    if (!(s >= 0.01)) throw new Error("Enter 0.01 seconds per move or more for the review.");
     liveId = 0;
     const mine = reviewId = ++asked;
     const a = await api("analysis/review", { fen: tree.start.start, moves: now.map(n => n.uci), movetime: Math.round(s * 1000),
@@ -539,9 +539,9 @@ export function makeAnalyse(app, root) {
     });
     const row = (name, hint, f) => el("tr", { title: hint }, el("td", {}, name), ...sides.map(x => el("td.num", {}, f(x))));
     table.replaceChildren(el("table", {}, el("thead", {}, el("tr", {}, el("th"), el("th.num", {}, "White"), el("th.num", {}, "Black"))), el("tbody", {},
-      ...GRADES.map(g => row(MANY[g[1]], `Moves that gave away ${100 * g[0]} % or more of the expected score`, x => x.of(g))),
+      ...GRADES.map(g => row(MANY[g[1]], `Moves that gave away ${100 * g[0]}% or more of the expected score`, x => x.of(g))),
       row("Best move found", "The move that the engine would have played", x => `${x.best} of ${x.n}`),
-      row("Average loss", "Expected score that a move gave away, on average. Expected score = chance to win + half the chance to draw, as the engine sees it. 0 % is perfect.", x => x.n ? percent(x.lost) : "\u2013"))));
+      row("Average loss", "Expected score that a move gave away, on average. Expected score = chance to win + half the chance to draw, as the engine sees it. 0% is perfect.", x => x.n ? percent(x.lost) : "\u2013"))));
   }
 
   const NS = "http://www.w3.org/2000/svg";
@@ -567,7 +567,7 @@ export function makeAnalyse(app, root) {
       const i = ply(e), p = pts[i], g = i && grade(loss(i));
       cross.setAttribute("d", `M${x(i)} 0V${H}`);
       tip.replaceChildren(el("b", {}, i ? numbered(i, true) + line[i - 1].san : "Start"),
-        p ? "  " + (p.kind === "end" ? WON[{ 1: "1-0", 0: "0-1" }[p.share] || "1/2-1/2"] : `${scoreText(p)}, White ${Math.round(100 * p.share)} %`) + (g ? `, ${g[1]} (lost ${Math.round(100 * loss(i))} %)` : "") : "  not reviewed");
+        p ? "  " + (p.kind === "end" ? WON[{ 1: "1-0", 0: "0-1" }[p.share] || "1/2-1/2"] : `${scoreText(p)}, White ${Math.round(100 * p.share)}%`) + (g ? `, ${g[1]} (lost ${Math.round(100 * loss(i))}%)` : "") : "  not reviewed");
       tip.hidden = false;
       const w = graph.clientWidth;
       tip.style.left = Math.max(0, Math.min(w - tip.offsetWidth, w * i / n - tip.offsetWidth / 2)) + "px";
@@ -595,7 +595,7 @@ export function makeAnalyse(app, root) {
     const val = p => p.kind === "mate" ? Math.sign(p.score) * (1e6 - Math.abs(p.score)) : p.score;
     const agree = b.kind === "end" || who * (val(a) - val(b)) > 0;
     const than = b.kind === "end" ? `${scoreText(a)} instead of ${b.share === 0.5 ? "a draw" : "a loss"}`
-      : agree ? `${scoreText(a)} instead of ${scoreText(b)}` : `${Math.round(100 * (who > 0 ? a.share : 1 - a.share))} % instead of ${Math.round(100 * (who > 0 ? b.share : 1 - b.share))} % of the expected score`;
+      : agree ? `${scoreText(a)} instead of ${scoreText(b)}` : `${Math.round(100 * (who > 0 ? a.share : 1 - a.share))}% instead of ${Math.round(100 * (who > 0 ? b.share : 1 - b.share))}% of the expected score`;
     if (g) said.classList.add(g[1]);
     said.replaceChildren(el("span", {}, g ? el("b", {}, `${g[1][0].toUpperCase()}${g[1].slice(1)}. `) : "", `${a.san[0]} was ${g ? "" : "a little "}better: ${than}.`),
       el("button", { title: numbered(i, true) + a.san.join(" "), onclick: guard(() => add(mine.up, a.pv, a.san, 1)) }, "Show the better line"));
@@ -619,7 +619,7 @@ export function makeAnalyse(app, root) {
     el("div.row", {}, erase, el("button", { onclick: () => { edit.board.fill(null); drawEdit(); } }, "Clear board"),
       el("button", { onclick: () => { edit.board = [..."RNBQKBNRPPPPPPPP", ...Array(32).fill(null), ..."pppppppprnbqkbnr"]; turn.value = "w"; no.value = 1; for (const c in rights) rights[c].checked = true; drawEdit(); } }, "Start position")),
     el("div.small.muted", {}, "Drag pieces onto the board, or choose one and click squares. Drop a piece beside the board to remove it."),
-    el("div.fields.three", {}, field("To move", turn), field("Move number", no, "The floor drops after Black's move 12"), field("The floor drops", fall, "The same as the move number, counted in plies")),
+    el("div.fields.three", {}, field("To move", turn), field("Move number", no, "The rim drops after Black's 12th move"), field("The rim drops", fall, "The same as the move number, counted in half-moves. A half-move is one move by one side")),
     el("div.fields", {}, ...[["White may castle", "KQ"], ["Black may castle", "kq"]].map(([t, both]) => el("div.row", {}, el("span.small.muted", {}, t),
       ...[...both].map((c, i) => el("label.tick", {}, rights[c], i ? "O-O-O" : "O-O"))))),
     verdict, el("div.row", {}, use, el("button", { onclick: () => { edit = null; if (after) return leaveEdit(null); restart(); draw(); } }, "Cancel")));
@@ -684,7 +684,7 @@ export function makeAnalyse(app, root) {
     const b = placed(), n = Math.min(12, Math.max(1, Number(no.value) || 1)), left = k => (12 - k) * 2 + (turn.value === "w" ? 2 : 1);
     for (const x of [...palette.children, erase]) { const is = (x.dataset.p || "x") === edit.piece; x.classList.toggle("on", is); x.setAttribute("aria-pressed", is); }
     for (const c in rights) { const [k, K, r, Q] = NEEDS[c]; rights[c].disabled = dropped() || b[k] !== K || b[r] !== Q; }
-    if (fall.dataset.turn !== turn.value) fall.replaceChildren(...Array.from({ length: 12 }, (_, i) => el("option", { value: i + 1 }, left(i + 1) === 1 ? "after this ply" : `in ${left(i + 1)} plies`)), el("option", { value: 13 }, "has dropped"));
+    if (fall.dataset.turn !== turn.value) fall.replaceChildren(...Array.from({ length: 12 }, (_, i) => el("option", { value: i + 1 }, left(i + 1) === 1 ? "after this move" : `in ${left(i + 1)} half-moves`)), el("option", { value: 13 }, "has dropped"));
     fall.dataset.turn = turn.value;
     fall.value = dropped() ? 13 : n;
     app.stage({ pos: { board: b, legal: [], dropped: dropped(), check: null, result: null, turn: turn.value, countdown: dropped() ? 0 : left(n) }, edit: {
@@ -702,10 +702,8 @@ export function makeAnalyse(app, root) {
     const kings = c => b.filter(p => p === c).length, side = turn.value === "w" ? ["White", "Black"] : ["Black", "White"];
     for (const [c, name] of [["K", "White"], ["k", "Black"]]) if (kings(c) !== 1) return kings(c) ? `${name} has ${kings(c)} kings. Each side needs one.` : `${name} has no king.`;
     if (!error) return "";
-    if (/side not to move is in check/.test(error)) return `${side[1]}'s king is in check, but it is ${side[0]}'s turn.`;
-    if (/pawn on rank/.test(error)) return "A pawn cannot stand on rank 1 or 8.";
-    const t = error.replace(/^(not a position: )?FEN /, "");
-    return t[0].toUpperCase() + t.slice(1) + ".";
+    if (/not to move is in check/.test(error)) return `${side[1]}'s king is in check, but it is ${side[0]}'s turn.`;
+    return error;
   }
 
   async function judge(b) {

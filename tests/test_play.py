@@ -113,7 +113,7 @@ def outside(c):
     c("/api/play/new", {"clock": {"base": "nan"}}, 400)
     c("/api/play/new", {"nodes": True}, 400)
     got = [c("/api/play/new", {"nodes": 10**400}, 400)["error"][-35:], c("/api/play/new", {"fen": "8/" * 1000}, 400)["error"]]
-    check("messages for big values", got[0].endswith("is not between 1 and 1e+12") and got[1] == "this is not a FEN", got)
+    check("messages for big values", got[0].endswith("from 1 to 1,000,000,000,000.") and got[1] == "This is not a FEN.", got)
     for path in ("/../play.py", "/..%2fplay.py", "/play.py", "/style.py"):
         c(path, code=404)
     check("the pages", all(c(p) for p in ("/", "/app.js", "/style.css")))

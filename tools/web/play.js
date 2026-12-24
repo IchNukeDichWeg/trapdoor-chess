@@ -1,6 +1,6 @@
 // play.js -- a game against the engine. The server has the game and the clocks.
 
-import { api, clockText, copy, el, field, guard, numberField, remember, scoreText, count, share, value } from "./util.js";
+import { api, clockText, copy, dot, el, field, guard, numberField, remember, scoreText, count, share, value } from "./util.js";
 import * as board from "./board.js";
 import { pieceEl } from "./pieces.js";
 import { sound } from "./sound.js";
@@ -75,16 +75,16 @@ export function makePlay(app, root) {
   const base = numberField({ value: "5" }), inc = numberField({ value: "3" });
   const move = numberField({ value: "1" });
   const odds = el("input", { type: "checkbox" }), ebase = numberField({ value: "0.5" }), einc = numberField({ value: "0" });
-  const E = app.engineFields(["nodes", "depth", "net", "threads", "hash"], { nodes: "Positions per move", depth: "Depth (plies)" });
+  const E = app.engineFields(["nodes", "depth", "net", "threads", "hash"], { nodes: "Positions per move", depth: "Depth" });
   const showEval = el("input", { type: "checkbox" });
   const start = numberField({ inputMode: "text", placeholder: "Normal start" });
   remember("play", { color, time, base, inc, move, odds, ebase, einc, level, showEval, ...E.inputs });
 
-  const own = el("div.fields", {}, field("Minutes", base), field("Seconds added per move", inc));
+  const own = el("div.fields", {}, field("Minutes", base), field("Extra seconds per move", inc));
   const fixed = el("div.fields", {}, field("Engine seconds per move", move));
   const timeHint = el("p.hint"), levelHint = el("p.hint");
   const oddsRow = el("label.tick", {}, odds, "Different time for the engine");
-  const oddsFields = el("div.fields", {}, field("Engine minutes", ebase), field("Engine seconds added", einc));
+  const oddsFields = el("div.fields", {}, field("Engine minutes", ebase), field("Engine extra seconds per move", einc));
   const limits = el("div.fields", {}, ...E.fields.slice(0, 2));
   const extras = el("span"), wrong = el("p.bad.small", { role: "alert" }), notice = el("p.notice");
   const more = el("details.inner", {}, el("summary", {}, "More settings", extras),
@@ -116,7 +116,7 @@ export function makePlay(app, root) {
       : (t === "own" ? "" : `${plural(b / 60, "minute")} each${i === "0" ? "" : ", plus " + plural(i, "second") + " for every move"}. `)
       + "The engine plans its own time: more in the opening, less after the drop.";
     levelHint.textContent = n === "" ? "It thinks as long as its time allows."
-      : n === "own" ? "Fewer positions or fewer plies (half moves) make it weaker. Empty means no limit."
+      : n === "own" ? "Fewer positions or less depth make it weaker. Depth counts half-moves: one move by one side. Empty means no limit."
       : `It looks at no more than ${grouped(n)} positions for each move.`;
     const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "evaluation",
       !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "hash",
@@ -185,17 +185,17 @@ export function makePlay(app, root) {
 
   async function begin() {
     const t = time.value, req = { color: color.value === "r" ? (Math.random() < 0.5 ? "w" : "b") : color.value, net: E.inputs.net.value,
-      threads: whole(E.inputs.threads, "Threads", Math.min(128, app.info.cores)), hash: whole(E.inputs.hash, "Hash", app.info.max_hash),
+      threads: whole(E.inputs.threads, "Threads", Math.min(128, app.info.cores)), hash: whole(E.inputs.hash, "Memory", app.info.max_hash),
       fen: start.value.trim() };
     if (t === "none") req.movetime = Math.round(number(move, "Engine seconds per move", 0.01, 600, 1000));
-    else if (t === "own") req.clock = { base: number(base, "Minutes", 0.01, 600, 60), inc: number(inc, "Seconds added per move", 0, 600) };
+    else if (t === "own") req.clock = { base: number(base, "Minutes", 0.01, 600, 60), inc: number(inc, "Extra seconds per move", 0, 600) };
     else { const [b, i] = t.split("+"); req.clock = { base: Number(b), inc: Number(i) }; }
-    if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine seconds added", 0, 600) };
+    if (req.clock && odds.checked) req.engine_clock = { base: number(ebase, "Engine minutes", 0.01, 600, 60), inc: number(einc, "Engine extra seconds per move", 0, 600) };
     if (level.value === "own") Object.assign(req, { nodes: whole(E.inputs.nodes, "Positions per move", 1e12), depth: whole(E.inputs.depth, "Depth", 100) });
     else req.nodes = level.value;
     if (req.fen) {
       let p;
-      try { p = await api("position", { fen: req.fen }); } catch (e) { throw bad(start, "Start position: " + e.message + "."); }
+      try { p = await api("position", { fen: req.fen }); } catch (e) { throw bad(start, "Start position: " + dot(e.message)); }
       if (p.result) throw bad(start, `The game is already over in this start position: ${p.termination.toLowerCase()}.`);
       if (from && from.fen === req.fen) Object.assign(req, { fen: from.start, moves: from.moves });
     }
@@ -297,7 +297,7 @@ export function makePlay(app, root) {
   function entitle() {
     if (!document.hidden) return;
     const on = app.tab === "play" && started();
-    document.title = !on ? title : (G.result ? "Game over" : G.paused ? "Paused" : G.error ? "Engine stopped" : G.turn === G.you ? "Your move" : "Engine thinks") + " - " + title;
+    document.title = !on ? title : (G.result ? "Game over" : G.paused ? "Paused" : G.error ? "Engine stopped" : G.turn === G.you ? "Your move" : "Engine is thinking") + " - " + title;
   }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { title = document.title; entitle(); }
@@ -391,7 +391,7 @@ export function makePlay(app, root) {
     else if (G.error) { head = "The engine stopped"; text = `The game and the clocks are kept. Reason: ${G.error}.`; }
     else if (G.paused) { head = "Paused"; }
     else {
-      head = my ? "Your move" : "The engine thinks";
+      head = my ? "Your move" : "The engine is thinking";
       text = pausing ? "The game pauses after its move." : G.check ? (my ? "You are in check." : "The engine is in check.")
         : G.clocks && !G.ticking ? "The clocks start after the first move of each side." : "";
     }
@@ -433,7 +433,7 @@ export function makePlay(app, root) {
     const s = showEval.checked ? G.score : null, key = JSON.stringify([showEval.checked, G.id, s]);
     if (key === thoughtOf) return;
     thoughtOf = key;
-    if (!s) { info.replaceChildren(showEval.checked ? el("span.muted", {}, "It has not moved yet.") : ""); return; }
+    if (!s) { info.replaceChildren(showEval.checked ? el("span.muted", {}, "The engine has not moved yet.") : ""); return; }
     const line = el("div.muted");
     info.replaceChildren(el("div", { title: "From White's side; 1.00 is about one pawn" }, el("b", {}, scoreText(s)),
       ` for White, depth ${s.depth}, ${count(s.nodes)} positions, ${(s.ms / 1000).toFixed(1)} s`), line);

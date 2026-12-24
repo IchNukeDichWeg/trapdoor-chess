@@ -178,7 +178,7 @@ export class Tree {
         const [sign, text] = MARKS[x] || ["$" + x, "Mark " + x + " of the PGN standard"];
         n.line.append(el("span.nag", { title: text }, sign));
       }
-      if (n.eval) n.line.title = "Eval in the file: " + n.eval;
+      if (n.eval) n.line.title = "Score in the file: " + n.eval;
       box.nodes.push(n);
       return n.line;
     };
@@ -200,7 +200,7 @@ export class Tree {
         v.append(move(n), " ");
         number = false;
         if (n.comment) { v.append(note(n), " "); number = true; }
-        if (falls(n)) { v.append(el("span.drop", {}, "the floor drops"), " "); number = true; }
+        if (falls(n)) { v.append(el("span.drop", {}, "the rim drops"), " "); number = true; }
         if (n !== first) for (const o of n.up.kids.slice(1)) { v.append(variation(o)); number = true; }
       }
       return v;
@@ -219,7 +219,7 @@ export class Tree {
       row.append(el("span.half", {}, move(n), n.clk ? el("span.clk", { title: "Clock after the move" }, n.clk.replace(/^0+:(?=\d+:)/, "").replace(/^0(?=\d:)/, "")) : null));
       if (n.comment) { box.append(note(n)); row = null; }
       for (const o of n.up.kids.slice(1)) { box.append(variation(o)); row = null; }
-      if (falls(n)) { box.append(el("div.drop", {}, "the floor drops")); row = null; }
+      if (falls(n)) { box.append(el("div.drop", {}, "the rim drops")); row = null; }
     }
 
     if (edit) {

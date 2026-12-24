@@ -335,7 +335,7 @@ function say(before) {
   const p = before[from] || board[to], hit = before[from] && before[to], queen = (inPlace(S.last) ? S.last : u)[4];
   voice.textContent = (p ? word(p)[0].toUpperCase() + word(p).slice(1) + " " : "") + `${u.slice(0, 2)} to ${u.slice(2, 4)}`
     + (hit && p && isWhite(hit) !== isWhite(p) ? `, takes ${NAMES[hit.toLowerCase()]}` : "") + (queen ? `, promotes to ${NAMES[queen]}` : "")
-    + (P.check ? ", check" : "") + (P.dropped && !drawn.dropped ? ". The floor has dropped" : "") + (P.result ? `. ${P.termination}` : "");
+    + (P.check ? ", check" : "") + (P.dropped && !drawn.dropped ? ". The rim has dropped" : "") + (P.result ? `. ${P.termination}` : "");
 }
 
 // arrows --------------------------------------------------------------------------------------
@@ -529,8 +529,9 @@ box.addEventListener("keydown", e => {
 export function showDoor(pos) {
   const d = $("door"), n = pos.countdown;
   d.classList.toggle("soon", !pos.dropped && n <= 4);
-  const text = pos.dropped ? "The floor has dropped: b2 to g7 is left"
-    : n === 1 ? "The floor drops after this move" : `The floor drops in ${n} plies`;
+  const text = pos.dropped ? "The rim has dropped. The board is now b2 to g7"
+    : n === 1 ? "The rim drops after this move" : n === 2 ? "The rim drops after Black's next move" : `The rim drops in ${Math.ceil(n / 2)} moves`;
+  d.title = "The rim is files a and h and ranks 1 and 8. It drops right after Black's 12th move, with every piece on it";
   if (d.firstElementChild.textContent !== text) d.firstElementChild.textContent = text;
   d.querySelector(".meter div").style.width = (pos.dropped ? 100 : 100 * (24 - n) / 24) + "%";
 }

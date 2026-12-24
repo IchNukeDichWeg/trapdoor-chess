@@ -19,11 +19,14 @@ export async function api(path, body) {
   try {
     r = await fetch("/api/" + path, body === undefined ? {} :
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch { throw new Error("the server does not answer: is tools/play.py still running?"); }
+  } catch { throw new Error("No answer from the server. Start tools/play.py again, then try once more."); }
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || "error " + r.status);
+  if (!r.ok) throw new Error(j.error || `The server answered with error ${r.status}.`);
   return j;
 }
+
+// a message of the server as a sentence of its own
+export const dot = text => /[.!?]$/.test(text) ? text : text + ".";
 
 let timer = 0;
 export function toast(text, fine = false) {
@@ -36,7 +39,7 @@ export function toast(text, fine = false) {
 export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
 
 export async function copy(text, what) {
-  await navigator.clipboard.writeText(text);
+  try { await navigator.clipboard.writeText(text); } catch { throw new Error("The browser did not allow copying."); }
   toast(what + " copied", true);
 }
 

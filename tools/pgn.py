@@ -428,7 +428,7 @@ def read_tree(fen, text, ended=None, variations=True):
                     if k == "comment" and rest is None:
                         note(at.nodes[-1] if at.nodes else tree, x)
                 if rest:
-                    error = "the text goes on after the result, and the rest was not read"
+                    error = "There is more text after the result. It was not read."
                     problems.append({"move": at.place(), "token": rest, "text": error, "variation": False})
                 break
         elif kind == "stray" or kind == "open comment":

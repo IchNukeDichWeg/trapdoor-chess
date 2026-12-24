@@ -53,6 +53,29 @@ INFO = re.compile(r"info depth (\d+)(?: multipv (\d+))? score (cp|mate) (-?\d+)(
                   r" nodes (\d+) nps (\d+) time (\d+) pv (.*)")
 
 
+# what the engine says about a FEN, in words for the page
+PLAIN = {
+    "FEN needs 8 ranks of 8 squares": "Every one of the 8 ranks in a FEN needs 8 squares.",
+    "FEN rank longer than 8 squares": "A rank in this FEN has more than 8 squares.",
+    "bad FEN placement": "This FEN has a character that does not belong in it. Pieces are K Q R B N P and k q r b n p, "
+                         "empty squares 1 to 8.",
+    "bad FEN castling field": "The castling part of this FEN is wrong. It is KQkq, a part of that, or -.",
+    "bad FEN e.p. field": "The en passant square of this FEN is wrong. Write - if there is none.",
+    "FEN e.p. square does not follow a double step": "The en passant square of this FEN does not fit the pawns. "
+                                                     "Write - if there is none.",
+    "FEN halfmove clock must be 0..9999": "The fifth part of a FEN, the half-moves since a capture or a pawn move, "
+                                          "is a number from 0 to 9999.",
+    "FEN fullmove number must be 1..9999": "The move number must be from 1 to 9999.",
+    "FEN needs exactly one king per side": "Each side needs exactly one king.",
+    "FEN has more pieces than promotions can make": "One side has more pieces than a game can give it.",
+    "FEN has a pawn on rank 1 or 8": "A pawn cannot stand on rank 1 or 8.",
+    "fullmove > 12 means the floor has dropped, but there are pieces on the rim":
+        "From move 13 on the rim has dropped, so no piece can stand on it. Move the pieces to b2 to g7, "
+        "or set a move number up to 12.",
+    "FEN side not to move is in check": "The side that is not to move is in check. Change the side to move or the position.",
+}
+
+
 def number(value, low, high, default=None, kind=int):
     """value as a number between low and high; default if the page left it empty."""
     if value in (None, ""):
@@ -62,9 +85,9 @@ def number(value, low, high, default=None, kind=int):
             raise TypeError
         value = kind(value)
     except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{repr(value)[:40]} is not a number") from None
+        raise ValueError(f"Enter a number instead of {str(value)[:40]!r}.") from None
     if not low <= value <= high:
-        raise ValueError(f"{str(value)[:20]} is not between {low:g} and {high:g}")
+        raise ValueError(f"{str(value)[:20]} is out of range. Enter a number from {low:,.12g} to {high:,.12g}.")
     return value
 
 
@@ -81,7 +104,7 @@ def parse(data):
     no page could read them in an answer."""
     def finite(text):
         if not math.isfinite(x := float(text)):
-            raise ValueError(f"{text[:20]} is not a number")
+            raise ValueError(f"Enter a number instead of {text[:20]}.")
         return x
     try:
         req = json.loads(data or b"{}", parse_constant=finite, parse_float=finite)
@@ -122,7 +145,7 @@ class Engine:
     def read(self):
         line = self.proc.stdout.readline()
         if not line:
-            raise RuntimeError("the engine ended")
+            raise RuntimeError("The engine stopped unexpectedly. Try again.")
         return line.strip()
 
     def sync(self):
@@ -133,7 +156,7 @@ class Engine:
             if line.startswith("info string error"):
                 error = error or line[len("info string error "):]
         if error:
-            raise ValueError(error)
+            raise ValueError(PLAIN.get(error, error))
 
     def ready(self, options, new_game=False):
         if self.proc is None or self.proc.poll() is not None:
@@ -172,7 +195,7 @@ class Engine:
                     line = self.read()
                     if line.startswith("bestmove"):
                         if len(line.split()) < 2:
-                            raise RuntimeError("the engine gave no move")
+                            raise RuntimeError("The engine gave no move. Try again.")
                         return line.split()[1]
                     k = INFO.match(line)
                     if k and on_line:
@@ -254,7 +277,7 @@ class Lab:
         """The UCI options in a request, checked."""
         net = req.get("net") or "built-in net"
         if not isinstance(net, str) or net not in self.nets:
-            raise ValueError(f"no net {str(net)[:40]}")
+            raise ValueError(f"The net {str(net)[:40]} is not there. Choose another evaluation.")
         return {"EvalFile": self.nets[net], "Hash": number(req.get("hash"), 1, MAX_HASH, 64),
                 "Threads": number(req.get("threads"), 1, min(128, CORES), 1), **more}
 
@@ -262,15 +285,15 @@ class Lab:
         """The position in text as the engine takes it; ValueError if no game can reach it."""
         text = td.START_FEN if text in (None, "") else text
         if not isinstance(text, str) or len(text) > 300:
-            raise ValueError("this is not a FEN")
+            raise ValueError("This is not a FEN.")
         text = " ".join(text.split()) or td.START_FEN
         if not (text.isascii() and text.isprintable()):
-            raise ValueError("a FEN has only plain letters, digits and signs")
+            raise ValueError("A FEN has only plain letters, digits and signs.")
         if fen := self.checked.get(text):
             return fen
         fields = text.split()
         if len(fields) < 2 or fields[0].count("/") != 7 or fields[1] not in "wb":
-            raise ValueError("a FEN has 8 ranks and the side to move")
+            raise ValueError("This is not a complete FEN. It needs 8 ranks and the side to move (w or b).")
         # chess.com adds its rules after the move number, and some programs leave the clocks out
         fields = (fields + ["-", "-", "0", "1"][len(fields) - 2:])[:6] if len(fields) < 6 else fields[:6]
         with self.checker.lock:
@@ -279,11 +302,11 @@ class Lab:
                 self.checker.position(" ".join(fields), [])
             except (OSError, RuntimeError):
                 self.checker.close()
-                raise ValueError("the engine does not take this position") from None
+                raise ValueError("The engine stopped at this position. Try another one.") from None
         try:
             fen = td.Position(" ".join(fields)).fen()
         except (ValueError, IndexError) as e:
-            raise ValueError(f"not a position: {e}") from None
+            raise ValueError(f"This is not a position the engine can use: {e}.") from None
         with self.guard:
             self.checked[text] = fen
             while len(self.checked) > 500:
@@ -295,7 +318,7 @@ class Lab:
         for the table: a long game that somebody opens must not stop the clocks of another page."""
         moves = tuple(moves)
         if len(moves) > MAX_PLIES:
-            raise ValueError(f"a game has at most {MAX_PLIES} plies here")
+            raise ValueError(f"A game can have {MAX_PLIES // 2} moves here at most.")
         for k in range(len(moves), -1, -1):
             if at := self.lines.get((fen, moves[:k])):
                 break
@@ -305,10 +328,10 @@ class Lab:
         for i in range(k, len(moves)):
             pos, keys, sans = at
             if self.over(at):
-                raise ValueError("the game is over")
+                raise ValueError("The game is already over.")
             hit = pgn.find(pos, moves[i])
             if not hit or td.move_uci(hit[0]) != moves[i]:      # find() takes chess notation too
-                raise ValueError(f"illegal move {moves[i][:12]}")
+                raise ValueError(f"{moves[i][:12]} is not a legal move here.")
             m, child = hit
             at = (child, keys + (child.rep_key(),), sans + (pgn.san(pos, m, child=child),))
             with self.guard:
@@ -513,7 +536,7 @@ class Play:
             self.flag()
             if what == "move":
                 if self.over() or self.paused or self.turn() != self.you:
-                    raise ValueError("not your move")
+                    raise ValueError("It is not your move.")
                 self.push(str(req.get("uci"))[:12])
                 self.go_on()
             elif what == "undo":
@@ -650,7 +673,7 @@ class Analysis:
                 if best is None or cancel.is_set():
                     return
                 if not last:
-                    raise RuntimeError("the engine gave no score")
+                    raise RuntimeError("The engine gave no score. Start the review again.")
                 w, d, _ = last["wdl"]
                 pv, san = self.lab.line(fen, moves[:n], last["pv"][:8])
                 job["points"].append({"kind": last["kind"], "score": last["score"], "share": (w + d / 2) / 1000,
@@ -687,7 +710,7 @@ class Lots:
         moves, root = moves_of(req), self.lab.fen(req.get("fen"))
         at = self.lab.walk(root, moves)
         if self.lab.over(at):
-            raise ValueError("the game is over in this position")
+            raise ValueError("The game is already over in this position. Choose another one.")
         fen = at[0].fen()
         clock = time_control(req.get("clock"))
         ms = None if clock else number(req.get("movetime"), 1, 60000)
@@ -699,11 +722,11 @@ class Lots:
                 raise ValueError(f"{who} is not a set of options")
             name = r.get("engine") or "this version"
             if not isinstance(name, str) or name not in self.lab.engines:
-                raise ValueError(f"no engine {str(name)[:40]}")
+                raise ValueError(f"The engine version {str(name)[:40]} is not there. Choose another one.")
             opts = self.lab.options({**r, "hash": r.get("hash") or 16})
             go = "go" + limits(r) + base
             if go == "go" and not clock:
-                raise ValueError("set a time, a number of nodes or a depth for both engines")
+                raise ValueError("Choose a time, or set positions per move or a depth for both engines.")
             # a handicap holds in the varied plies too; a search without a clock may take long
             vary = "go" + limits({**r, "nodes": min(number(r.get("nodes"), 1, 10**12, VARY_NODES), VARY_NODES)})
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
@@ -716,7 +739,7 @@ class Lots:
         workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 4)), games)
         with self.lock:
             if self.sim and self.sim.running:
-                raise ValueError("a simulation is running already")
+                raise ValueError("A simulation is running. Stop it first.")
             # Ctrl-C and SIGHUP are for the server. A worker ignores them, but only once it has
             # started, so this thread holds them back, and its processes inherit that. Twice: the
             # start of the tracker process lets SIGINT through again.
@@ -775,11 +798,11 @@ def make_handler(lab, play, analysis, lots):
                                "problems": problems}]}
         games = pgn.split_games(text)
         if not games:
-            raise ValueError("no FEN and no PGN in this text")
+            raise ValueError("There is no FEN and no PGN in this text.")
         # only the first one now: a file with 2,000 games would take minutes
         out = [read_game(*games[0])] + [{"headers": heads, "text": body} for heads, body in games[1:]]
         if len(out) == 1 and out[0]["error"] and not out[0]["moves"]:
-            raise ValueError(out[0]["error"])
+            raise ValueError("No game could be read. " + out[0]["error"])
         return {"games": out}
 
     def export(req):
@@ -806,7 +829,7 @@ def make_handler(lab, play, analysis, lots):
     def game(req):
         sim, about = lots.kept.pick(req.get("run"))
         if not sim.games:
-            raise ValueError("no game has ended yet")
+            raise ValueError("No game has ended yet.")
         g = sim.games[number(req.get("id"), 0, len(sim.games) - 1, 0)]
         w, b = about["names"] if g["a_white"] else about["names"][::-1]
         return {"fen": sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
@@ -858,10 +881,10 @@ def make_handler(lab, play, analysis, lots):
             except (ValueError, RuntimeError) as e:
                 code, body = 400, {"error": str(e)}
             except (TypeError, AttributeError, KeyError, IndexError, OverflowError):
-                code, body = 400, {"error": "bad request"}
+                code, body = 400, {"error": "The server did not understand the request. Load the page again."}
             except Exception:
                 traceback.print_exc()
-                code, body = 500, {"error": "an error in the server: see its terminal"}
+                code, body = 500, {"error": "The server had an error. Its terminal window shows the details."}
             self.reply(code, body)
 
         def allowed(self):
@@ -872,7 +895,7 @@ def make_handler(lab, play, analysis, lots):
             origin = self.headers.get("Origin")
             if self.headers.get("Host") in hosts and (origin is None or origin.split("://", 1)[-1] in hosts):
                 return True
-            self.reply(403, {"error": "open the page as http://127.0.0.1:%d" % port})
+            self.reply(403, {"error": "Open the page as http://127.0.0.1:%d" % port})
             return False
 
         def body(self):
@@ -889,7 +912,7 @@ def make_handler(lab, play, analysis, lots):
             left = min(n, 32 * MAX_BODY)
             while left > 0 and (part := self.rfile.read(min(left, 1 << 20))):
                 left -= len(part)
-            return self.reply(413, {"error": "the text is longer than 8 MB"})
+            return self.reply(413, {"error": "The text is longer than 8 MB. Open a smaller file."})
 
         def do_GET(self):
             if self.body() is None or not self.allowed():

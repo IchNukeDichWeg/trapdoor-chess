@@ -8,10 +8,10 @@ import { Tree } from "./tree.js";
 import { prefs } from "./prefs.js";
 
 const TIMES = [["clock:1+0.01", "1 s per side + 0.01 s a move"], ["clock:3+0.03", "3 s per side + 0.03 s a move"], ["clock:10+0.1", "10 s per side + 0.1 s a move"],
-  ["clock:60+0.6", "1 min per side + 0.6 s a move"], ["move:20", "20 ms for every move"], ["move:100", "100 ms for every move"],
-  ["own", "Own clock"], ["none", "No clock, only nodes or depth"]];
+  ["clock:60+0.6", "1 min per side + 0.6 s a move"], ["move:20", "0.02 s for every move"], ["move:100", "0.1 s for every move"],
+  ["own", "Custom"], ["none", "No clock, only positions or depth"]];
 const WHY = { "King exploded": "King fell with the rim", "Kings exploded": "Both kings fell with the rim", "King captured": "King taken",
-  "Threefold repetition": "Repetition", "Time forfeit": "Out of time" };
+  "Threefold repetition": "Same position three times", "Time forfeit": "Out of time" };
 const RESULTS = [["", "Every result"], ["1-0", "White won"], ["1/2-1/2", "Draw"], ["0-1", "Black won"]];
 const FEW = 20;         // fewer different games than this: the score of a move is mostly luck
 const PAGE = 50;        // games in the list at once
@@ -21,18 +21,18 @@ const many = (n, what) => `${n.toLocaleString("en-GB")} ${what}${n === 1 ? "" : 
 const sum = a => a.reduce((x, y) => x + y, 0);
 const mean = w => (w[0] + w[1] / 2) / (sum(w) || 1);
 const pct = x => (100 * x).toFixed(1);
-const scored = (w, m) => `${pct(mean(w))}\u00a0%` + (m === null ? "" : ` \u00b1\u00a0${pct(m)}`);
+const scored = (w, m) => `${pct(mean(w))}%` + (m === null ? "" : ` \u00b1\u00a0${pct(m)}`);
 const range = (w, m) => [Math.max(0, mean(w) - m), Math.min(1, mean(w) + m)];
 // an estimate does not know the seconds after the first minutes
 const about = s => s < 90 || s >= 3600 ? span(Math.max(1, s)) : Math.round(s / 60) + " min";
 const note = (...kids) => el("p.sim-note", {}, ...kids);
 
-// the 95 % range on a line from 0 to 100 %, with a mark at 50 %
+// the 95% range on a line from 0 to 100%, with a mark at 50 %
 function rangeBar(w, m) {
   const [lo, hi] = range(w, m), bar = el("i"), dot = el("b");
   bar.style.cssText = `left:${100 * lo}%;width:${100 * (hi - lo)}%`;
   dot.style.left = 100 * mean(w) + "%";
-  return el("div.sim-range", { title: `${Math.round(100 * lo)} to ${Math.round(100 * hi)}\u00a0%` }, bar, dot);
+  return el("div.sim-range", { title: `${Math.round(100 * lo)} to ${Math.round(100 * hi)}%` }, bar, dot);
 }
 
 export function makeSimulate(app, root) {
@@ -57,8 +57,8 @@ export function makeSimulate(app, root) {
   const A = app.engineFields(["engine", "net", "nodes", "depth"]), B = app.engineFields(["engine", "net", "nodes", "depth"]);
   remember("simulate", { games, time, base, inc, vary, within, workers });
   for (const [n, F] of [["simA", A], ["simB", B]]) remember(n, F.inputs);
-  const own = el("div.fields", {}, field("Seconds per side", base), field("Seconds added each move", inc));
-  const go = el("button.main", { onclick: guard(start) }, "Start"), guess = el("span.small.muted"), busy = el("div.row");
+  const own = el("div.fields", {}, field("Seconds per side", base), field("Extra seconds per move", inc));
+  const go = el("button.main", { onclick: guard(start) }, "Start simulation"), guess = el("span.small.muted"), busy = el("div.row");
   const over = el("div.small.bad"), crowded = el("div.small.bad");
   const form = el("div.card.sim-form", {}, el("h2", {}, "Play many games from one position"),
     note("The engine plays both sides. The results show who does better from here, and with which moves."),
@@ -69,12 +69,12 @@ export function makeSimulate(app, root) {
     el("div.fields.sim-main", {}, field("Games", games, "1 to 20,000"), field("Speed", time)), own,
     el("div.row", {}, go, guess), busy,
     el("details.inner", {}, el("summary", {}, "Different engines or handicaps"),
-      note("Give one side fewer nodes or less depth, another version or another evaluation. If A and B differ, they change colours after every game."),
+      note("Give one side fewer positions or less depth, another version or another evaluation. If A and B differ, they swap colours after every game."),
       el("div.small", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("div.small", {}, "Engine B"), el("div.fields", {}, ...B.fields)),
     el("details.inner", {}, el("summary", {}, "Variety and games at once"),
-      note("Without variety the engine would repeat the same game. So in the first plies (a ply is a move of one side) it picks at random among the moves it finds almost as good as the best one."),
-      el("div.fields", {}, field("Random plies", vary, "0 to 40. With 0 most games are the same."),
-        field("At most this much worse (centipawns)", within, "100 centipawns are about one pawn")),
+      note("Without variety the engine would repeat the same game. So in the first half-moves (a half-move is one move by one side) it picks at random among the moves it finds almost as good as the best one."),
+      el("div.fields", {}, field("Random half-moves", vary, "0 to 40. With 0 most games are the same."),
+        field("At most this much worse (hundredths of a pawn)", within, "40 means that a move may cost up to 0.4 pawns")),
       el("div.fields", {}, field(`Games at once (1 to ${cores})`, workers)),
       note(`One game keeps one core busy. This computer has ${cores}; a quarter of them, ${few}, leaves it free for other work. More is faster, but with a clock the engines then disturb each other and get less out of their time.`), crowded));
 
@@ -256,9 +256,9 @@ export function makeSimulate(app, root) {
 
   // White's part of the points, in words; the words come from the margin alone
   function verdict(w, m) {
-    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}\u00a0%`;
-    if (lo > 0.5) return ["White is better here", `With 95 % certainty White's true score is ${text}.`];
-    if (hi < 0.5) return ["Black is better here", `With 95 % certainty White's true score is ${text}.`];
+    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}%`;
+    if (lo > 0.5) return ["White is better here", `With 95% certainty White's true score is ${text}.`];
+    if (hi < 0.5) return ["Black is better here", `With 95% certainty White's true score is ${text}.`];
     if (m <= 0.05) return ["About equal", `White's true score is ${text}.`];
     return ["Too few games to say", `White's true score can be anywhere ${text}. Four times as many different games halve the margin.`];
   }
@@ -295,7 +295,7 @@ export function makeSimulate(app, root) {
         note(`A won ${r.a[0]}, drew ${r.a[1]} and lost ${r.a[2]}. ` + (lo > 0.5 ? "A is stronger here." : hi < 0.5 ? "B is stronger here." : "That is too few games to say which one is stronger, or they are equal.")));
     }
     const late = r.why.find(([k]) => k === "Time forfeit");
-    if (r.distinct < 0.7 * r.done) out.push(note(`Only ${r.distinct} of the ${r.done} games are different. Equal games count once for the margin. More random plies, a wider choice in centipawns or, with a small node limit, more nodes give more different games.`));
+    if (r.distinct < 0.7 * r.done) out.push(note(`Only ${r.distinct} of the ${r.done} games are different. Equal games count once for the margin. To get more different games, raise the random half-moves or allow worse moves. If you limit the positions per move, raise that limit too.`));
     if (late && sum(late[1]) > 0.05 * r.done) out.push(el("p.sim-note.bad", {}, "Many games were lost on time: the computer is too busy for this clock. Play fewer games at once or give more time."));
     fill(head, out);
   }
@@ -314,7 +314,7 @@ export function makeSimulate(app, root) {
     const path = tree.path(), step = (node, text) => node === tree.at ? el("b", {}, text) : el("button.sim-link", { "data-key": "at" + node.ply, onclick: back(node) }, text);
     fill(crumbs, step(tree.root, "Start"), path.map(m => { const { no, white } = tree.number(m.ply); return step(m, `${white ? no + ". " : m.ply === 1 ? no + "... " : ""}${m.san}`); }),
       el("span.muted", {}, many(X.n, "game")));
-    fill(table, rows.length ? el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th.num", {}, "Games"), el("th.num", { title: "White's score with its 95 % margin" }, "White's score"), el("th", {}, "")),
+    fill(table, rows.length ? el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th.num", {}, "Games"), el("th.num", { title: "White's score with its 95% margin" }, "White's score"), el("th", {}, "")),
       rows.map(m => el("tr.go" + (m.distinct < FEW ? ".sim-few" : ""), { onclick: guard(() => play(m.uci)) },
         el("td", {}, el("button.sim-link", { "data-key": m.uci }, m.san)), el("td.num", {}, String(sum(m.wdl))), el("td.num", {}, scored(m.wdl, m.margin)), el("td.sim-bar", {}, wdlBar(...m.wdl, () => ""))))) : "");
     hint.textContent = !X.n ? "No game went this way. You can simulate from here."
@@ -325,7 +325,7 @@ export function makeSimulate(app, root) {
 
   function drawEnds(r) {
     fill(ends, el("table", {}, el("tr", {}, el("th", {}, ""), ...["Games", "White won", "Black won"].map(t => el("th.num", {}, t))),
-      r.why.map(([k, w]) => el("tr", {}, el("td", {}, why(k)), el("td.num", {}, `${sum(w)} (${Math.round(100 * sum(w) / r.done)} %)`), ...(w[1] ? ["", ""] : [w[0], w[2]]).map(x => el("td.num", {}, String(x)))))));
+      r.why.map(([k, w]) => el("tr", {}, el("td", {}, why(k)), el("td.num", {}, `${sum(w)} (${Math.round(100 * sum(w) / r.done)}%)`), ...(w[1] ? ["", ""] : [w[0], w[2]]).map(x => el("td.num", {}, String(x)))))));
     fill(facts, note(`A game lasted ${Math.round(r.plies / 2)} moves on average. ${r.done === 1 ? "" : r.distinct === r.done ? "All games are different." : `${r.distinct} of ${r.done} games are different.`}`));
     const known = [...byWhy.options].map(o => o.value).join("|"), want = ["", ...r.why.map(([k]) => k)];
     if (want.join("|") !== known && document.activeElement !== byWhy) {     // not under an open menu
@@ -354,7 +354,7 @@ export function makeSimulate(app, root) {
       r.done ? rangeBar(r.white, r.white_margin) : el("span"),
       r.running ? el("span") : el("button.sim-link", { "data-key": "x" + r.id, title: "Remove from the list", onclick: guard(async e => { e.stopPropagation(); await api("sim/forget", { run: r.id }); if (r.id === run) showForm(); await refresh(); }) }, "Remove"),
       el("div.small.muted", {}, `${r.running ? `${r.done} of ${r.total}` : many(r.done, "game")}, ${tempo(r)}, ` + (r.same ? r.names[0] : `A ${r.names[0]}, B ${r.names[1]}` + (r.done ? `. A scored ${scored(r.a, r.a_margin)}` : ""))))),
-    S.runs.length > 1 && note("White's score with its 95 % range; the line in the middle is 50 %. If two ranges do not touch, the difference is very likely real. The list is empty again when the server stops."));
+    S.runs.length > 1 && note("White's score with its 95% range; the line in the middle is 50%. If two ranges do not touch, the difference is very likely real. The list is empty again when the server stops."));
   }
 
   return {
