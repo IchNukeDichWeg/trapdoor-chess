@@ -27,7 +27,8 @@ promote when the rim drops.
 
 Pick a time control from 1+0 to 15+10, set your own, or play without a clock. The engine has
 ten levels, from one for your first games up, and its full strength. The levels vary their moves,
-so games rarely repeat. You can also limit its depth or take away its neural net. You can take moves back, pause, and start from any position.
+so games rarely repeat. You can also limit its depth or take away its neural net, take moves
+back, pause, and start from any position.
 
 ### Analyse your games
 
