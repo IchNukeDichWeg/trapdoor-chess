@@ -8,7 +8,8 @@
    and Intel, with the browser pages.
 5. Unpack it into an empty directory and run `trapdoor bench` there, also with
    `arch -x86_64`. Both must print the number in `tests/bench_signature.txt`.
-   Start `python3 tools/play.py` there too and play a move.
+   Start `python3 tools/play.py` there too and play a move, in a normal browser with an
+   ad blocker: v1.3 was tested only without one, and its pages stayed empty.
 6. Tag the commit `vX.Y`, push the tag, and publish the file with the notes on GitHub.
 7. Download it from GitHub again and compare its SHA-256.
 
