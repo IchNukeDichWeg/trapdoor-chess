@@ -2,8 +2,9 @@
 
     python3 tools/play.py [--port 8765] [--engine build/trapdoor] [--no-open]
 
-It opens http://127.0.0.1:8765 in the browser if it runs in a terminal. The pages are in tools/web. The oracle (oracle/trapdoor.py)
-referees, as in tools/match.py: a page only proposes moves, and the engine only answers.
+It opens http://127.0.0.1:8765 in the browser if it runs in a terminal. The pages are in
+tools/web. The oracle (oracle/trapdoor.py) referees, as in tools/match.py: a page only
+proposes moves, and the engine only answers.
 The server listens on 127.0.0.1 only, keeps one game, one analysis and one simulation at a
 time, and forgets them when it ends.
 """
