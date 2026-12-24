@@ -11,7 +11,8 @@ const TIMES = [["clock:1+0.01", "1 s per side + 0.01 s a move"], ["clock:3+0.03"
   ["clock:60+0.6", "1 min per side + 0.6 s a move"], ["move:20", "0.02 s for every move"], ["move:100", "0.1 s for every move"],
   ["own", "Custom"], ["none", "No clock, only positions or depth"]];
 const WHY = { "King exploded": "King fell with the rim", "Kings exploded": "Both kings fell with the rim", "King captured": "King taken",
-  "Threefold repetition": "Same position three times", "Time forfeit": "Out of time" };
+  "Threefold repetition": "Same position three times", "Time forfeit": "Out of time",
+  "Insufficient material": "Too few pieces to win" };
 const RESULTS = [["", "Every result"], ["1-0", "White won"], ["1/2-1/2", "Draw"], ["0-1", "Black won"]];
 const FEW = 20;         // fewer different games than this: the score of a move is mostly luck
 const PAGE = 50;        // games in the list at once
@@ -61,7 +62,7 @@ export function makeSimulate(app, root) {
   const go = el("button.main", { onclick: guard(start) }, "Start simulation"), guess = el("span.small.muted"), busy = el("div.row");
   const over = el("div.small.bad"), crowded = el("div.small.bad");
   const form = el("div.card.sim-form", {}, el("h2", {}, "Play many games from one position"),
-    note("The engine plays both sides. The results show who does better from here, and with which moves."),
+    note("The engine plays both sides. The results show who does better from here, and with which moves. To compare two openings, simulate each one: the results stay in a list."),
     field("Position (FEN), or make moves on the board", fen),
     el("div.row", {}, el("button", { onclick: guard(() => setUp("")) }, "Start position"),
       el("button", { onclick: guard(() => app.pages.analyse.setUp(tree.at.pos, async f => { if (f) await setUp(f); await app.go("simulate"); })) }, "Set up a position")),
@@ -69,7 +70,7 @@ export function makeSimulate(app, root) {
     el("div.fields.sim-main", {}, field("Games", games, "1 to 20,000"), field("Speed", time)), own,
     el("div.row", {}, go, guess), busy,
     el("details.inner", {}, el("summary", {}, "Different engines or handicaps"),
-      note("Give one side fewer positions or less depth, another version or another evaluation. If A and B differ, they swap colours after every game."),
+      note("Give one side fewer positions or less depth, another version or another neural net. If A and B differ, they swap colours after every game."),
       el("div.small", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("div.small", {}, "Engine B"), el("div.fields", {}, ...B.fields)),
     el("details.inner", {}, el("summary", {}, "Variety and games at once"),
       note("Without variety the engine would repeat the same game. So in the first half-moves (a half-move is one move by one side) it picks at random among the moves it finds almost as good as the best one."),
@@ -268,7 +269,7 @@ export function makeSimulate(app, root) {
     const black = r.root.split(" ")[1] === "b" ? 1 : 0, first = Number(r.root.split(" ")[5]);
     return (r.root === app.info.start ? "" : "Own position, ") + r.line.map((s, i) => { const k = i + black; return (k % 2 ? i ? "" : `${first}... ` : `${first + k / 2}. `) + s; }).join(" ");
   }
-  const tempo = r => r.clock ? `${r.clock[0]} s + ${r.clock[1]} s` : r.movetime ? `${r.movetime} ms a move` : "no clock";
+  const tempo = r => r.clock ? `${r.clock[0]} s + ${r.clock[1]} s` : r.movetime ? `${r.movetime / 1000} s a move` : "no clock";
 
   function drawResult(r) {
     fill(top, el("h2.sim-place", { title: r.fen }, place(r)),

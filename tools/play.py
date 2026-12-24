@@ -258,7 +258,7 @@ class Lab:
             k = re.match(r"v(\d+)\.(\d+)", name)
             if k and (int(k[1]), int(k[2])) >= (1, 1):
                 self.engines[name] = path
-        self.nets = {"built-in net": "<builtin>", "hand-written eval": "<empty>"}
+        self.nets = {"built-in net": "<builtin>", "no net": "<empty>"}
         for path in sorted(glob.glob(os.path.join(ROOT, "nets", "*.nnue"))):
             self.nets[os.path.basename(path)] = path
         try:
@@ -277,7 +277,7 @@ class Lab:
         """The UCI options in a request, checked."""
         net = req.get("net") or "built-in net"
         if not isinstance(net, str) or net not in self.nets:
-            raise ValueError(f"The net {str(net)[:40]} is not there. Choose another evaluation.")
+            raise ValueError(f"The net {str(net)[:40]} is not there. Choose another one.")
         return {"EvalFile": self.nets[net], "Hash": number(req.get("hash"), 1, MAX_HASH, 64),
                 "Threads": number(req.get("threads"), 1, min(128, CORES), 1), **more}
 
@@ -732,7 +732,8 @@ class Lots:
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
             sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
             net = r.get("net") or "built-in net"
-            names.append(", ".join([name] + [net] * (net != "built-in net") + [f"{r[k]} {k}" for k in ("nodes", "depth") if r.get(k)]))
+            names.append(", ".join([name] + [net] * (net != "built-in net")
+                                   + [text % r[k] for k, text in (("nodes", "%s positions per move"), ("depth", "depth %s")) if r.get(k)]))
         games = number(req.get("games"), 1, 20000, 200)
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)

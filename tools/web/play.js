@@ -118,8 +118,8 @@ export function makePlay(app, root) {
     levelHint.textContent = n === "" ? "It thinks as long as its time allows."
       : n === "own" ? "Fewer positions or less depth make it weaker. Depth counts half-moves: one move by one side. Empty means no limit."
       : `It looks at no more than ${grouped(n)} positions for each move.`;
-    const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "evaluation",
-      !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "hash",
+    const set = [clock && odds.checked && "engine time", E.inputs.net.selectedIndex > 0 && "neural net",
+      !["", "1"].includes(value(E.inputs.threads)) && "threads", !["", "64"].includes(value(E.inputs.hash)) && "memory",
       start.value.trim() && "start position"].filter(Boolean);
     extras.textContent = set.length ? " (changed: " + set.join(", ") + ")" : "";
   };
@@ -136,7 +136,7 @@ export function makePlay(app, root) {
     resign: el("button", { onclick: () => ask(true) }, "Resign"),
     rematch: el("button.main", { onclick: guard(rematch), title: "The same settings, the other side" }, "Rematch"),
     fresh: el("button", { onclick: () => { form.hidden = false; draw(); form.querySelector("input:checked").focus(); } }, "New game"),
-    analyse: el("button", { onclick: guard(() => analyse(G)) }, "Analyse"),
+    analyse: el("button", { onclick: guard(() => analyse(G)), title: "Go through the game and find the mistakes" }, "Analyse"),
     again: el("button", { onclick: act("undo"), title: "Play on from before your last move" }, "Take back"),
     pgn: el("button", { onclick: guard(async () => copy((await api("pgn", { fen: G.start, moves: G.moves, headers: headers(G) })).pgn, "PGN")) }, "Copy PGN"),
   };
@@ -336,7 +336,7 @@ export function makePlay(app, root) {
   function strips(F) {
     for (const c of "wb") {
       const s = S[c], it = c !== G.you, enemy = other(c) === "w" ? "White" : "Black", ahead = c === "w" ? F.ahead : -F.ahead;
-      s.name.textContent = it ? "Engine" : "You";
+      s.name.textContent = !started() ? "" : it ? "Engine" : "You";     // before the first game the form decides the sides
       s.note.textContent = it ? handicap() : "";
       s.dot.classList.toggle("on", started() && !G.result && G.turn === c);
       s.clock.hidden = !G.clocks;
@@ -358,7 +358,7 @@ export function makePlay(app, root) {
     const s = G.settings, out = [];
     if (s.nodes) out.push(grouped(s.nodes) + " positions per move");
     if (s.depth) out.push("depth " + s.depth);
-    if (s.net && s.net !== "built-in net") out.push(s.net);
+    if (s.net && s.net !== "built-in net") out.push(s.net === "no net" ? "no neural net" : s.net);
     if (!G.clocks && s.movetime) out.push(s.movetime / 1000 + " s per move");
     return out.join(", ");
   }

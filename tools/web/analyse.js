@@ -16,7 +16,7 @@ const MAX_LINES = 10, SHOWN = 200;      // a file can hold thousands of games: t
 const FILES = "abcdefgh", at = n => FILES.indexOf(n[0]) + 8 * (Number(n[1]) - 1);
 const isRim = s => s % 8 === 0 || s % 8 === 7 || s < 8 || s >= 56;
 const day = d => (d || "").replace(/^(\d{4})\.(\d\d)\.(\d\d)$/, "$3.$2.$1");
-const percent = x => (100 * x).toFixed(1) + " %";
+const percent = x => (100 * x).toFixed(1) + "%";
 
 function ending(pos) {
   const why = WHY[pos.termination] || (pos.termination || "").toLowerCase();
@@ -62,7 +62,7 @@ export function makeAnalyse(app, root) {
   const settings = el("details.inner", {}, el("summary", {}, "Engine settings"),
     el("div.fields.three", {}, ...E.fields.slice(1), field("Seconds", secs, "The engine stops after this time")));
   const engine = el("div.card.engine", {}, el("div.row", {}, score, state, toggle), chances, lines,
-    el("div.row.stepper", {}, el("span.small.muted", {}, "Lines"), fewer, howMany, more), settings);
+    el("div.row.stepper", {}, el("span.small.muted", { title: "How many of the best moves to show" }, "Lines"), fewer, howMany, more), settings);
   settings.addEventListener("change", guard(() => { era++; draw(); return restart(); }));
   function setLines(by) {
     E.inputs.multipv.value = Math.min(MAX_LINES, Math.max(1, wanted() + by));
@@ -76,7 +76,7 @@ export function makeAnalyse(app, root) {
   const per = numberField({ value: "0.2" });
   remember("review", { per });
   per.addEventListener("input", () => drawReview());
-  const review = el("button", { onclick: guard(startReview) });
+  const review = el("button", { onclick: guard(startReview), title: "The engine checks every move and marks the mistakes" });
   const del = el("button", { onclick: guard(() => { tree.remove(tree.at); return moved(); }), title: "Delete this move and all moves after it" }, "Delete move");
   const plan = el("span.small.muted");
   const bar = el("div"), progress = el("div.progress", { role: "progressbar", "aria-label": "Review" }, bar);
@@ -104,7 +104,7 @@ export function makeAnalyse(app, root) {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  const text = el("textarea", { placeholder: "Paste a FEN or a PGN", "aria-label": "FEN or PGN", spellcheck: false });
+  const text = el("textarea", { placeholder: "Paste a game (PGN) or a position (FEN)", "aria-label": "FEN or PGN", spellcheck: false });
   text.addEventListener("keydown", e => {       // Enter opens a FEN; a PGN has many lines, so Ctrl or Cmd too
     if (e.key !== "Enter" || e.shiftKey || !(e.ctrlKey || e.metaKey || !text.value.trim().includes("\n") && text.value.includes("/"))) return;
     e.preventDefault();
@@ -621,7 +621,7 @@ export function makeAnalyse(app, root) {
     el("div.small.muted", {}, "Drag pieces onto the board, or choose one and click squares. Drop a piece beside the board to remove it."),
     el("div.fields.three", {}, field("To move", turn), field("Move number", no, "The rim drops after Black's 12th move"), field("The rim drops", fall, "The same as the move number, counted in half-moves. A half-move is one move by one side")),
     el("div.fields", {}, ...[["White may castle", "KQ"], ["Black may castle", "kq"]].map(([t, both]) => el("div.row", {}, el("span.small.muted", {}, t),
-      ...[...both].map((c, i) => el("label.tick", {}, rights[c], i ? "O-O-O" : "O-O"))))),
+      ...[...both].map((c, i) => el("label.tick", { title: i ? "Queenside" : "Kingside" }, rights[c], i ? "O-O-O" : "O-O"))))),
     verdict, el("div.row", {}, use, el("button", { onclick: () => { edit = null; if (after) return leaveEdit(null); restart(); draw(); } }, "Cancel")));
   no.addEventListener("input", () => drawEdit());
   turn.addEventListener("change", () => drawEdit());
