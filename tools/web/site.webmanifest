@@ -1,0 +1,15 @@
+{
+  "name": "Trap Door Chess",
+  "short_name": "Trap Door",
+  "description": "Play, analyse and simulate Trap Door Chess on this computer.",
+  "lang": "en-GB",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141715",
+  "theme_color": "#141715",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconlarge.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

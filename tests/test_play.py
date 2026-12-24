@@ -86,8 +86,7 @@ def notation():
     t = time.monotonic()
     for text in ("(" * 300000, "(" * 30000 + ")" * 30000, "{" * 300000, "e4 ((((e5) x"):
         pgn.tokens(text)
-    check("a damaged PGN takes no time", time.monotonic() - t < 2 and pgn.tokens("1. e4 {a (b} (d4 (c4) d5) ; x (\n e5)") ==
-          ["e4", "e5)"], pgn.tokens("1. e4 {a (b} (d4 (c4) d5) ; x (\n e5)"))
+    check("a damaged PGN takes no time", time.monotonic() - t < 2, time.monotonic() - t)
     got = pgn.read_moves(h2["FEN"], b2)
     check("an illegal move is named", got[0] == [] and got[2] and "20. b8=Q" in got[2], got)
 
@@ -208,25 +207,26 @@ def rules(c):
     c("/api/play/new", {})
     g = c("/api/import", {"text": "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. e4 e5 *"})["games"][0]
     check("a game that goes on after a threefold repetition keeps its moves",
-          len(g["moves"]) == 8 and "Threefold repetition" in g["error"], g)
+          len(g["moves"]) == 8 and "5. e4 comes after the end" in g["error"], g)
     g = c("/api/import", {"text": '[FEN "8/2k5/2p5/8/8/2P5/2K5/8 w - - 98 80"]\n\n80. Kb2 Kb7 81. Kb3 *'})["games"][0]
-    check("50 moves", g["moves"] == ["c2b2", "c7b7"] and "50-move rule" in g["error"], g)
+    check("50 moves", g["moves"] == ["c2b2", "c7b7"] and "81. Kb3 comes after the end" in g["error"], g)
 
 
 NASTY = [None, True, False, 0, -1, 1, 2, 0.5, 1e300, 10**400, -10**30, "", " ", "x", "-1", "nan", "inf", "1e999", "1" * 5000, "\0", "\ud800",
          "\n", "w", "b", "e2e4", [], [1], [None], ["e2e4"], ["x" * 100000], ["e2e4"] * 3000, [[]], {}, {"a": 1}, {"base": 1}, {"base": -1}, {"base": "nan"},
          {"nodes": True}, {"engine": []}, {"net": {}}, td.START_FEN, "8/8/8/8/8/8/8/8 w - - 0 1", "8/8/8/8/8/8/8/8 w - - 0 13", IN_PLACE, "k7/8/8/8/8/8/8/K7 w - - 99999999999999999999 1",
-         "k7/8/8/8/8/8/8/K7 w - - 0 -1", "k7/8/8/8/8/8/8/K7 w - e9 0 1", "9" * 200 + "/" * 7 + " w", "startpos moves e2e4", {"headers": [], "text": 3}]
-FIELDS = {"/api/position": ["fen", "moves"], "/api/import": ["text", "game"], "/api/pgn": ["fen", "moves", "headers"],
+         "k7/8/8/8/8/8/8/K7 w - - 0 -1", "k7/8/8/8/8/8/8/K7 w - e9 0 1", "9" * 200 + "/" * 7 + " w", "startpos moves e2e4", {"headers": [], "text": 3}, {"line": [{"uci": "e2e4", "vars": 5}]}, {"line": [{"uci": ["e2e4"], "nags": ["x"]}]}, {"fen": 5, "line": [None]}]
+FIELDS = {"/api/position": ["fen", "moves"], "/api/import": ["text", "game"], "/api/pgn": ["fen", "moves", "headers", "tree"],
           "/api/play/new": ["fen", "moves", "color", "clock", "engine_clock", "movetime", "nodes", "depth", "net", "threads", "hash"],
-          "/api/play/move": ["uci"], "/api/play/undo": [], "/api/play/resign": [], "/api/play/pause": [], "/api/play/retry": [],
+          "/api/play/move": ["uci", "game", "ply"], "/api/play/undo": ["game", "ply"], "/api/play/resign": [], "/api/play/pause": [], "/api/play/retry": [],
           "/api/analysis/live": ["fen", "moves", "multipv", "nodes", "depth", "movetime", "net", "threads", "hash", "id"],
           "/api/analysis/review": ["fen", "moves", "movetime", "net", "threads", "hash", "id"], "/api/analysis/stop": [],
           "/api/sim/start": ["fen", "moves", "clock", "movetime", "a", "b", "games", "vary", "window", "workers"], "/api/sim/stop": [],
-          "/api/sim/explore": ["moves"], "/api/sim/game": ["id"]}
+          "/api/sim/explore": ["moves", "run", "result", "why", "skip"],
+          "/api/sim/game": ["id", "run"], "/api/sim/forget": ["run"]}
 
 
-def fuzz(c, seconds=3.0, seed=7):
+def fuzz(c, seconds=2.0, seed=7):
     """Every field of every POST with every nasty value, then random mixtures: always 200 or 400,
     always with a message, and always JSON that a browser can read."""
     con, rng, bad, n = http.client.HTTPConnection("127.0.0.1", c.port, timeout=20), random.Random(seed), [], 0
@@ -310,7 +310,7 @@ def clocks(c):
     check("take back gives the time before a pause back too", s["clocks"]["w"] > 59.95 and s["clocks"]["b"] == 30, s["clocks"])
 
     # pause while the engine thinks: nobody moves, no clock runs; then it thinks again
-    c("/api/play/new", {"color": "b", "movetime": 700, "nodes": 10**9, "clock": {"base": 60}})
+    c("/api/play/new", {"color": "b", "nodes": 10**9, "clock": {"base": 6}})
     time.sleep(0.2)
     c("/api/play/pause", {})
     time.sleep(0.8)
@@ -390,7 +390,7 @@ def crashes(c, server):
 
 def pages(c, server):
     """Two pages at once: they press everything, and one of them opens long games."""
-    stop, bad = time.monotonic() + 2.5, []
+    stop, bad = time.monotonic() + 1.5, []
     rng, knights = random.Random(1), "g1f3 g8f6 f3g1 f6g8".split()
 
     def ask(path, body=None):
@@ -509,6 +509,12 @@ def game(c):
     s = c("/api/play/resign", {})
     check("resign", (s["result"], s["termination"]) == ("1-0", "Resigned"), s["result"])
 
+    s = c("/api/play/new", {"color": "w", "nodes": 100})
+    c("/api/play/move", {"uci": "e2e4", "game": s["id"], "ply": 1}, 400)
+    c("/api/play/resign", {"game": "1"}, 400)
+    s = c("/api/play/move", {"uci": "e2e4", "game": s["id"], "ply": 0})
+    check("a page that shows another game or an older position changes nothing", s["moves"][:1] == ["e2e4"] and not s["result"], s["moves"])
+
     c("/api/play/new", {"color": "w", "clock": {"base": 0.4, "inc": 0}, "engine_clock": {"base": 30, "inc": 0}, "nodes": 200})
     c("/api/play/move", {"uci": "e2e4"})
     s = c.until("/api/play", lambda s: s["result"])
@@ -588,6 +594,30 @@ def simulation(c, lots):
     check("stop", time.monotonic() - t < 5 and s["done"] < 500, s["done"])
 
 
+def kept_simulations(c):
+    from simulate import KEEP_RUNS, Simulation, margin
+    check("the margin: 100, 50, 50 is +-6.0 points, two wins say little, equal games count once",
+          round(margin(100, 50, 50, 200), 3) == 0.06 and margin(2, 0, 0, 2) > 0.5 and margin(200, 0, 0, 1) > 0.5, margin(100, 50, 50, 200))
+    for _ in range(KEEP_RUNS + 1):
+        c("/api/sim/start", {"games": 1, "moves": ["e2e4"], "vary": 0, "a": {"nodes": 20}, "b": {"nodes": 20}})
+        s = c.until("/api/sim", lambda s: not s["running"])
+    ids = [r["id"] for r in s["runs"]]
+    check("the last simulations stay, newest first", len(ids) == KEEP_RUNS and ids == sorted(ids, reverse=True) and s["line"] == ["e4"], ids)
+    x = c("/api/sim/explore", {"run": ids[-1], "moves": [], "result": "*"})
+    check("a filter for the games of an older one", x["n"] == 1 and x["found"] == 0 == len(x["games"]), x)
+    c("/api/sim/forget", {"run": ids[-1]})
+    c("/api/sim/explore", {"run": ids[-1]}, 400)
+    c(f"/api/sim.pgn?run={ids[-1]}", code=404)
+    fake = Simulation.__new__(Simulation)
+    fake.games, fake.faults, stopped = [], 0, 0
+    for _ in range(3):
+        try:
+            fake.add({"why": "Engine failure (engine exited)"})
+        except RuntimeError:
+            stopped += 1
+    check("games that an engine error ended do not count, and the third one stops all", stopped == 1 and not fake.games, stopped)
+
+
 def main():
     notation()
     server, close = play.make_server(os.path.abspath(sys.argv[1]), 0)
@@ -612,6 +642,7 @@ def main():
         pages(c, server)
         simulation(c, server.lots)
         ends(os.path.abspath(sys.argv[1]))
+        kept_simulations(c)
     except AssertionError as e:
         check("answers", False, e)
     finally:

@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import trapdoor as td  # noqa: E402
 import pgn  # noqa: E402
 from match import insufficient  # noqa: E402
-from simulate import VARY_NODES, Simulation  # noqa: E402
+from simulate import VARY_NODES, Kept, Simulation  # noqa: E402
 
 WEB = os.path.join(ROOT, "tools", "web")
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".txt": "text/plain",
@@ -306,11 +306,11 @@ class Lab:
             pos, keys, sans = at
             if self.over(at):
                 raise ValueError("the game is over")
-            children = pos.legal_children()
-            m, child = next(((mv, c) for mv, c in children if td.move_uci(mv) == moves[i]), (None, None))
-            if m is None:
+            hit = pgn.find(pos, moves[i])
+            if not hit or td.move_uci(hit[0]) != moves[i]:      # find() takes chess notation too
                 raise ValueError(f"illegal move {moves[i][:12]}")
-            at = (child, keys + (child.rep_key(),), sans + (pgn.san(pos, m, children),))
+            m, child = hit
+            at = (child, keys + (child.rep_key(),), sans + (pgn.san(pos, m, child=child),))
             with self.guard:
                 self.lines[fen, moves[:i + 1]] = at
                 while len(self.lines) > 5000:
@@ -408,6 +408,7 @@ class Play:
         movetime = number(req.get("movetime"), 10, 600000, None if you or handicap else 1000)
         with self.lock:
             self.halt()
+            self.id = str(time.time_ns())   # a page names the game it means, see act()
             self.fen, self.moves, self.options = fen, moves, options
             self.you = "b" if req.get("color") == "b" else "w"
             self.handicap, self.movetime = handicap, movetime
@@ -435,8 +436,9 @@ class Play:
         return "w" if self.lab.walk(self.fen, self.moves)[0].turn == td.WHITE else "b"
 
     def ticking(self):
-        """Both first moves are free, as on chess sites. time.monotonic() stands still while the
-        computer sleeps, on macOS and Linux: closing the lid does not cost the game."""
+        """Both first moves are free, as on chess sites. A crash of the engine costs nobody time.
+        time.monotonic() stands still while the computer sleeps, on macOS and Linux: closing the
+        lid does not cost the game."""
         return bool(self.left) and not self.paused and not self.error and not self.over() and len(self.moves) - self.first >= 2
 
     def spent(self):
@@ -505,6 +507,9 @@ class Play:
 
     def act(self, what, req):
         with self.lock:
+            # another tab may have gone on, or the server was started again
+            if req.get("game") not in (None, self.id) or req.get("ply") not in (None, len(self.moves)):
+                raise ValueError("the game went on without this page, here it is now")
             self.flag()
             if what == "move":
                 if self.over() or self.paused or self.turn() != self.you:
@@ -559,7 +564,7 @@ class Play:
             clocks = {c: max(0, v - (self.spent() if c == t else 0)) for c, v in self.left.items()} if self.left else None
             # the page drops an answer that is older than the one it has; the time of day may jump back
             self.at = max(time.time(), self.at + 1e-5)
-            out.update(at=self.at, you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
+            out.update(at=self.at, id=self.id, you=self.you, clocks=clocks, ticking=t if self.ticking() else None, paused=self.paused,
                        error=self.error, first=self.first, settings=self.settings,
                        score=next((s for s in reversed(self.scores) if s), None))
             return out
@@ -650,7 +655,7 @@ class Analysis:
                 pv, san = self.lab.line(fen, moves[:n], last["pv"][:8])
                 job["points"].append({"kind": last["kind"], "score": last["score"], "share": (w + d / 2) / 1000,
                                       "depth": last["depth"], "best": best,
-                                      "san": san})
+                                      "pv": pv, "san": san})
         self.begin(job, work)
 
     def state(self):
@@ -672,20 +677,21 @@ class Analysis:
 # ---- simulation -------------------------------------------------------------------------
 
 class Lots:
-    """The last simulation."""
+    """The last simulations. sim is the newest one, the only one that can be running."""
 
     def __init__(self, lab):
-        self.lab, self.sim, self.names, self.id = lab, None, None, 0
+        self.lab, self.sim, self.kept = lab, None, Kept()
         self.lock = threading.Lock()
 
     def start(self, req):
-        moves = moves_of(req)
-        at = self.lab.walk(self.lab.fen(req.get("fen")), moves)
+        moves, root = moves_of(req), self.lab.fen(req.get("fen"))
+        at = self.lab.walk(root, moves)
         if self.lab.over(at):
             raise ValueError("the game is over in this position")
         fen = at[0].fen()
         clock = time_control(req.get("clock"))
-        base = "" if clock else f" movetime {ms}" if (ms := number(req.get("movetime"), 1, 60000)) else ""
+        ms = None if clock else number(req.get("movetime"), 1, 60000)
+        base = f" movetime {ms}" if ms else ""
         sides, names = [], []
         for who in ("a", "b"):
             r = req.get(who) or {}
@@ -702,11 +708,12 @@ class Lots:
             vary = "go" + limits({**r, "nodes": min(number(r.get("nodes"), 1, 10**12, VARY_NODES), VARY_NODES)})
             wait = number(req.get("movetime"), 1, 60000, 0) / 1000 + 10 if base else 3600
             sides.append({"path": self.lab.engines[name], "options": list(opts.items()), "go": go, "vary": vary, "wait": wait})
-            names.append(" ".join([name, r.get("net") or "built-in net"]) + limits(r))
+            net = r.get("net") or "built-in net"
+            names.append(", ".join([name] + [net] * (net != "built-in net") + [f"{r[k]} {k}" for k in ("nodes", "depth") if r.get(k)]))
         games = number(req.get("games"), 1, 20000, 200)
         vary = number(req.get("vary"), 0, 40, 4)
         window = number(req.get("window"), 0, 1000, 40)
-        workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 2)), games)
+        workers = min(number(req.get("workers"), 1, CORES, max(1, CORES // 4)), games)
         with self.lock:
             if self.sim and self.sim.running:
                 raise ValueError("a simulation is running already")
@@ -721,32 +728,28 @@ class Lots:
                 sim = Simulation(fen, sides, clock, games, vary, window, workers, sides[0] != sides[1])
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, old)
-            self.sim, self.names, self.id = sim, names, self.id + 1
+            self.sim = sim
+            self.kept.add(sim, {"names": names, "same": not sim.swap, "root": root, "moves": moves, "line": list(at[2]),
+                                "clock": clock, "movetime": ms, "vary": vary, "window": window})
 
     def state(self):
-        with self.lock:
-            sim, names, n = self.sim, self.names, self.id
-        if not sim:
-            return {"running": False, "done": 0, "total": 0}
-        return {**sim.summary(), "id": n, "names": names, "same": not sim.swap}
+        runs = self.kept.state()
+        return {**(runs[0] if runs else {"running": False, "done": 0, "total": 0}), "runs": runs}
 
 
 # ---- http -------------------------------------------------------------------------------
 
 def make_handler(lab, play, analysis, lots):
     def read_game(heads, body):
+        # what ends a game although there are legal moves, as in Lab.over
+        def ended(pos, keys):
+            return keys.count(keys[-1]) >= 3 or pos.halfmove >= 100 or insufficient(pos)
         try:
-            fen = lab.fen(heads.get("FEN"))
-            moves, result, err = pgn.read_moves(fen, body)
-            for n in range(min(len(moves), MAX_PLIES) + 1):     # a game on paper may go on after a draw
-                if st := lab.over(lab.walk(fen, moves[:n])):
-                    break
-            if n < len(moves):
-                why = f"the game ended ({st[1]})" if st else "the game is too long"
-                moves, err = moves[:n], f"{why}, and the moves after it were left out"
+            tree, err, problems = pgn.read_tree(lab.fen(heads.get("FEN")), body, ended)
         except ValueError as e:
-            fen, moves, result, err = td.START_FEN, [], None, str(e)
-        return {"headers": heads, "fen": fen, "moves": moves, "result": result, "error": err}
+            tree, err, problems = {"fen": td.START_FEN, "line": [], "result": None}, str(e), []
+        return {"headers": heads, "fen": tree["fen"], "moves": [n["uci"] for n in tree["line"]],
+                "result": tree["result"], "error": err, "tree": tree, "problems": problems}
 
     def import_text(req):
         """A FEN, a PGN with any number of games, or a UCI position line."""
@@ -755,7 +758,7 @@ def make_handler(lab, play, analysis, lots):
         text = req.get("text") or ""
         if not isinstance(text, str):
             raise ValueError("text is not a text")
-        text = text.strip()
+        text = text.lstrip("\ufeff").strip()
         first = text.split("\n")[0].split()
         if first[:1] == ["position"]:
             first = first[1:]
@@ -767,7 +770,9 @@ def make_handler(lab, play, analysis, lots):
             fen = lab.fen(None if words[0] == "startpos" else " ".join(words[:cut]))
             moves = words[cut + 1:]
             lab.walk(fen, moves)
-            return {"games": [{"headers": {}, "fen": fen, "moves": moves, "error": None}]}
+            tree, _, problems = pgn.read_tree(fen, " ".join(moves))
+            return {"games": [{"headers": {}, "fen": fen, "moves": moves, "error": None, "tree": tree,
+                               "problems": problems}]}
         games = pgn.split_games(text)
         if not games:
             raise ValueError("no FEN and no PGN in this text")
@@ -778,12 +783,12 @@ def make_handler(lab, play, analysis, lots):
         return {"games": out}
 
     def export(req):
-        fen, moves = lab.fen(req.get("fen")), moves_of(req)
-        lab.walk(fen, moves)
+        """The PGN of a tree as /api/import gives it, or of a FEN and moves."""
+        tree = req.get("tree") or {"fen": req.get("fen"), "line": [{"uci": m} for m in moves_of(req)]}
         heads = {str(k): str(v) for k, v in (req.get("headers") or {}).items() if re.fullmatch(r"\w+", str(k))}
         for own in ("FEN", "SetUp", "Variant"):
             heads.pop(own, None)
-        return {"pgn": pgn.write_game(heads, fen, moves)}
+        return {"pgn": pgn.write_tree(heads, {**tree, "fen": lab.fen(tree.get("fen"))})}
 
     def position(req):
         return lab.describe(lab.fen(req.get("fen")), moves_of(req))
@@ -795,19 +800,15 @@ def make_handler(lab, play, analysis, lots):
         return run
 
     def explore(req):
-        if not lots.sim:
-            raise ValueError("no simulation yet")
-        return lots.sim.explore(moves_of(req))
+        return lots.kept.pick(req.get("run"))[0].explore(moves_of(req), req.get("result"), req.get("why"),
+                                                         number(req.get("skip"), 0, 1 << 30, 0))
 
     def game(req):
-        if not lots.sim:
-            raise ValueError("no simulation yet")
-        with lots.lock:
-            sim, names = lots.sim, lots.names
+        sim, about = lots.kept.pick(req.get("run"))
         if not sim.games:
             raise ValueError("no game has ended yet")
         g = sim.games[number(req.get("id"), 0, len(sim.games) - 1, 0)]
-        w, b = names if g["a_white"] else names[::-1]
+        w, b = about["names"] if g["a_white"] else about["names"][::-1]
         return {"fen": sim.fen, "moves": g["moves"], "headers": {"White": w, "Black": b, "Result": g["result"],
                                                                       "Termination": g["why"]}}
 
@@ -821,6 +822,7 @@ def make_handler(lab, play, analysis, lots):
              "/api/analysis/stop": done(lambda req: analysis.stop(), analysis.state),
              "/api/sim/start": done(lots.start, lots.state),
              "/api/sim/stop": done(lambda req: lots.sim and lots.sim.stop(), lots.state),
+             "/api/sim/forget": done(lambda req: lots.kept.forget(req.get("run")), lots.state),
              "/api/sim/explore": explore, "/api/sim/game": game}
     for what in ("move", "undo", "resign", "pause", "retry"):
         posts["/api/play/" + what] = done(lambda req, what=what: play.act(what, req), play.state)
@@ -898,9 +900,11 @@ def make_handler(lab, play, analysis, lots):
             if path in posts:
                 return self.reply(405, {"error": "this needs a POST"}, Allow="POST")
             if path == "/api/sim.pgn" and lots.sim:
-                with lots.lock:
-                    sim, names = lots.sim, lots.names
-                return self.reply(200, sim.pgn(names).encode(), "application/x-chess-pgn",
+                try:
+                    sim, about = lots.kept.pick(self.path.partition("run=")[2])
+                except ValueError as e:
+                    return self.reply(404, {"error": str(e)})
+                return self.reply(200, sim.pgn(about["names"]).encode(), "application/x-chess-pgn",
                                   Content_Disposition='attachment; filename="simulation.pgn"')
             self.file("index.html" if path == "/" else path[1:])
 

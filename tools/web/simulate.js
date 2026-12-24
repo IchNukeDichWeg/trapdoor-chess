@@ -1,134 +1,379 @@
-// simulate.js -- many quick games from one position, and what came out of them
+// simulate.js -- many quick games from one position, and what came out of them.
+// Two views: the form (the board shows the position the games will start from) and the results
+// of one simulation (the board steps through the moves that were played). The server keeps the
+// last simulations; run is the one on show, or null for the form.
 
 import { api, el, field, guard, numberField, remember, select, span, value, wdlBar, toast } from "./util.js";
 import { Tree } from "./tree.js";
+import { prefs } from "./prefs.js";
 
-const TIMES = [["clock:1+0.01", "1 s + 0.01 s"], ["clock:3+0.03", "3 s + 0.03 s"], ["clock:10+0.1", "10 s + 0.1 s"], ["clock:60+0.6", "1 min + 0.6 s"],
-  ["move:20", "20 ms per move"], ["move:100", "100 ms per move"], ["own", "Own clock"], ["none", "Only nodes or depth"]];
-const WHY = { "King exploded": "King fell with the rim", "Kings exploded": "Both kings fell" };
+const TIMES = [["clock:1+0.01", "1 s per side + 0.01 s a move"], ["clock:3+0.03", "3 s per side + 0.03 s a move"], ["clock:10+0.1", "10 s per side + 0.1 s a move"],
+  ["clock:60+0.6", "1 min per side + 0.6 s a move"], ["move:20", "20 ms for every move"], ["move:100", "100 ms for every move"],
+  ["own", "Own clock"], ["none", "No clock, only nodes or depth"]];
+const WHY = { "King exploded": "King fell with the rim", "Kings exploded": "Both kings fell with the rim", "King captured": "King taken",
+  "Threefold repetition": "Repetition", "Time forfeit": "Out of time" };
+const RESULTS = [["", "Every result"], ["1-0", "White won"], ["1/2-1/2", "Draw"], ["0-1", "Black won"]];
+const FEW = 20;         // fewer different games than this: the score of a move is mostly luck
+const PAGE = 50;        // games in the list at once
+
+const why = x => WHY[x] || x;
+const many = (n, what) => `${n.toLocaleString("en-GB")} ${what}${n === 1 ? "" : "s"}`;
+const sum = a => a.reduce((x, y) => x + y, 0);
+const mean = w => (w[0] + w[1] / 2) / (sum(w) || 1);
+const pct = x => (100 * x).toFixed(1);
+const scored = (w, m) => `${pct(mean(w))}\u00a0%` + (m === null ? "" : ` \u00b1\u00a0${pct(m)}`);
+const range = (w, m) => [Math.max(0, mean(w) - m), Math.min(1, mean(w) + m)];
+// an estimate does not know the seconds after the first minutes
+const about = s => s < 90 || s >= 3600 ? span(Math.max(1, s)) : Math.round(s / 60) + " min";
+const note = (...kids) => el("p.sim-note", {}, ...kids);
+
+// the 95 % range on a line from 0 to 100 %, with a mark at 50 %
+function rangeBar(w, m) {
+  const [lo, hi] = range(w, m), bar = el("i"), dot = el("b");
+  bar.style.cssText = `left:${100 * lo}%;width:${100 * (hi - lo)}%`;
+  dot.style.left = 100 * mean(w) + "%";
+  return el("div.sim-range", { title: `${Math.round(100 * lo)} to ${Math.round(100 * hi)}\u00a0%` }, bar, dot);
+}
 
 export function makeSimulate(app, root) {
-  let tree = null, S = null, X = null, timer = 0, seen = "";
-  const mine = () => S && S.total && tree && tree.start.start === S.fen;    // S is about the position shown
+  let tree = null, run = null, S = null, X = null, timer = 0, asked = 0, seen = "", drawn = "", skip = 0, order = "games", lost = false;
+  let shown = "";                         // the FEN in the field that the board shows
+  const running = () => S && S.runs.find(r => r.running);
 
-  const fen = numberField({ inputMode: "text", placeholder: "FEN (empty: the normal start)" });
-  const games = numberField({ value: "200" }), time = select(TIMES, "clock:1+0.01");
+  // new content for a box, but the keyboard stays where it was
+  function fill(box, ...kids) {
+    const key = box.contains(document.activeElement) && document.activeElement.dataset.key;
+    box.replaceChildren(...kids.flat().filter(Boolean));
+    const again = key && [...box.querySelectorAll("[data-key]")].find(e => e.dataset.key === key);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // the form ------------------------------------------------------------------------------
+  const cores = app.info.cores, few = Math.max(1, Math.floor(cores / 4));
+  const fen = numberField({ inputMode: "text", spellcheck: false });
+  const games = numberField({ value: "200", inputMode: "numeric" }), time = select(TIMES, "clock:1+0.01");
   const base = numberField({ value: "5" }), inc = numberField({ value: "0.05" });
-  const vary = numberField({ value: "4" }), within = numberField({ value: "40" }), workers = numberField({ value: String(Math.max(1, Math.floor(app.info.cores / 2))) });
+  const vary = numberField({ value: "4" }), within = numberField({ value: "40" }), workers = numberField({ value: String(few), inputMode: "numeric" });
   const A = app.engineFields(["engine", "net", "nodes", "depth"]), B = app.engineFields(["engine", "net", "nodes", "depth"]);
   remember("simulate", { games, time, base, inc, vary, within, workers });
   for (const [n, F] of [["simA", A], ["simB", B]]) remember(n, F.inputs);
-  const own = el("div.fields", {}, field("Seconds per game", base), field("Seconds per move", inc));
-  const go = el("button.main", { onclick: guard(start) }, "Start"), stop = el("button", { onclick: guard(async () => { await api("sim/stop", {}); poll(0); }) }, "Stop");
-  const form = el("div.card", {}, el("h2", {}, "Play many games from a position"),
-    field("Position", fen), el("div.fields", {}, field("Games", games), field("Time for each engine", time)), own,
+  const own = el("div.fields", {}, field("Seconds per side", base), field("Seconds added each move", inc));
+  const go = el("button.main", { onclick: guard(start) }, "Start"), guess = el("span.small.muted"), busy = el("div.row");
+  const over = el("div.small.bad"), crowded = el("div.small.bad");
+  const form = el("div.card.sim-form", {}, el("h2", {}, "Play many games from one position"),
+    note("The engine plays both sides. The results show who does better from here, and with which moves."),
+    field("Position (FEN), or make moves on the board", fen),
+    el("div.row", {}, el("button", { onclick: guard(() => setUp("")) }, "Start position"),
+      el("button", { onclick: guard(() => app.pages.analyse.setUp(tree.at.pos, async f => { if (f) await setUp(f); await app.go("simulate"); })) }, "Set up a position")),
+    over,
+    el("div.fields.sim-main", {}, field("Games", games, "1 to 20,000"), field("Speed", time)), own,
+    el("div.row", {}, go, guess), busy,
     el("details.inner", {}, el("summary", {}, "Different engines or handicaps"),
-      el("div.small.muted", {}, "If the two engines differ, they change colours after every game."),
+      note("Give one side fewer nodes or less depth, another version or another evaluation. If A and B differ, they change colours after every game."),
       el("div.small", {}, "Engine A"), el("div.fields", {}, ...A.fields), el("div.small", {}, "Engine B"), el("div.fields", {}, ...B.fields)),
-    el("details.inner", {}, el("summary", {}, "Variety and speed"),
-      el("div.small.muted", {}, "The engine would often repeat itself. In the first plies it therefore picks at random among the moves that score close to the best one."),
-      el("div.fields.three", {}, field("Varied plies", vary), field("Within centipawns", within), field("Games at once", workers, `1 to ${app.info.cores}. With a clock, more than half of the cores makes the engines slower.`))),
-    el("div.row", {}, go, stop));
-  form.children[2].style.marginTop = "10px";
-  for (const d of form.querySelectorAll(".small")) d.style.margin = "6px 0";
-  const shape = () => { own.hidden = time.value !== "own"; };
-  form.addEventListener("change", shape);
-  shape();
-  fen.addEventListener("change", guard(() => look(fen.value.trim())));
-  async function look(text) { tree = await Tree.of(text); await take(await api("sim")); }
+    el("details.inner", {}, el("summary", {}, "Variety and games at once"),
+      note("Without variety the engine would repeat the same game. So in the first plies (a ply is a move of one side) it picks at random among the moves it finds almost as good as the best one."),
+      el("div.fields", {}, field("Random plies", vary, "0 to 40. With 0 most games are the same."),
+        field("At most this much worse (centipawns)", within, "100 centipawns are about one pawn")),
+      el("div.fields", {}, field(`Games at once (1 to ${cores})`, workers)),
+      note(`One game keeps one core busy. This computer has ${cores}; a quarter of them, ${few}, leaves it free for other work. More is faster, but with a clock the engines then disturb each other and get less out of their time.`), crowded));
 
-  const head = el("div"), table = el("div"), list = el("div.scroll"), crumbs = el("div.small.muted");
-  const result = el("div.card", { hidden: true }, el("h2", {}, "Result"), head);
-  const next = el("div.card", { hidden: true }, el("h2", {}, "What was played, and how it went"), crumbs, table);
-  const all = el("div.card", { hidden: true }, el("div.row", {}, el("h2", {}, "Games"), el("a", { href: "/api/sim.pgn", download: "simulation.pgn" }, "Download all as PGN")), list);
-  all.querySelector("a").style.cssText = "margin-left:auto;color:var(--accent);font-size:13px";
-  const other = el("div.card", {}, el("div.row", {}, el("span.small.muted", {}, "The last simulation began in another position."),
-    el("button", { onclick: guard(async () => { fen.value = S.fen; await look(S.fen); }) }, "Show it")));
-  root.append(form, other, result, next, all);
-
-  async function start() {
-    const req = { fen: fen.value.trim(), games: value(games), vary: value(vary), window: value(within), workers: value(workers), a: {}, b: {} };
+  const num = i => Number(value(i));
+  function settings() {
+    const req = { games: value(games), vary: value(vary), window: value(within), workers: value(workers), a: {}, b: {} };
     const [kind, x] = time.value.split(":");
     if (kind === "clock") { const [b, i] = x.split("+"); req.clock = { base: b, inc: i }; }
     if (kind === "own") req.clock = { base: value(base), inc: value(inc) };
     if (kind === "move") req.movetime = x;
     for (const [k, F] of [["a", A], ["b", B]]) for (const f in F.inputs) req[k][f] = F.inputs[f].tagName === "SELECT" ? F.inputs[f].value : value(F.inputs[f]);
-    const s = await api("sim/start", req);
-    tree = await Tree.of(s.fen);
+    return req;
+  }
+
+  // how long one game takes at one speed, measured here before; the page keeps it
+  const speed = req => JSON.stringify([req.clock || req.movetime || "", req.a, req.b]);
+  let rates = {};
+  try { rates = JSON.parse(localStorage.getItem("simrates")) || {}; } catch { /* a new browser */ }
+  let mine = null;                        // the speed of the simulation that this page started
+  function learn(r) {
+    if (!mine || r.id !== mine.id || r.running || r.done < 5) return;
+    delete rates[mine.key];
+    rates[mine.key] = r.seconds * r.workers / r.done;
+    for (const k of Object.keys(rates).slice(0, -30)) delete rates[k];
+    try { localStorage.setItem("simrates", JSON.stringify(rates)); } catch { /* private window */ }
+    mine = null;
+  }
+
+  function shape() {
+    own.hidden = time.value !== "own";
+    const req = settings(), n = num(games), w = Math.min(num(workers), n), rate = rates[speed(req)];
+    // measured: 2.4 s a game at 1+0.01, 5.2 s at 3+0.03, 1.3 s at 20 ms a move; games of 60 to 100 plies
+    const rough = req.clock ? 0.75 * (2 * Number(req.clock.base) + 80 * Number(req.clock.inc)) : req.movetime ? 80 * req.movetime / 1000 : 0;
+    crowded.textContent = req.clock && num(workers) > cores / 2 ? "With a clock, more than half of the cores is too much for a fair result." : "";
+    guess.textContent = !(n > 0 && w > 0) ? "" : rate ? `About ${about(rate * n / w)}, measured in your last games at this speed`
+      : rough ? `Roughly ${about(rough * n / w)}. The first games will tell more exactly.` : "The time left shows after the first games";
+  }
+  form.addEventListener("input", shape);
+  form.addEventListener("change", shape);
+  fen.addEventListener("change", guard(readFen));
+  fen.addEventListener("keydown", e => { if (e.key === "Enter") guard(readFen)(); });
+  async function readFen() { if (fen.value.trim() !== shown) await setUp(fen.value.trim()); }
+
+  async function setUp(text) {            // the form, with this position on the board
+    showForm(await fresh(text));
+  }
+  // before: the moves that led to the first position of this tree, when a simulation began after some
+  async function fresh(text, before) {
+    const t = await Tree.of(text);
+    t.before = before || { fen: t.start.start, moves: [] };
+    return t;
+  }
+  function showForm(t = tree) {
+    tree = t;
+    run = X = null;
     seen = "";
-    await take(s);
-  }
-
-  // the explorer asks again when games were added or the position changed
-  async function take(s) {
-    S = s;
-    const t = tree, at = t.at, now = [s.id, s.done, s.fen, ...t.moves()].join();
-    if (mine() && now !== seen) {
-      const x = await api("sim/explore", { moves: t.moves() });
-      if (tree === t && t.at === at && S === s) { X = x; seen = now; }
-    }
-    if (S !== s) return;
+    asked++;
     draw();
-    if (s.error && mine()) toast(s.error);
-    if (s.running) poll(700);
   }
-  function poll(ms) {
+
+  async function start() {
+    go.disabled = true;
+    try {
+      await readFen();
+      const req = settings();
+      const s = await api("sim/start", { ...req, fen: tree.before.fen, moves: [...tree.before.moves, ...tree.moves()] });
+      mine = { id: s.id, key: speed(req) };
+      await open(s.id, s);
+    } finally { go.disabled = false; }
+  }
+
+  // the results ---------------------------------------------------------------------------
+  const top = el("div"), stop = el("button", { onclick: guard(async () => { await api("sim/stop", {}); await refresh(); }) }, "Stop");
+  const state = el("div.small.muted"), meter = el("div.meter", {}, el("div")), head = el("div");
+  const again = el("button.main", { onclick: guard(() => { tree.at = tree.root; showForm(); }) }, "New simulation");
+  const result = el("div.card.sim-result", {}, top, state, meter, head, el("div.row", {}, stop, again));
+
+  const crumbs = el("div.sim-crumbs"), table = el("div"), hint = note();
+  const sorts = ["games", "score"].map(k => el("button", { onclick: () => { order = k; drawn = ""; draw(); } }));
+  const next = el("div.card", {}, el("div.row", {}, el("h2", {}, "Moves"), el("div.sim-sort", {}, ...sorts)), crumbs, table, hint);
+
+  const ends = el("div"), facts = el("div");
+  const how = el("div.card", {}, el("h2", {}, "How the games ended"), ends, facts);
+
+  const byResult = select(RESULTS, ""), byWhy = select([["", "Every ending"]], "");
+  for (const s of [byResult, byWhy]) s.addEventListener("change", guard(() => { skip = 0; return refresh(); }));
+  byResult.setAttribute("aria-label", "Result");
+  byWhy.setAttribute("aria-label", "How the game ended");
+  const all = el("a", { download: "simulation.pgn" }, "Download all as PGN"), list = el("div.scroll");
+  const less = el("button", { onclick: guard(() => turn(-PAGE)) }, "Previous"), more = el("button", { onclick: guard(() => turn(PAGE)) }, "Next"), where = el("span.small.muted");
+  const pages = el("div.row", {}, less, more, where);
+  const listed = el("div.card.sim-games", {}, el("div.row", {}, el("h2", {}, "Games"), all), el("div.fields", {}, byResult, byWhy), list, pages);
+  const turn = by => { skip += by; list.scrollTop = 0; return refresh(); };
+
+  const runs = el("div"), compare = el("div.card", {}, el("h2", {}, "Recent simulations"), runs);
+  root.append(form, result, next, how, listed, compare);
+
+  // a list that changes between press and release would swallow the click
+  let pressed = false;
+  root.addEventListener("pointerdown", () => { pressed = true; });
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => { pressed = false; });
+
+  async function open(id, s = S) {
+    const r = s.runs.find(x => x.id === id), t = await fresh(r.fen, { fen: r.root, moves: r.moves });
+    S = s;
+    run = id;
+    tree = t;
+    X = null;
+    seen = drawn = byResult.value = byWhy.value = "";
+    skip = 0;
+    await refresh();
+  }
+
+  // ask the server and draw; an answer to an older question is not used
+  async function refresh() {
     clearTimeout(timer);
-    timer = setTimeout(guard(async () => { if (app.tab === "simulate") await take(await api("sim")); }), ms);
+    const mark = ++asked;
+    try {
+      const s = await api("sim");
+      if (mark !== asked) return;
+      lost = false;
+      S = s;
+      const r = run && s.runs.find(x => x.id === run);
+      if (run && !r) { showForm(); toast("This simulation is gone: the server was started again, or newer ones took its place."); }
+      if (r) {
+        learn(r);
+        const t = tree, q = { run, moves: t.moves(), result: byResult.value, why: byWhy.value, skip }, now = JSON.stringify([q, r.done]);
+        if (now !== seen) {
+          const x = await api("sim/explore", q);
+          if (mark !== asked) return;
+          X = x;
+          seen = now;
+        }
+      }
+    } catch (e) {
+      if (mark !== asked) return;
+      if (!lost) toast(e.message);
+      lost = true;
+    }
+    draw();
+    if (app.tab === "simulate" && (lost || running())) timer = setTimeout(guard(refresh), lost ? 3000 : 700);
   }
-  async function moved() { await tree.position(); if (mine()) await take(await api("sim")); else draw(); }
 
-  const pct = x => (100 * x).toFixed(1) + " %";
-  const scored = (w, d, l, m) => `${pct((w + d / 2) / (w + d + l || 1))}${m === null ? "" : " \u00b1 " + (100 * m).toFixed(1)}`;
+  async function moved() {
+    await tree.position();
+    skip = 0;
+    if (run) await refresh(); else draw();
+  }
+  const play = async uci => { await tree.play(uci); await moved(); };
 
+  // drawing -------------------------------------------------------------------------------
   function draw() {
-    if (app.tab !== "simulate" || !tree || !tree.at.pos) return;
-    const has = mine() && X, n = has ? X.next.reduce((s, r) => [s[0] + r.wdl[0], s[1] + r.wdl[1], s[2] + r.wdl[2]], [0, 0, 0]) : [0, 0, 0];
-    const sum = n[0] + n[1] + n[2];
-    app.stage({ pos: tree.at.pos, last: tree.at.uci, chance: sum ? (n[0] + n[1] / 2) / sum : null, movable: true,
-      onMove: async uci => { await tree.play(uci); await moved(); },
-      arrows: has ? X.next.slice(0, 3).map(r => ({ uci: r.uci, strength: 0.2 + 0.6 * r.wdl.reduce((a, b) => a + b) / (sum || 1) })) : [] });
-    go.disabled = !!(S && S.running);
-    stop.hidden = !(S && S.running);
-    other.hidden = !S || !S.total || !!mine();
-    result.hidden = next.hidden = all.hidden = !has;
-    if (!has) return;
-    const [w, d, l] = S.white, rows = [["White's score", scored(w, d, l, S.white_margin)], ["White wins, draws, Black wins", `${w}, ${d}, ${l}`]];
-    if (!S.same) rows.push(["Engine A's score", scored(...S.a, S.a_margin)], ["A wins, draws, B wins", S.a.join(", ")], ["A", S.names[0]], ["B", S.names[1]]);
-    if (S.done) rows.push(["Average length", S.plies.toFixed(0) + " plies"], ["Different games", `${S.distinct} of ${S.done}`]);
-    for (const [k, c] of S.why) rows.push([WHY[k] || k, `${c} (${Math.round(100 * c / S.done)} %)`]);
-    const time = S.running ? `${S.done} of ${S.total} games, ${span(S.seconds)}` + (S.eta === null ? "" : `, about ${span(S.eta)} left, ${(S.done / S.seconds).toFixed(1)} games/s`)
-      : `${S.done} of ${S.total} games in ${span(S.seconds)}`;
-    const bar = el("div.meter", {}, el("div"));
-    bar.firstElementChild.style.width = 100 * S.done / S.total + "%";
-    bar.style.margin = "6px 0 12px";
-    head.replaceChildren(el("div.small.muted", {}, time), bar, S.done ? wdlBar(w, d, l) : "",
-      el("table", {}, rows.map(([a, b]) => el("tr", {}, el("td.muted", {}, a), el("td.num", {}, b)))),
-      ...(S.done && S.distinct < 0.7 * S.done ? [el("div.small.bad", {}, "Many games are the same. Raise the varied plies for a better picture.")] : []));
+    if (app.tab !== "simulate" || !tree || !tree.at.pos || !S) return;
+    const pos = tree.at.pos, r = run && S.runs.find(x => x.id === run), rows = r && X ? sorted(X.next, pos.turn) : [];
+    const wdl = rows.reduce((s, m) => s.map((v, i) => v + m.wdl[i]), [0, 0, 0]), n = sum(wdl);
+    const sure = rows.filter(m => m.distinct >= FEW), best = (sure.length ? sure : order === "games" ? rows : []).slice(0, 3);
+    app.stage({ pos, last: tree.at.uci, chance: n ? mean(wdl) : null, movable: true, onMove: play,
+      arrows: prefs.arrows ? best.map((m, i) => ({ uci: m.uci, strength: [0.8, 0.45, 0.25][i] })) : [] });
+    form.hidden = !!r;
+    for (const c of [result, next, how, listed]) c.hidden = !r;
+    if (r) { result.hidden = false; next.hidden = how.hidden = listed.hidden = !X || !r.done; }
+    if (pressed) return;                  // the next answer draws again
+    drawRuns();
+    if (!r) return drawForm();
+    drawResult(r);
+    const now = seen + order + r.running;
+    if (X && r.done && now !== drawn) { drawn = now; drawMoves(rows, n); drawEnds(r); drawGames(r); }
+  }
 
-    crumbs.textContent = (tree.at === tree.root ? "Start of the games" : "After " + tree.path().map(m => m.san).join(" ")) + `: ${X.n} game${X.n === 1 ? "" : "s"}. Click a move to go on, or step back with the left arrow.`;
-    table.replaceChildren(X.next.length ? el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th.num", {}, "Games"), el("th.num", {}, "White"), el("th", {}, "")),
-      X.next.map(r => { const c = r.wdl.reduce((a, b) => a + b), bar = el("td", {}, wdlBar(...r.wdl)); bar.style.cssText = "width:45%;padding-left:12px";
-        return el("tr.go", { onclick: guard(async () => { await tree.play(r.uci); await moved(); }) }, el("td", {}, r.san), el("td.num", {}, String(c)), el("td.num", {}, pct((r.wdl[0] + r.wdl[1] / 2) / c)), bar); })) : "");
-    list.replaceChildren(el("table", {}, X.games.map(g => el("tr.go", { title: "Open in Analyse", onclick: guard(async () => app.pages.analyse.open(await api("sim/game", { id: g.id }))) },
-      el("td", {}, `${g.id + 1}.`), el("td", {}, g.result), el("td", {}, WHY[g.why] || g.why), el("td.num", {}, `${g.plies} plies`)))));
+  function drawForm() {
+    const pos = tree.at.pos, active = running();
+    if (shown !== pos.fen) fen.value = shown = pos.fen;
+    over.textContent = pos.result ? `The game is over in this position (${why(pos.termination)}). Choose another one.` : "";
+    go.disabled = !!(pos.result || active);
+    fill(busy, active && el("span.small.muted", {}, "A simulation is running."), active && el("button", { "data-key": "busy", onclick: guard(() => open(active.id)) }, "Show it"));
+    busy.hidden = !active;
+    shape();
+  }
+
+  // White's part of the points, in words; the words come from the margin alone
+  function verdict(w, m) {
+    const [lo, hi] = range(w, m), text = `between ${Math.round(100 * lo)} and ${Math.round(100 * hi)}\u00a0%`;
+    if (lo > 0.5) return ["White is better here", `With 95 % certainty White's true score is ${text}.`];
+    if (hi < 0.5) return ["Black is better here", `With 95 % certainty White's true score is ${text}.`];
+    if (m <= 0.05) return ["About equal", `White's true score is ${text}.`];
+    return ["Too few games to say", `White's true score can be anywhere ${text}. Four times as many different games halve the margin.`];
+  }
+
+  const place = r => r.line.length ? numbered(r) : r.root === app.info.start ? "Start position" : r.fen;
+  function numbered(r) {                  // the moves that led to the position
+    const black = r.root.split(" ")[1] === "b" ? 1 : 0, first = Number(r.root.split(" ")[5]);
+    return (r.root === app.info.start ? "" : "Own position, ") + r.line.map((s, i) => { const k = i + black; return (k % 2 ? i ? "" : `${first}... ` : `${first + k / 2}. `) + s; }).join(" ");
+  }
+  const tempo = r => r.clock ? `${r.clock[0]} s + ${r.clock[1]} s` : r.movetime ? `${r.movetime} ms a move` : "no clock";
+
+  function drawResult(r) {
+    fill(top, el("h2.sim-place", { title: r.fen }, place(r)),
+      r.same ? r.names[0] !== "this version" && el("div.small.muted", {}, "Both sides: " + r.names[0]) : el("div.small.muted", {}, `A: ${r.names[0]}. B: ${r.names[1]}.`));
+    const rate = r.done / r.seconds, speed = rate >= 1 ? `${rate.toFixed(1)} games/s` : `${span(1 / rate)} per game`;
+    state.textContent = lost ? "The server does not answer. Trying again."
+      : r.running ? `${r.done} of ${many(r.total, "game")}, ${tempo(r)}` + (r.eta === null ? ", measuring the speed" : `, about ${about(r.eta)} left (${speed})`)
+        : r.done + r.faults < r.total ? `Stopped after ${r.done} of ${many(r.total, "game")}, ${tempo(r)}` : `${many(r.done, "game")} in ${span(Math.max(1, r.seconds))}, ${tempo(r)}`;
+    meter.hidden = !r.running;
+    meter.firstElementChild.style.width = 100 * (r.done + r.faults) / r.total + "%";
+    stop.hidden = !r.running;
+    again.classList.toggle("main", !r.running);
+    const out = [];
+    if (r.error) out.push(el("p.sim-note.bad", {}, "The simulation ended early: " + r.error));
+    else if (r.faults) out.push(el("p.sim-note.bad", {}, `${many(r.faults, "game")} ended with an engine error and ${r.faults === 1 ? "does" : "do"} not count: ${r.fault}`));
+    if (!r.done) { fill(head, out, !r.running && !r.error && note("No game was finished.")); return; }
+    const [w, d, l] = r.white, [title, text] = verdict(r.white, r.white_margin);
+    out.push(el("div.status", {}, title + (r.running ? ", so far" : "")), note(text), wdlBar(w, d, l),
+      el("div.sim-three", {}, el("span", {}, `White wins ${w}`), el("span", {}, `Draws ${d}`), el("span", {}, `Black wins ${l}`)),
+      line("White's score", r.white, r.white_margin, "Wins count 1, draws a half"));
+    if (!r.same) {
+      const [lo, hi] = range(r.a, r.a_margin);
+      out.push(line("A's score against B", r.a, r.a_margin, "A had White in every second game"),
+        note(`A won ${r.a[0]}, drew ${r.a[1]} and lost ${r.a[2]}. ` + (lo > 0.5 ? "A is stronger here." : hi < 0.5 ? "B is stronger here." : "That is too few games to say which one is stronger, or they are equal.")));
+    }
+    const late = r.why.find(([k]) => k === "Time forfeit");
+    if (r.distinct < 0.7 * r.done) out.push(note(`Only ${r.distinct} of the ${r.done} games are different. Equal games count once for the margin. More random plies, a wider choice in centipawns or, with a small node limit, more nodes give more different games.`));
+    if (late && sum(late[1]) > 0.05 * r.done) out.push(el("p.sim-note.bad", {}, "Many games were lost on time: the computer is too busy for this clock. Play fewer games at once or give more time."));
+    fill(head, out);
+  }
+  const line = (name, w, m, title) => el("div.sim-score", { title }, el("span", {}, name), el("b", {}, scored(w, m)), rangeBar(w, m));
+
+  // for the side to move: its best move first; moves with few games go last
+  function sorted(rows, turn) {
+    if (order === "games") return rows;
+    const s = m => (turn === "w" ? 1 : -1) * mean(m.wdl);
+    return [...rows].sort((a, b) => (b.distinct >= FEW) - (a.distinct >= FEW) || s(b) - s(a) || sum(b.wdl) - sum(a.wdl));
+  }
+
+  function drawMoves(rows, n) {
+    const white = tree.at.pos.turn === "w", back = node => guard(() => { tree.at = node; return moved(); });
+    sorts.forEach((b, i) => { b.textContent = ["Most played", `Best for ${white ? "White" : "Black"}`][i]; b.classList.toggle("on", order === ["games", "score"][i]); b.setAttribute("aria-pressed", order === ["games", "score"][i]); });
+    const path = tree.path(), step = (node, text) => node === tree.at ? el("b", {}, text) : el("button.sim-link", { "data-key": "at" + node.ply, onclick: back(node) }, text);
+    fill(crumbs, step(tree.root, "Start"), path.map(m => { const { no, white } = tree.number(m.ply); return step(m, `${white ? no + ". " : m.ply === 1 ? no + "... " : ""}${m.san}`); }),
+      el("span.muted", {}, many(X.n, "game")));
+    fill(table, rows.length ? el("table", {}, el("tr", {}, el("th", {}, "Move"), el("th.num", {}, "Games"), el("th.num", { title: "White's score with its 95 % margin" }, "White's score"), el("th", {}, "")),
+      rows.map(m => el("tr.go" + (m.distinct < FEW ? ".sim-few" : ""), { onclick: guard(() => play(m.uci)) },
+        el("td", {}, el("button.sim-link", { "data-key": m.uci }, m.san)), el("td.num", {}, String(sum(m.wdl))), el("td.num", {}, scored(m.wdl, m.margin)), el("td.sim-bar", {}, wdlBar(...m.wdl, () => ""))))) : "");
+    hint.textContent = !X.n ? "No game went this way. You can simulate from here."
+      : !rows.length ? "The games ended here."
+        : rows.some(m => m.distinct < FEW) ? `Grey: fewer than ${FEW} different games, too few to judge the move.` : "";
+    if (tree.at !== tree.root && !tree.at.pos.result) hint.append(" ", el("button", { "data-key": "from", onclick: guard(() => showForm()) }, "Simulate from here"));
+  }
+
+  function drawEnds(r) {
+    fill(ends, el("table", {}, el("tr", {}, el("th", {}, ""), ...["Games", "White won", "Black won"].map(t => el("th.num", {}, t))),
+      r.why.map(([k, w]) => el("tr", {}, el("td", {}, why(k)), el("td.num", {}, `${sum(w)} (${Math.round(100 * sum(w) / r.done)} %)`), ...(w[1] ? ["", ""] : [w[0], w[2]]).map(x => el("td.num", {}, String(x)))))));
+    fill(facts, note(`A game lasted ${Math.round(r.plies / 2)} moves on average. ${r.done === 1 ? "" : r.distinct === r.done ? "All games are different." : `${r.distinct} of ${r.done} games are different.`}`));
+    const known = [...byWhy.options].map(o => o.value).join("|"), want = ["", ...r.why.map(([k]) => k)];
+    if (want.join("|") !== known && document.activeElement !== byWhy) {     // not under an open menu
+      const old = byWhy.value;
+      byWhy.replaceChildren(...want.map(k => el("option", { value: k }, k ? why(k) : "Every ending")));
+      byWhy.value = old;
+    }
+  }
+
+  function drawGames(r) {
+    all.href = "/api/sim.pgn?run=" + r.id;
+    fill(list, X.games.length ? el("table", {}, X.games.map(g => el("tr.go", { title: "Open in Analyse", onclick: guard(async () => app.pages.analyse.open(await api("sim/game", { run: r.id, id: g.id }))) },
+      el("td.num.muted", {}, el("button.sim-link", { "data-key": "g" + g.id }, String(g.id + 1))), el("td", {}, g.result),
+      el("td.sim-line", {}, why(g.why) + (r.same ? "" : g.a_white ? ", A was White" : ", A was Black"), el("div.small.muted", {}, g.line.join(" "))),
+      el("td.num", {}, `${Math.ceil(g.plies / 2)} moves`)))) : note("No such game."));
+    less.disabled = !X.skip;
+    more.disabled = X.skip + PAGE >= X.found;
+    less.hidden = more.hidden = X.found <= PAGE;
+    where.textContent = X.found ? (X.found > PAGE ? `${X.skip + 1} to ${Math.min(X.found, X.skip + PAGE)} of ` : "") + many(X.found, "game") + ". Click one to open it in Analyse." : "";
+  }
+
+  function drawRuns() {
+    compare.hidden = S.runs.length < 2 && !!run || !S.runs.length;
+    fill(runs, S.runs.map(r => el("div.sim-run" + (r.id === run ? ".sim-now" : ""), { title: r.fen, onclick: guard(() => open(r.id)) },
+      el("button.sim-link", { "data-key": "r" + r.id }, place(r)), el("span", {}, r.done ? scored(r.white, r.white_margin) : ""),
+      r.done ? rangeBar(r.white, r.white_margin) : el("span"),
+      r.running ? el("span") : el("button.sim-link", { "data-key": "x" + r.id, title: "Remove from the list", onclick: guard(async e => { e.stopPropagation(); await api("sim/forget", { run: r.id }); if (r.id === run) showForm(); await refresh(); }) }, "Remove"),
+      el("div.small.muted", {}, `${r.running ? `${r.done} of ${r.total}` : many(r.done, "game")}, ${tempo(r)}, ` + (r.same ? r.names[0] : `A ${r.names[0]}, B ${r.names[1]}` + (r.done ? `. A scored ${scored(r.a, r.a_margin)}` : ""))))),
+    S.runs.length > 1 && note("White's score with its 95 % range; the line in the middle is 50 %. If two ranges do not touch, the difference is very likely real. The list is empty again when the server stops."));
   }
 
   return {
     async enter() {
-      const s = await api("sim");
-      if (!tree) { if (s.total) fen.value = s.fen; tree = await Tree.of(s.total ? s.fen : fen.value.trim()); }
-      await take(s);
+      const first = !tree;
+      if (first) tree = await fresh("");
+      S = await api("sim");
+      if (first && S.runs.length) await open(S.runs[0].id);     // the page was loaded again
+      else { await refresh(); }
     },
-    leave() { clearTimeout(timer); },
-    draw,
+    leave() { clearTimeout(timer); asked++; },
+    draw() { drawn = ""; draw(); },
     async step(way) {
+      if (way === "next" && !tree.at.kids.length && run && X && X.next.length) return play(X.next[0].uci);
       const to = { first: tree.root, prev: tree.at.up || tree.root, next: tree.at.kids[0] || tree.at, last: tree.end() }[way];
       if (to !== tree.at) { tree.at = to; await moved(); }
     },
     async from(text) {
-      fen.value = text;
-      tree = await Tree.of(text);
+      showForm(await fresh(text));
       await app.go("simulate");
     },
   };
