@@ -9,3 +9,13 @@ function applyTheme(want = theme) {
 try { theme = JSON.parse(localStorage.getItem("prefs")).theme; } catch { /* a new browser */ }
 applyTheme();
 system.addEventListener("change", () => applyTheme());
+
+// an empty page must say why it is empty. This file runs also when a part of the page is missing
+function trouble(text) {
+  const p = document.getElementById("trouble");
+  p.textContent = text;
+  p.hidden = !text;
+}
+addEventListener("load", () => {
+  if (!window.started) trouble("A part of this page did not load. An ad blocker can do that: switch it off for this address, then load the page again.");
+});

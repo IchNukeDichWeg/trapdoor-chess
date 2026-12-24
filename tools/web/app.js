@@ -6,9 +6,10 @@ import { openHelp } from "./help.js";
 import { openSettings } from "./settings.js";
 import { onPref, prefs } from "./prefs.js";
 import { makePlay } from "./play.js";
-import { makeAnalyse } from "./analyse.js";
+import { makeAnalyse } from "./study.js";
 import { makeSimulate } from "./simulate.js";
 
+window.started = true;      // for theme.js: every file is here
 const app = { info: null, tab: null, pages: {} };
 const turned = {};       // every page keeps its own side of the board
 
@@ -83,8 +84,16 @@ window.addEventListener("keydown", e => {
   else if (e.key === "f" || e.key === "F") flip();
 });
 
+// theme.js shows this when a file of the page did not load; here the server did not answer
+async function hello() {
+  for (;;) {
+    try { const info = await api("info"); window.trouble(""); return info; }
+    catch (e) { window.trouble(e.message); await new Promise(r => setTimeout(r, 2000)); }
+  }
+}
+
 guard(async () => {
-  app.info = await api("info");
+  app.info = await hello();
   $("engine").textContent = app.info.name;
   const section = n => document.querySelector(`section[data-tab=${n}]`);
   app.pages = { play: makePlay(app, section("play")), analyse: makeAnalyse(app, section("analyse")), simulate: makeSimulate(app, section("simulate")) };

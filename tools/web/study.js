@@ -1,4 +1,5 @@
-// analyse.js -- replay a game or a position with the engine beside it
+// study.js -- the page Analyse: replay a game or a position with the engine beside it.
+// Not analyse.js: ad blockers take that name for a tracker, and then no page starts
 
 import { $, api, copy, count, dot, el, field, guard, numberField, refocus, remember, scoreText, select, share, span, toast, value, wdlBar, whole } from "./util.js";
 import { flipped, inSight, pieceEl, show as board } from "./board.js";

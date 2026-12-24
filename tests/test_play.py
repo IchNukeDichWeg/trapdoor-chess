@@ -10,6 +10,7 @@ import json
 import multiprocessing
 import os
 import random
+import re
 import signal
 import socket
 import struct
@@ -117,6 +118,11 @@ def outside(c):
     for path in ("/../play.py", "/..%2fplay.py", "/play.py", "/style.py"):
         c(path, code=404)
     check("the pages", all(c(p) for p in ("/", "/app.js", "/style.css")))
+    # uBlock Origin stopped analyse.js, and no page started: no name may look like a tracker or an ad
+    names = os.listdir(play.WEB)
+    check("no file has a name that ad blockers stop", len(names) > 20 and not [n for n in names if re.search(r"analy|track|stat|count|metric|pixel|beacon|banner|^ads?\b|share", n)], names)
+    missing = [x for n in names if n.endswith((".js", ".html")) for x in re.findall(r"""(?:from |src=|href=)"(?:\./)?([\w.]+\.\w+)\"""", open(os.path.join(play.WEB, n), encoding="utf-8").read()) if x not in names]
+    check("every file that a page loads is there", not missing, missing)
 
 
 def files(c, server):
