@@ -163,9 +163,9 @@ playing and the test would read as NULL.
 | `NullSix` | null move also after the drop; off = none on the 6x6 board (off since 26.12.2026) | |
 | `NullVerify` | after the drop a null-move cut needs a second search of the node, in which the side has to move (off, acts only with `NullSix`, no match) | depth - 1 - R, at least 1 |
 | `NullStrict` | after the drop null move runs only at expected cut nodes with the eval well above beta (off, acts only with `NullSix`, no match) | 100 - 5 x depth |
-| `PawnPush` | after the drop a quiet pawn move to the rank before promotion is not skipped or reduced (off, not measured) | |
-| `RFPSix` | RFP margin after the drop, in percent of the one before it (not measured) | 100 |
-| `LMPSix` | after the drop the counts of `LMP` times this many percent (not measured) | 100 |
+| `PawnPush` | after the drop a quiet pawn move to the rank before promotion is not skipped or reduced (NULL, off) | |
+| `RFPSix` | RFP margin after the drop, in percent of the one before it (150 was NULL) | 100 |
+| `LMPSix` | after the drop the counts of `LMP` times this many percent (200 was REJECTED) | 100 |
 | `RFP` | reverse futility: return the eval when it beats beta by margin x depth | 80 cp, depth <= 6 |
 | `Futility` | skip quiet moves at depth 1 when eval + margin <= alpha | 150 cp |
 | `LMP` | at depth 1-3, stop trying quiets after 6 / 10 / 14 of them | |

@@ -903,3 +903,15 @@ Apple M5 Pro, 17 workers, 2+0.02 on a node clock (1,000 nodes per ms), openings
 | NullStrict | NullSix=false | SKIPPED: needs NullSix | | | | | |
 
 The test stopped at its bound, so the Elo is likely too high. `NullSix` is off by default now.
+
+## Less pruning after the drop (26.12.2026)
+
+Three more ideas from the lost games, on top of `NullSix` off, with the instrument of the section
+above: `python3 tools/campaign.py --campaign six`, state in `campaigns/six_search.json`. None passed,
+so the defaults did not change:
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| PawnPush | defaults | NULL | 10,000 | +1.39 +/- 2.11 | +3.17 | +0.774 | 64 / 1632 / 6525 / 1718 / 61 |
+| LMPSix=200 | defaults | REJECTED | 8,759 | -1.41 +/- 2.36 | -3.07 | -2.945 | 55 / 1649 / 5426 / 1570 / 59 |
+| RFPSix=150 | defaults | NULL | 10,000 | +0.36 +/- 2.23 | +0.79 | -0.804 | 76 / 1834 / 6161 / 1851 / 78 |

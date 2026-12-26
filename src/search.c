@@ -135,7 +135,8 @@ static int opt_null_min_cd = 5;   /* before the drop, null move only at countdow
 static int opt_null_six;          /* 1: null move after the drop too, as up to v1.4 */
 static int opt_null_verify;       /* a cut needs a second search in which the side has to move */
 static int opt_null_strict;       /* only at expected cut nodes with the eval well above beta */
-/* The next three act only after the drop too, and came from the same lost games (26.12.2026). */
+/* The next three act only after the drop too, and came from the same lost games (26.12.2026).
+ * None passed its match, so they keep the search as it was. */
 static int opt_pawn_push;         /* a pawn move to the rank before promotion is not skipped or reduced */
 static int opt_rfp_six = 100;     /* RFP margin after the drop, percent of the one before it */
 static int opt_lmp_six = 100;     /* and the number of quiet moves LMP lets through */
@@ -159,9 +160,9 @@ static const struct {
     {"NullSix", &opt_null_six, 0, 1, "off CONFIRMED (was on up to v1.4); acts only with NullMove"},
     {"NullVerify", &opt_null_verify, 0, 1, "no match, off; acts only with NullMove and NullSix"},
     {"NullStrict", &opt_null_strict, 0, 1, "no match, off; acts only with NullMove and NullSix"},
-    {"PawnPush", &opt_pawn_push, 0, 1, "not measured, off"},
-    {"RFPSix", &opt_rfp_six, 50, 400, "100 = as before the drop; not measured; acts only with RFP"},
-    {"LMPSix", &opt_lmp_six, 50, 400, "100 = as before the drop; not measured; acts only with LMP"},
+    {"PawnPush", &opt_pawn_push, 0, 1, "NULL +1.39 at 10,000 pairs, off"},
+    {"RFPSix", &opt_rfp_six, 50, 400, "100 = as before the drop; 150 was NULL +0.36 at 10,000 pairs; acts only with RFP"},
+    {"LMPSix", &opt_lmp_six, 50, 400, "100 = as before the drop; 200 REJECTED; acts only with LMP"},
     {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
     {"Futility", &opt_futility, 0, 1, "CONFIRMED"},
     {"LMP", &opt_lmp, 0, 1, "CONFIRMED"},

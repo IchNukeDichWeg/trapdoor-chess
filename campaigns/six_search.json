@@ -1,0 +1,104 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/b2n_f7bba62ca0b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed4_b2n150.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 10000
+ },
+ "results": [
+  {
+   "test": "PawnPush",
+   "options": {
+    "PawnPush": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    64,
+    1632,
+    6525,
+    1718,
+    61
+   ],
+   "llr": 0.774,
+   "date": "26.12.2026 17:33",
+   "ends": {
+    "Threefold repetition": 8638,
+    "Checkmate": 6950,
+    "Insufficient material": 2345,
+    "Kings exploded": 1221,
+    "50-move rule": 679,
+    "Stalemate": 153,
+    "King exploded": 13,
+    "King captured": 1
+   },
+   "seconds": 2438
+  },
+  {
+   "test": "LMPSix=200",
+   "options": {
+    "LMPSix": "200"
+   },
+   "base": {},
+   "verdict": "REJECTED",
+   "ptnml": [
+    55,
+    1649,
+    5426,
+    1570,
+    59
+   ],
+   "llr": -2.945,
+   "date": "26.12.2026 18:13",
+   "ends": {
+    "Threefold repetition": 7620,
+    "Checkmate": 5989,
+    "Insufficient material": 2021,
+    "Kings exploded": 1110,
+    "50-move rule": 612,
+    "Stalemate": 150,
+    "King exploded": 16
+   },
+   "seconds": 3161
+  },
+  {
+   "test": "RFPSix=150",
+   "options": {
+    "RFPSix": "150"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    76,
+    1834,
+    6161,
+    1851,
+    78
+   ],
+   "llr": -0.804,
+   "date": "26.12.2026 19:06",
+   "ends": {
+    "Threefold repetition": 8581,
+    "Checkmate": 7024,
+    "Insufficient material": 2301,
+    "Kings exploded": 1244,
+    "50-move rule": 680,
+    "Stalemate": 159,
+    "King exploded": 11
+   },
+   "seconds": 3523
+  }
+ ],
+ "bench": 77035,
+ "bench_net": 56693,
+ "sha256": {
+  "engine": "6c63b13a3a0d5c8432ced48e4a0d8f672f6fc1b0edf975f64aa5316f76466d56",
+  "openings": "a5283ce865d09c40b32b4d6c2b1142bd34bac2fbe469b3d0ee88ea0bc3cf10e2",
+  "net": "f7bba62ca0b1abad222bf59bf8e46965889b66b19c7657e532d9d3c201b3b47b"
+ }
+}
