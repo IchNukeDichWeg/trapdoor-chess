@@ -179,6 +179,7 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_mate.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_endings.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug
 	$(PYTHON) tests/test_exact.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_clock.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_options.py $(BUILD)/trapdoor-debug
@@ -218,6 +219,7 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_threads.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_go.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug $(BUILD)/trapdoor-race
 	$(PYTHON) tests/test_mate.py $(BUILD)/trapdoor
+	$(PYTHON) tests/test_endings.py $(BUILD)/trapdoor $(BUILD)/trapdoor-debug
 	$(PYTHON) tests/test_exact.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_clock.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_options.py $(BUILD)/trapdoor-debug

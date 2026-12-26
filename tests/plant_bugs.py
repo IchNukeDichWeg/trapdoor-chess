@@ -331,6 +331,15 @@ BUGS = [
     ('MultiPV: the time plan counts the nodes of all lines', "search.c",
      'time_scale(S, first_line, stable',
      'time_scale(S, S->nodes - start, stable'),
+    ('WrongBishop (off by default) takes the bishop of the right colour', "search.c",
+     'return (((b >> 3) + b + (promo >> 3) + promo) & 1) &&',
+     'return !(((b >> 3) + b + (promo >> 3) + promo) & 1) &&'),
+    ('WrongBishop (off by default) does not look where the king stands', "search.c",
+     '&& (k == promo || (KING_ATT[promo] >> k & 1));', '&& k >= 0;'),
+    ('WrongBishop (off by default) forgets the pawn that promotes in place', "search.c",
+     '    if (pawns >> promo & 1)\n        return 0;\n', ''),
+    ('WrongBishop (off by default) has the promotion ranks swapped', "search.c",
+     'int promo = (c == WHITE ? 6 : 1) * 8 + file, b', 'int promo = (c == WHITE ? 1 : 6) * 8 + file, b'),
 ]
 
 SUITES = ["fen", "perft", "divide", "fuzz", "asserts", "bench", "symmetry", "tactics", "data",
@@ -369,7 +378,7 @@ def check(build):
                           os.path.join(build, "trapdoor-race")])[0] != 0
     res["go"] = run([PY, f"{T}/test_go.py", rel])[0] != 0
     res["rules"] = any(run([PY, f"{T}/{s}", rel])[0] != 0
-                       for s in ("test_mate.py", "test_exact.py", "test_clock.py"))
+                       for s in ("test_mate.py", "test_endings.py", "test_exact.py", "test_clock.py"))
     res["options"] = (run([PY, f"{T}/test_options.py", dbg])[0] != 0 or
                       run([PY, f"{T}/test_multipv.py", rel])[0] != 0)
     return res

@@ -94,6 +94,7 @@ static int opt_fut_depth = 1;
  * THREAT_HIST gave +22.48 +/- 3.9 there. Here it passed on the node clock (M9). */
 static int opt_threat_hist = 1;
 static int opt_dead_draw = 1;   /* material nobody can win with scores 0 after the drop */
+static int opt_wrong_bishop;    /* the same for the pawn on the edge with the wrong bishop */
 static int opt_qs_corr = 1;     /* the stand-pat score of quiescence uses the correction history too */
 static int opt_clock_eval;  /* after the drop the eval fades as the 50-move clock runs */
 static int opt_rep_root;    /* one earlier occurrence is a draw only if it came in the search */
@@ -193,6 +194,7 @@ static const struct {
     {"TTHist", &opt_tt_hist, 0, 1, "NULL +1.22 at 3,000 pairs and -0.14 in M10, off"},
     {"ThreatHist", &opt_threat_hist, 0, 1, "CONFIRMED (M9)"},
     {"DeadDraw", &opt_dead_draw, 0, 1, "on in the M9 bundle; corrects a wrong score, not measured alone"},
+    {"WrongBishop", &opt_wrong_bishop, 0, 1, "not measured, off; corrects a wrong score"},
     {"FailLowMove", &opt_fail_low_move, 0, 1, "CONFIRMED (second audit)"},
     {"FutLMR", &opt_fut_lmr, 0, 1, "CONFIRMED (second audit), acts only with Futility and LMR"},
     {"QsTTStand", &opt_qs_tt_stand, 0, 1, "CONFIRMED (second audit), acts only with QsTT"},
@@ -801,11 +803,37 @@ static int terminal_score(const Pos *p, int ply)
     return winner == p->side ? MATE - ply : -MATE + ply;
 }
 
+/* King, bishop and pawns on the b- or g-file against a bare king that stands on the promotion
+ * square or beside it, and the bishop cannot attack that square. With one or two pawns not one of
+ * 43,252 positions is won (solved exactly, 26.12.2026), so the search stops there with 0. The net
+ * says about 400 cp, and the engine traded won games into it. Not with a pawn that the drop left
+ * on the promotion rank: it promotes in place, and many of those are won. */
+static inline int wrong_bishop(const Pos *p)
+{
+    if (!opt_wrong_bishop || p->countdown || popcount(p->all) < 4 || popcount(p->all) > 5)
+        return 0;
+    int c = more_than_one(p->occ[WHITE]) ? WHITE : BLACK;   /* the side that has more than a king */
+    Bitboard pawns = p->pcs[c][PAWN], bishop = p->pcs[c][BISHOP];
+    if (more_than_one(p->occ[!c]) || !pawns || !bishop || more_than_one(bishop) ||
+        p->occ[c] != (pawns | bishop | p->pcs[c][KING]))
+        return 0;
+    int file = lsb(pawns) & 7;
+    if ((file != 1 && file != 6) || (pawns & ~(0x0101010101010101ULL << file)))
+        return 0;
+    int promo = (c == WHITE ? 6 : 1) * 8 + file, b = lsb(bishop), k = lsb(p->pcs[!c][KING]);
+    if (pawns >> promo & 1)
+        return 0;
+    return (((b >> 3) + b + (promo >> 3) + promo) & 1) && (k == promo || (KING_ATT[promo] >> k & 1));
+}
+
 /* After the drop: bare kings, or king and one minor piece against a bare king.
  * Nobody can mate, and tools/match.py and datagen end the game there as a draw.
- * The net never saw such a position and says about 200 cp for the piece. */
+ * The net never saw such a position and says about 200 cp for the piece.
+ * And the draw of WrongBishop. */
 static inline int dead_draw(const Pos *p)
 {
+    if (wrong_bishop(p))
+        return 1;
     return opt_dead_draw && !p->countdown && popcount(p->all) <= 3 &&
            !(p->pcs[0][PAWN] | p->pcs[1][PAWN] | p->pcs[0][ROOK] | p->pcs[1][ROOK] |
              p->pcs[0][QUEEN] | p->pcs[1][QUEEN]);

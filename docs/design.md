@@ -194,6 +194,7 @@ The ones marked (on) passed; `LMRCapt` and `ClockEval` were NULL. `CorrKing`,
 |---|---|
 | `ThreatHist` | quiet history split by whether the enemy attacks the from and the to square (on) |
 | `DeadDraw` | king and minor piece against king scores 0 after the drop, and two knights get a leaf score of 0 (on) |
+| `WrongBishop` | king, bishop and one or two pawns on the b- or g-file against a bare king on the promotion square or beside it scores 0 when the bishop cannot attack that square; not with a pawn already on the promotion rank (off, not measured) |
 | `BadCaptLast` | captures that lose material by SEE come after the quiet moves (on) |
 | `LMRCapt` | late captures are reduced too |
 | `QsCorr` | the stand-pat score of quiescence uses the correction history (on) |
