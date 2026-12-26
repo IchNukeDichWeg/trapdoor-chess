@@ -1,0 +1,55 @@
+# Plan for the next net (27.12.2026)
+
+The current net is `b2n_f7bba62ca0b1`. The rounds of data and training so far:
+
+| Net | Against | Elo |
+|---|---|---|
+| `v12k200` | the first net | +79.17 +/- 8.35 |
+| `b1ft` | `v12k200` | +38.72 +/- 7.31 |
+| `b2n` | `b1ft` | +12.86 +/- 6.48 |
+| `b3ft` | `b2n` | +2.78 +/- 6.43 |
+| `b3n` | `b2n` | -4.17 +/- 6.22 |
+
+The first row was played at 50,000 nodes, the others at 5+0.05 on a real clock (docs/results.md).
+Each round repeated the same recipe: two hours of self-play, the same target, the same size of
+net. More of the same data is not expected to help.
+
+## What is known about the cause
+
+- The net is trained only on positions of games between two good players. Inside the search it
+  also sees positions after bad moves, and there its error is 2.2 times as large. The
+  hand-written eval is 1.3 times worse there, so part of the gap looks like missing training data
+  (N-104 in docs/hunt2.md).
+- A quarter to a half of the training target is the result of the game, which is one noisy number for all
+  positions of a game. Against 200,000-node searches the error of today's target is 11.74, and 5.96
+  for a target of later scores with 5 % result (N-103).
+- The size of the net was never tested. A larger one has to start from zero and needs more good
+  positions than one round has (N-118).
+
+The net is not the reason why Trapfish wins more of the slightly better positions. On 27.12.2026
+both nets were compared without search, on 600 positions after the drop from the match games and on
+600 more after two or three random moves from them. The judge was the mean of a 200,000-node search
+by v1.4 and one by Trapfish. Squared error of the win rate x 1000, each net with its best scale:
+
+| Positions | `b2n` | Trapfish's net | Difference |
+|---|---|---|---|
+| from games | 13.5 | 14.7 | -1.2 +/- 1.3 |
+| after random moves | 94.4 | 100.2 | -5.8 +/- 4.8 |
+
+A better net should still gain Elo, but it will not close that gap alone.
+
+## Steps
+
+Times are estimates for an Apple M5 Pro without other load, from the rates in docs/hunt2.md.
+
+| | Step | Time | Goes on when |
+|---|---|---|---|
+| 1 | Bring the tools in: `compare --results` (N-101), `pack --td` (N-103), `relabel tree` (N-104). The patches are written and apply | no computing | the tests pass |
+| 2 | Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
+| 3 | Positions from the search: 5.9M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
+| 4 | A match of the best net against `b2n`, node clock, SPRT [0, 4] | up to 42 min | it accepts |
+| 5 | The full round with what worked: new games, and 60M labels from the search | 5.5 h for the labels, and the games | a match accepts, then one on a real clock |
+| 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
+
+If steps 2 and 3 both fail, no night of computing is spent on step 5, and step 6 comes next. After a new
+net the win, draw and loss model has to be fitted again (`tools/wdl.py`).
