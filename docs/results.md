@@ -887,3 +887,19 @@ centipawns for either side with 1,000,000 nodes. The two Trapfish matches are no
 Trapfish crashed in 4 games of the first match and in 3 of the second. They count as wins for
 v1.4, and its last search showed a winning score in all seven. With draws instead, the first match is
 -13.9 +/- 14.8 and the second one -6.9 +/- 5.5. These numbers hold for this time control on this machine only.
+
+## No null move after the drop (26.12.2026)
+
+v1.4 loses more points than Trapfish on the 6x6 board, although its net alone predicts the
+results of the games slightly better. In some lost games null move hid the reason: the side to move
+had no useful move left, and a free move looked fine. `python3 tools/campaign.py --campaign null` on an
+Apple M5 Pro, 17 workers, 2+0.02 on a node clock (1,000 nodes per ms), openings
+`trapdoor_2-6_seed4_b2n150.epd`, SPRT [0, 4] normalized; state in `campaigns/null_search.json`:
+
+| Test | Base | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|---|
+| NullSix=false | defaults | CONFIRMED | 3,863 | +6.25 +/- 3.56 | +13.60 | +2.964 | 27 / 634 / 2409 / 759 / 34 |
+| NullVerify | NullSix=false | SKIPPED: needs NullSix | | | | | |
+| NullStrict | NullSix=false | SKIPPED: needs NullSix | | | | | |
+
+The test stopped at its bound, so the Elo is likely too high. `NullSix` is off by default now.

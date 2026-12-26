@@ -160,9 +160,9 @@ playing and the test would read as NULL.
 | `CheckExt` | a move that gives check searches one ply deeper | |
 | `NullMove` | null move at non-PV nodes with eval >= beta and a piece | R = 2 + depth / 6 |
 | `NullMinCD` | no null move while the countdown is 1 to this minus 1 | 5 |
-| `NullSix` | null move also after the drop; off = none on the 6x6 board (on, not measured) | |
-| `NullVerify` | after the drop a null-move cut needs a second search of the node, in which the side has to move (off, not measured) | depth - 1 - R, at least 1 |
-| `NullStrict` | after the drop null move runs only at expected cut nodes with the eval well above beta (off, not measured) | 100 - 5 x depth |
+| `NullSix` | null move also after the drop; off = none on the 6x6 board (off since 26.12.2026) | |
+| `NullVerify` | after the drop a null-move cut needs a second search of the node, in which the side has to move (off, acts only with `NullSix`, no match) | depth - 1 - R, at least 1 |
+| `NullStrict` | after the drop null move runs only at expected cut nodes with the eval well above beta (off, acts only with `NullSix`, no match) | 100 - 5 x depth |
 | `RFP` | reverse futility: return the eval when it beats beta by margin x depth | 80 cp, depth <= 6 |
 | `Futility` | skip quiet moves at depth 1 when eval + margin <= alpha | 150 cp |
 | `LMP` | at depth 1-3, stop trying quiets after 6 / 10 / 14 of them | |
@@ -204,7 +204,8 @@ How they meet the drop:
 
 - A null move takes a ply off the countdown too. It never runs at countdown
   1, where it would be the move that drops the floor, and by default not at
-  1-4 either (`NullMinCD`, PROMPT 5.2). A null move resets the halfmove
+  1-4 either (`NullMinCD`, PROMPT 5.2). After the drop it is off too (`NullSix`),
+  because a side can run out of useful moves there. A null move resets the halfmove
   clock, so no repetition reaches across it.
 - Forward pruning trusts the static eval, which prices the drop only
   roughly. `PruneGuardCD` keeps it away from the last plies before the

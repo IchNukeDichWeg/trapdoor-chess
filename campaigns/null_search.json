@@ -1,0 +1,73 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/b2n_f7bba62ca0b1.nnue",
+  "openings": "openings/trapdoor_2-6_seed4_b2n150.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 10000
+ },
+ "results": [
+  {
+   "test": "NullSix=false",
+   "options": {
+    "NullSix": "false"
+   },
+   "base": {},
+   "verdict": "CONFIRMED",
+   "ptnml": [
+    27,
+    634,
+    2409,
+    759,
+    34
+   ],
+   "llr": 2.964,
+   "date": "26.12.2026 16:29",
+   "ends": {
+    "Threefold repetition": 3328,
+    "Checkmate": 2677,
+    "Insufficient material": 886,
+    "Kings exploded": 502,
+    "50-move rule": 270,
+    "Stalemate": 59,
+    "King exploded": 4
+   },
+   "seconds": 779
+  },
+  {
+   "test": "NullVerify",
+   "options": {
+    "NullVerify": "true"
+   },
+   "base": {
+    "NullSix": "false"
+   },
+   "verdict": "SKIPPED",
+   "date": "26.12.2026 16:42",
+   "reason": "needs NullSix"
+  },
+  {
+   "test": "NullStrict",
+   "options": {
+    "NullStrict": "true"
+   },
+   "base": {
+    "NullSix": "false"
+   },
+   "verdict": "SKIPPED",
+   "date": "26.12.2026 16:42",
+   "reason": "needs NullSix"
+  }
+ ],
+ "bench": 75677,
+ "bench_net": 52087,
+ "sha256": {
+  "engine": "ce3953fb2f8583d15751cdc4c53942f1f1c67ba44cd6dc89e5c8c41dc4d0a446",
+  "openings": "a5283ce865d09c40b32b4d6c2b1142bd34bac2fbe469b3d0ee88ea0bc3cf10e2",
+  "net": "f7bba62ca0b1abad222bf59bf8e46965889b66b19c7657e532d9d3c201b3b47b"
+ }
+}

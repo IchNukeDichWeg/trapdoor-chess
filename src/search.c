@@ -12,6 +12,7 @@
  * Drop rules for all of them (PROMPT 5.2):
  *   - no null move at countdown 1-4: a null move also takes a ply off the
  *     countdown, and it must never be the move that drops the floor;
+ *     and none after the drop (NullSix);
  *   - no futility-type pruning (RFP, futility, LMP, SEE pruning, ProbCut)
  *     at countdown 1 (PruneGuardCD; PROMPT 5.2 started at 1-2, and 1 won
  *     the SPRT), where the eval cannot price the drop well enough.
@@ -124,13 +125,14 @@ static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_s
 /* RFP, futility and delta margin in percent; the values were accepted
  * with the hand eval; with the net 80 % beats 100, 125 is rejected and 65 is a NULL against 80 (M9) */
 static int opt_margin_pct = 80;
-static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
+static int opt_null_min_cd = 5;   /* before the drop, null move only at countdown >= this; after it see NullSix */
 /* Null move assumes that passing is never better than the best move. On the 6x6 board a side
  * can run out of useful moves, and a free move then hides the loss: on 22 known mistakes after
  * the drop the engine played the bad move 43 times of 88 with null move and 30 without it
  * there (NullSix off). NullVerify gave 44 and NullStrict 43, so no change (26.12.2026,
- * positions picked from lost games, no match yet). All three act only after the drop. */
-static int opt_null_six = 1;      /* 0: no null move after the drop */
+ * positions picked from lost games). All three act only after the drop. NullSix off then won
+ * its match on the node clock: +6.25 +/- 3.56, SPRT [0,4] stopped at the bound (3,863 pairs) */
+static int opt_null_six;          /* 1: null move after the drop too, as up to v1.4 */
 static int opt_null_verify;       /* a cut needs a second search in which the side has to move */
 static int opt_null_strict;       /* only at expected cut nodes with the eval well above beta */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
@@ -150,9 +152,9 @@ static const struct {
     {"CheckExt", &opt_check_ext, 0, 1, "REJECTED, NULL -0.06 again in M8"},
     {"NullMove", &opt_null, 0, 1, "CONFIRMED"},
     {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; 3 REJECTED"},
-    {"NullSix", &opt_null_six, 0, 1, "on = as before; off is not measured; acts only with NullMove"},
-    {"NullVerify", &opt_null_verify, 0, 1, "not measured, off; acts only with NullMove and NullSix"},
-    {"NullStrict", &opt_null_strict, 0, 1, "not measured, off; acts only with NullMove and NullSix"},
+    {"NullSix", &opt_null_six, 0, 1, "off CONFIRMED (was on up to v1.4); acts only with NullMove"},
+    {"NullVerify", &opt_null_verify, 0, 1, "no match, off; acts only with NullMove and NullSix"},
+    {"NullStrict", &opt_null_strict, 0, 1, "no match, off; acts only with NullMove and NullSix"},
     {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
     {"Futility", &opt_futility, 0, 1, "CONFIRMED"},
     {"LMP", &opt_lmp, 0, 1, "CONFIRMED"},
