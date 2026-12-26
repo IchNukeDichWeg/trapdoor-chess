@@ -51,7 +51,8 @@ on both sides. State: campaigns/m10_search.json.
 The null-move round (--campaign null) uses the instrument of M10 with the net and the openings
 of v1.4 (nets/b2n_f7bba62ca0b1.nnue, openings/trapdoor_2-6_seed4_b2n150.epd). State:
 campaigns/null_search.json. The round after it (--campaign six) has the same instrument and three
-more options that act after the drop. State: campaigns/six_search.json.
+more options that act after the drop. State: campaigns/six_search.json. The round --campaign order
+has the same instrument, for the move ordering and the reductions. State: campaigns/order_search.json.
 
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
@@ -92,7 +93,8 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
-CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None, "null": None, "six": None}   # filled below
+CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None, "null": None, "six": None,
+             "order": None}   # filled below
 
 INSTRUMENT_M8 = {
     "clock": "2+0.02",
@@ -227,12 +229,25 @@ TESTS_SIX = [
     ("RFPSix=150", {"RFPSix": "150"}, ["RFP"]),
 ]
 
+# Move ordering, then stronger reductions (26.12.2026). At depth 15 none of the first three made the
+# tree clearly smaller on two sets of positions (120 from games, tests/fixtures/speed_fens.txt), and
+# LMRSum made it 11 % larger on the second one. LMRMore made it smaller on both; it acts on LMR and
+# FutLMR, and comes last, to be played on top of what passed. The node clock does not see the speed:
+# the three options together cost about 6 % nodes per second (one run on a busy machine).
+TESTS_ORDER = [
+    ("PawnHist", {"PawnHist": "true"}, []),
+    ("ContHist4", {"ContHist4": "true"}, ["ContHist"]),
+    ("LMRSum", {"LMRSum": "true"}, ["LMR"]),
+    ("LMRMore", {"LMRBase": "100", "LMRDiv": "160"}, ["LMR"]),
+]
+
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
 CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M10, TESTS_M10)
 CAMPAIGNS["null"] = (os.path.join(ROOT, "campaigns", "null_search.json"), INSTRUMENT_NULL, TESTS_NULL)
 CAMPAIGNS["six"] = (os.path.join(ROOT, "campaigns", "six_search.json"), INSTRUMENT_NULL, TESTS_SIX)
+CAMPAIGNS["order"] = (os.path.join(ROOT, "campaigns", "order_search.json"), INSTRUMENT_NULL, TESTS_ORDER)
 
 
 def needs_text(needs):

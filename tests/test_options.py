@@ -33,7 +33,10 @@ def main():
             others = [{"true": "false", "false": "true"}[default]] if w[4] == "check" else \
                 [v for v in (w[w.index("min") + 1], w[w.index("max") + 1]) if v != default]
             for v in others:
-                script += [f"setoption name {w[2]} value {v}", "symtest 25 1", "bench"]
+                script += [f"setoption name {w[2]} value {v}"]
+                if w[2] == "ContHist4":   # the short searches of symtest never fill this table
+                    script += ["position startpos", "go depth 13"]
+                script += ["symtest 25 1", "bench"]
                 what.append(f"{w[2]}={v}")
             script += [f"setoption name {w[2]} value {default}"]
         script += ["symtest 25 1", "bench"]

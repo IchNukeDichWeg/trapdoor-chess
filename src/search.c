@@ -111,6 +111,12 @@ static int opt_lmr_tt_capt;  /* quiet moves are reduced a ply more when the TT m
 static int opt_lmr_deep = 1; /* a reduced move that beats the best score by far is searched a ply deeper, by little less deep */
 static int opt_corr_piece;   /* a correction history of each side's pieces */
 static int opt_corr_cont;    /* and one of the last two moves */
+/* Move ordering and reductions (26.12.2026, no match yet). After the drop Trapfish searches 24
+ * plies where v1.4 searches 21, with fewer nodes. Pruning more on its own failed before (Razor,
+ * ProbCut, LMRCapt), so these order the quiet moves better first. */
+static int opt_pawn_hist;    /* a quiet history split by the pawns on the board */
+static int opt_cont_hist4;   /* a continuation history of the move four plies back */
+static int opt_lmr_sum;      /* LMR follows the sum of all quiet histories, in fractions of a ply */
 /* Second audit (docs/hunt2.md): these passed on the node clock, SPRT [0,4] (docs/results.md) */
 static int opt_fail_low_move = 1;  /* a node that fails low leaves the old move in the hash table, and
                                     * the correction history learns there also after a capture */
@@ -211,6 +217,9 @@ static const struct {
     {"LMRDeep", &opt_lmr_deep, 0, 1, "CONFIRMED (M10), acts only with LMR"},
     {"CorrPiece", &opt_corr_piece, 0, 1, "NULL -0.23 (M10), off; acts only with CorrHist"},
     {"CorrCont", &opt_corr_cont, 0, 1, "NULL -0.35 (M10), off; acts only with CorrHist"},
+    {"PawnHist", &opt_pawn_hist, 0, 1, "no match yet, off"},
+    {"ContHist4", &opt_cont_hist4, 0, 1, "no match yet, off; acts only with ContHist"},
+    {"LMRSum", &opt_lmr_sum, 0, 1, "no match yet, off; acts only with LMR, replaces LMRHist and LMRStat when on"},
     {"LMRBase", &opt_lmr_base, 0, 300, "75; 89 from SPSA was NULL in a match of all nine (M10)"},
     {"LMRDiv", &opt_lmr_div, 80, 400, "170; 180 from SPSA was NULL in a match of all nine (M10)"},
     {"SEEQuiet", &opt_see_quiet, 5, 300, "50; 53 from SPSA was NULL in a match of all nine (M10)"},
@@ -237,12 +246,16 @@ static const struct {
 #define NOPTS ((int)(sizeof OPTS / sizeof OPTS[0]))
 
 static int LMR[64][64];
+static int LMR_FINE[64][64];   /* the same in 1/128 ply, for LMRSum */
 
 static void lmr_init(void)
 {
     for (int d = 1; d < 64; d++)
-        for (int m = 1; m < 64; m++)
-            LMR[d][m] = (int)(opt_lmr_base / 100.0 + log((double)d) * log((double)m) / (opt_lmr_div / 100.0));
+        for (int m = 1; m < 64; m++) {
+            double r = opt_lmr_base / 100.0 + log((double)d) * log((double)m) / (opt_lmr_div / 100.0);
+            LMR[d][m] = (int)r;
+            LMR_FINE[d][m] = (int)(r * 128);
+        }
 }
 
 static int opt_default[NOPTS];   /* the compiled values, kept by search_init */
@@ -297,6 +310,7 @@ int search_set_option(const char *name, const char *value)
 #define DELTA_MARGIN (200 * opt_margin_pct / 100)
 static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define IIR_MIN_DEPTH 4
+#define LMR_SUM_PLY 8192   /* LMRSum: so much history is one ply, at most two; a first guess */
 #define PROBCUT_MARGIN 200
 #define PROBCUT_DEPTH 5
 #define SINGULAR_DEPTH 6   /* Pygin uses 7; the 50k-node campaign reaches depth 7-8 */
@@ -338,6 +352,8 @@ static TTSlot *tt;
 static size_t tt_mask;
 static uint8_t tt_gen;   /* counts the searches, changed only between them */
 
+#define PAWN_HIST_SIZE 1024   /* 1.5 MB per thread */
+
 /* one of the MultiPV lines */
 typedef struct {
     int score, depth, len;
@@ -375,6 +391,8 @@ typedef struct {
     int found_len;
     int16_t capt_hist[12][64][6];       /* [piece][to][victim type] */
     int16_t cont_hist[2][12 * 64][12 * 64];  /* [1 or 2 plies back][piece,to][piece,to] */
+    int16_t cont_hist4[12 * 64][12 * 64];    /* ContHist4: the same, 4 plies back */
+    int16_t pawn_hist[PAWN_HIST_SIZE][12 * 64];   /* PawnHist: [pawns][piece,to] */
     int16_t corr_hist[CORR_SIZE];       /* side-to-move relative */
     int16_t corr_piece[2][CORR_SIZE];   /* CorrPiece: [0 own, 1 the other side's] */
     int16_t corr_cont[12 * 64][12 * 64];   /* CorrCont: [piece,to] of the last two moves */
@@ -433,6 +451,8 @@ void search_clear(void)
         memset(S->history, 0, sizeof S->history);
         memset(S->capt_hist, 0, sizeof S->capt_hist);
         memset(S->cont_hist, 0, sizeof S->cont_hist);
+        memset(S->cont_hist4, 0, sizeof S->cont_hist4);
+        memset(S->pawn_hist, 0, sizeof S->pawn_hist);
         memset(S->corr_hist, 0, sizeof S->corr_hist);
         memset(S->corr_piece, 0, sizeof S->corr_piece);
         memset(S->corr_cont, 0, sizeof S->corr_cont);
@@ -512,6 +532,25 @@ static int corr_index(const Pos *p)
                  mix64(opp + 0x632BE59BD9B4E019ULL) ^
                  mix64((uint64_t)p->countdown + 1);
     return (int)(k & (CORR_SIZE - 1));
+}
+
+/* PawnHist: the row of the pawns on the board, from the side to move's view like corr_index */
+static int16_t *pawn_row(Search *S, const Pos *p)
+{
+    uint64_t own = p->pcs[p->side][PAWN], opp = p->pcs[!p->side][PAWN];
+    if (p->side == BLACK) {
+        own = __builtin_bswap64(own);
+        opp = __builtin_bswap64(opp);
+    }
+    uint64_t k = mix64(own ^ 0x9E3779B97F4A7C15ULL) ^ mix64(opp + 0x632BE59BD9B4E019ULL);
+    return S->pawn_hist[k & (PAWN_HIST_SIZE - 1)];
+}
+
+/* ContHist4: the row of the move four plies back, NULL when there is none */
+static inline int16_t *cont4_row(Search *S, int ply)
+{
+    return opt_cont_hist && opt_cont_hist4 && ply >= 3 && S->pcto[ply - 3] >= 0 ?
+           S->cont_hist4[S->pcto[ply - 3]] : NULL;
 }
 
 /* the bucket of one side's pieces without the pawns, mirrored like the pawns above */
@@ -913,9 +952,10 @@ static inline int tiebreak(Move m, int side)
 
 /* sc[i] = the ordering score * TIE_RANGE + the tiebreak, so no two are equal
  * and pick() compares one number */
-static inline __attribute__((always_inline)) void score_moves(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+static inline __attribute__((always_inline)) void score_moves(Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
                         Move ttm, int ply, Bitboard thr)
 {
+    const int16_t *c4 = cont4_row(S, ply), *ph = NULL;
     for (int i = 0; i < n; i++) {
         Move m = ml[i];
         int from = MOVE_FROM(m), to = MOVE_TO(m), v;
@@ -942,6 +982,13 @@ static inline __attribute__((always_inline)) void score_moves(const Search *S, c
                     v += S->cont_hist[0][S->pcto[ply]][pc * 64 + to];
                 if (ply && S->pcto[ply - 1] >= 0)
                     v += S->cont_hist[1][S->pcto[ply - 1]][pc * 64 + to];
+                if (c4)
+                    v += c4[pc * 64 + to];
+            }
+            if (opt_pawn_hist) {
+                if (!ph)
+                    ph = pawn_row(S, p);
+                v += ph[pc * 64 + to];
             }
             if (MOVE_PROMO(m))
                 v -= 1000000;   /* underpromotions last */
@@ -955,14 +1002,17 @@ static inline __attribute__((always_inline)) void score_moves(const Search *S, c
 
 /* score_moves for a list of quiet moves without the TT move: the same scores, with
  * nothing for the CPU to guess per move */
-static inline __attribute__((always_inline)) void score_quiets(const Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
-                         int ply, Bitboard thr)
+static inline __attribute__((always_inline)) void score_quiets_with(Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+                         int ply, Bitboard thr, int more)
 {
     static const int16_t none[768];
     const int *h = S->history[p->side];
     const int16_t *c0 = opt_cont_hist && S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]] : none;
     const int16_t *c1 = opt_cont_hist && ply && S->pcto[ply - 1] >= 0 ?
                         S->cont_hist[1][S->pcto[ply - 1]] : none;
+    const int16_t *c4 = more ? cont4_row(S, ply) : NULL, *ph = more && opt_pawn_hist ? pawn_row(S, p) : none;
+    if (!c4)
+        c4 = none;
     Move k0 = S->killers[ply][0], k1 = S->killers[ply][1];
     Bitboard rim = p->countdown ? RIM : 0;
     int urgent = (START_COUNTDOWN + 1 - p->countdown) * 1000;
@@ -970,11 +1020,23 @@ static inline __attribute__((always_inline)) void score_quiets(const Search *S, 
         Move m = ml[i];
         int from = MOVE_FROM(m), to = MOVE_TO(m), at = p->board[from] * 64 + to;
         int v = h[hist_at(thr, from, to)] + c0[at] + c1[at];
+        if (more)
+            v += c4[at] + ph[at];
         v += rim >> from & ~RIM >> to & 1 ? urgent : 0;
         v = m == k1 ? 7900000 : v;
         v = m == k0 ? 8000000 : v;
         sc[i] = (int64_t)v * TIE_RANGE + tiebreak(m, p->side);
     }
+}
+
+/* two loops, so the engine without the two newer tables does not pay for them */
+static inline void score_quiets(Search *S, const Pos *p, const Move *ml, int64_t *sc, int n,
+                                int ply, Bitboard thr)
+{
+    if (opt_pawn_hist || opt_cont_hist4)
+        score_quiets_with(S, p, ml, sc, n, ply, thr, 1);
+    else
+        score_quiets_with(S, p, ml, sc, n, ply, thr, 0);
 }
 
 #ifndef NDEBUG
@@ -1129,8 +1191,8 @@ const char *search_check(const Pos *p, const Move *ml, int n)
     for (int sq = 0; sq < 64; sq++)
         if ((thr >> sq & 1) != (pos_attackers(p, sq, !p->side, p->all) != 0))
             return "threats is wrong";
-    score_moves(S, p, ml, a, n, 0, 2, thr);   /* at a ply with moves before it */
-    score_quiets(S, p, ml, b, n, 2, thr);
+    score_moves(S, p, ml, a, n, 0, 4, thr);   /* at a ply with four moves before it */
+    score_quiets(S, p, ml, b, n, 4, thr);
     for (int i = 0; i < n; i++) {
         Pos child;
         pos_make(p, ml[i], &child);
@@ -1324,6 +1386,9 @@ static void cont_update(Search *S, const Pos *p, Move m, int ply, int bonus)
         gravity(&S->cont_hist[0][S->pcto[ply]][pc], bonus);
     if (ply && S->pcto[ply - 1] >= 0)
         gravity(&S->cont_hist[1][S->pcto[ply - 1]][pc], bonus);
+    int16_t *c4 = cont4_row(S, ply);
+    if (c4)
+        gravity(&c4[pc], bonus);
 }
 
 static void capt_update(Search *S, const Pos *p, Move m, int bonus)
@@ -1394,6 +1459,8 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                 history_update(S, p->side, opt_threat_hist ? threats(p) : 0, ttm, depth, 1);
                 if (opt_cont_hist)
                     cont_update(S, p, ttm, ply, stat_bonus(depth));
+                if (opt_pawn_hist)
+                    gravity(&pawn_row(S, p)[p->board[MOVE_FROM(ttm)] * 64 + MOVE_TO(ttm)], stat_bonus(depth));
             }
             return tt_score;
         }
@@ -1686,7 +1753,23 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                     R++;
                 if (opt_lmr_tt_capt && ttm && is_capture(p, ttm))
                     R++;
-                if (opt_lmr_stat) {   /* history and both continuation tables */
+                if (opt_lmr_sum) {
+                    int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
+                    const int16_t *c4 = cont4_row(S, ply);
+                    int st = S->history[p->side][hist_at(THR, MOVE_FROM(m), MOVE_TO(m))];
+                    if (opt_cont_hist)
+                        st += (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
+                              (ply && S->pcto[ply - 1] >= 0 ? S->cont_hist[1][S->pcto[ply - 1]][at] : 0) +
+                              (c4 ? c4[at] : 0);
+                    if (opt_pawn_hist)
+                        st += pawn_row(S, p)[at];
+                    int adj = st / (LMR_SUM_PLY / 128);
+                    adj = adj > 256 ? 256 : adj < -256 ? -256 : adj;
+                    int d = depth < 64 ? depth : 63, k = searched < 64 ? searched : 63;
+                    /* the whole plies added above stay; the fraction the table cut off comes back */
+                    int fine = LMR_FINE[d][k] + (R - LMR[d][k]) * 128 - adj;
+                    R = fine > 0 ? fine / 128 : 0;
+                } else if (opt_lmr_stat) {   /* history and both continuation tables */
                     int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
                     int st = S->history[p->side][hist_at(THR, MOVE_FROM(m), MOVE_TO(m))] +
                              (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
@@ -1754,6 +1837,12 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                             cont_update(S, p, m, ply, bonus);
                             for (int q = 0; q < nq - 1; q++)
                                 cont_update(S, p, quiets[q], ply, -bonus);
+                        }
+                        if (opt_pawn_hist) {
+                            int16_t *ph = pawn_row(S, p);
+                            gravity(&ph[p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m)], bonus);
+                            for (int q = 0; q < nq - 1; q++)
+                                gravity(&ph[p->board[MOVE_FROM(quiets[q])] * 64 + MOVE_TO(quiets[q])], -bonus);
                         }
                     }
                     if (opt_capt_hist) {

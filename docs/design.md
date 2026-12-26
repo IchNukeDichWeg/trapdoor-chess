@@ -179,6 +179,9 @@ playing and the test would read as NULL.
 | `Improving` | eval above its value two plies ago: RFP prunes more and futility less; LMR reduces more when not | |
 | `CaptHist` | capture history (piece, target, victim) in capture ordering | |
 | `ContHist` | continuation history, one and two plies back, in quiet ordering | |
+| `PawnHist` | quiet history by the pawns on the board (piece and target square), in quiet ordering (off, no match) | 1,024 rows |
+| `ContHist4` | continuation history four plies back, in quiet ordering (off, no match) | |
+| `LMRSum` | LMR follows the sum of all quiet histories in fractions of a ply, in place of `LMRHist` and `LMRStat` (off, no match) | 8,192 a ply, at most 2 |
 | `CorrHist` | correction history on the pruning eval, bucketed by pawns and countdown | +-64 cp |
 | `ProbCut` | a capture that beats beta + margin at depth - 4 cuts the node (no TT store, as Pygin) | 200 cp, depth >= 5 |
 | `Singular` | extend the TT move when every other move fails below TT score - 2 x depth; multicut | depth >= 6 |
