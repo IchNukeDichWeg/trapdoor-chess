@@ -4,6 +4,9 @@ Play **Trap Door Chess** against the computer and analyse your games. TrapDoorEn
 free and open source, made for the chess.com variant with the shrinking board, and runs on
 your own computer.
 
+It is one of the strongest open source engines for this variant: in direct matches it beat five
+of the six others we tested, and the sixth is only about 7 Elo ahead. [See the matches](#how-strong-is-it).
+
 **[Download for macOS](https://github.com/IchNukeDichWeg/trapdoor-chess/releases/latest)** ·
 [Windows](#windows) · [Linux](#linux-or-from-source) ·
 [Rules](docs/rules.md) · [Match results](docs/results.md)
@@ -100,7 +103,24 @@ TrapDoorEngine is a UCI engine written in C, with no dependencies.
 - **Analysis:** MultiPV, and win, draw and loss chances
 - **Rules:** checked against a second implementation in Python, in 10,000 random games
 
-There is no rating list for this variant, so new versions play against older ones:
+### How strong is it?
+
+There is no rating list for this variant, so on 26.12.2026 v1.4 played direct matches against the
+six other open source engines we could run. Each side had 5 seconds plus 0.05 seconds per move:
+
+| Opponent | Games | Won | Drawn | Lost | Elo of v1.4 against it |
+|----------|-------|-----|-------|------|------------------------|
+| [trapdoor-stockfish](https://github.com/Pawwz85/trapdoor-stockfish) | 400 | 388 | 12 | 0 | +727 +/- 109 |
+| [Trapdoorbot](https://github.com/LouisbasilX/Trapdoorbot) | 400 | 341 | 55 | 4 | +427 +/- 44 |
+| [Fairy-Stockfish Trap Door](https://github.com/Spentine/Fairy-Stockfish-Trap-Door) | 400 | 341 | 55 | 4 | +427 +/- 45 |
+| [trapdoorchess-engine](https://github.com/ninkhang237-svg/trapdoorchess-engine) | 400 | 337 | 59 | 4 | +416 +/- 45 |
+| [awonder676/trapdoor](https://github.com/awonder676/trapdoor) | 400 | 106 | 259 | 35 | +62 +/- 15 |
+| [Trapfish](https://github.com/Marinchoo/Trap-Door-Chess-NNUE) | 2,800 | 377 | 1,993 | 430 | -6.6 +/- 5.5 |
+
+Trapfish is slightly stronger. Its row is a longer second match from other openings. The
+[settings of these matches](docs/results.md#other-open-source-engines-26122026) are in the results.
+
+New versions also play against older ones:
 
 | Change | Elo |
 |--------|-----|

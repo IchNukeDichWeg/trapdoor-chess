@@ -858,3 +858,32 @@ people, and the steps cannot be added up to a rating. The weakest level until v1
 for each move) was about as strong as an error of 100: it lost 53.5% to 46.5% over 200 games.
 An error in every move costs a stronger level a lot, because the engine has to search several
 moves fully: 100,000 positions with 3 lines scored 14.2% in 60 games against the same number with one.
+
+## Other open source engines (26.12.2026)
+
+v1.4 against six other engines for this variant, `tools/match.py` on an Apple M5 Pro: 5 s + 0.05 s,
+one thread and 64 MB hash per engine, 9 games at once, both colours from every opening, a fixed
+number of games. Every engine ran behind a small adapter, v1.4 too. The other engines leave out the promotion of a pawn
+on its own square after the drop (rule 10 in docs/rules.md) or play it differently from chess.com, so
+the adapter translates it for them. trapdoor-stockfish has no promotion on the new last rank at
+all, so the adapter makes a queen there. In a few positions an engine had no legal move of its own
+and the adapter chose one. The adapters and the openings are not in this repository.
+
+| Opponent | Games | W/D/L | Elo | Ptnml |
+|---|---|---|---|---|
+| Trapfish | 400 | 55/278/67 | -10.4 +/- 15.0 | 0 / 44 / 125 / 30 / 1 |
+| awonder676/trapdoor | 400 | 106/259/35 | +62.3 +/- 15.4 | 0 / 12 / 108 / 77 / 3 |
+| ninkhang237-svg/trapdoorchess-engine | 400 | 337/59/4 | +415.6 +/- 44.7 | 0 / 1 / 6 / 52 / 141 |
+| Spentine/Fairy-Stockfish-Trap-Door | 400 | 341/55/4 | +427.3 +/- 45.2 | 0 / 1 / 4 / 52 / 143 |
+| LouisbasilX/Trapdoorbot | 400 | 341/55/4 | +427.3 +/- 44.4 | 0 / 0 / 6 / 51 / 143 |
+| Pawwz85/trapdoor-stockfish | 400 | 388/12/0 | +726.9 +/- 108.9 | 0 / 0 / 0 / 12 / 188 |
+| Trapfish, second match | 2,800 | 377/1,993/430 | -6.6 +/- 5.5 | 6 / 252 / 946 / 181 / 15 |
+
+The first six matches share 200 openings: 96 known ones, 89 from human games and 15 of random
+moves close to the best one. The second match against Trapfish has 1,400 other openings, 5 to 9 random moves that
+are each at most 60 centipawns worse than the best one. In both sets v1.4 sees at most 150
+centipawns for either side with 1,000,000 nodes. The two Trapfish matches are not pooled.
+
+Trapfish crashed in 4 games of the first match and in 3 of the second. They count as wins for
+v1.4, and its last search showed a winning score in all seven. With draws instead, the first match is
+-13.9 +/- 14.8 and the second one -6.9 +/- 5.5. These numbers hold for this time control on this machine only.
