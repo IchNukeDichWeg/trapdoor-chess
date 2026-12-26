@@ -210,7 +210,7 @@ def needs_text(needs):
 def missing(needs, base, defaults):
     """the unmet part of needs, '' when every entry is met"""
     def there(o):
-        return o in base or defaults.get(o) == "true"
+        return base[o] != "false" if o in base else defaults.get(o) == "true"
     miss = [n for n in needs
             if not (any(map(there, n)) if isinstance(n, tuple) else there(n))]
     return needs_text(miss)
