@@ -50,7 +50,8 @@ on both sides. State: campaigns/m10_search.json.
 
 The null-move round (--campaign null) uses the instrument of M10 with the net and the openings
 of v1.4 (nets/b2n_f7bba62ca0b1.nnue, openings/trapdoor_2-6_seed4_b2n150.epd). State:
-campaigns/null_search.json.
+campaigns/null_search.json. The round after it (--campaign six) has the same instrument and three
+more options that act after the drop. State: campaigns/six_search.json.
 
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
@@ -91,7 +92,7 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
-CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None, "null": None}   # filled below
+CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None, "null": None, "six": None}   # filled below
 
 INSTRUMENT_M8 = {
     "clock": "2+0.02",
@@ -217,11 +218,21 @@ TESTS_NULL = [
     ("NullStrict", {"NullStrict": "true"}, ["NullMove", "NullSix"]),
 ]
 
+# Less pruning after the drop (26.12.2026), from the same lost games, with NullSix off. On the 22
+# mistakes the bad move came 30 times of 88; with PawnPush 27, LMPSix=200 31, RFPSix=150 34. That
+# is no more than chance, so only the matches say something.
+TESTS_SIX = [
+    ("PawnPush", {"PawnPush": "true"}, []),
+    ("LMPSix=200", {"LMPSix": "200"}, ["LMP"]),
+    ("RFPSix=150", {"RFPSix": "150"}, ["RFP"]),
+]
+
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
 CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M10, TESTS_M10)
 CAMPAIGNS["null"] = (os.path.join(ROOT, "campaigns", "null_search.json"), INSTRUMENT_NULL, TESTS_NULL)
+CAMPAIGNS["six"] = (os.path.join(ROOT, "campaigns", "six_search.json"), INSTRUMENT_NULL, TESTS_SIX)
 
 
 def needs_text(needs):

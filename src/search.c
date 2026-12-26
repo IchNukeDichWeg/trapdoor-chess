@@ -135,6 +135,10 @@ static int opt_null_min_cd = 5;   /* before the drop, null move only at countdow
 static int opt_null_six;          /* 1: null move after the drop too, as up to v1.4 */
 static int opt_null_verify;       /* a cut needs a second search in which the side has to move */
 static int opt_null_strict;       /* only at expected cut nodes with the eval well above beta */
+/* The next three act only after the drop too, and came from the same lost games (26.12.2026). */
+static int opt_pawn_push;         /* a pawn move to the rank before promotion is not skipped or reduced */
+static int opt_rfp_six = 100;     /* RFP margin after the drop, percent of the one before it */
+static int opt_lmp_six = 100;     /* and the number of quiet moves LMP lets through */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 static int opt_show_wdl;          /* info lines with the chances of a win, draw and loss */
 static int opt_multi_pv = 1;      /* go reports this many root moves, each with its line */
@@ -155,6 +159,9 @@ static const struct {
     {"NullSix", &opt_null_six, 0, 1, "off CONFIRMED (was on up to v1.4); acts only with NullMove"},
     {"NullVerify", &opt_null_verify, 0, 1, "no match, off; acts only with NullMove and NullSix"},
     {"NullStrict", &opt_null_strict, 0, 1, "no match, off; acts only with NullMove and NullSix"},
+    {"PawnPush", &opt_pawn_push, 0, 1, "not measured, off"},
+    {"RFPSix", &opt_rfp_six, 50, 400, "100 = as before the drop; not measured; acts only with RFP"},
+    {"LMPSix", &opt_lmp_six, 50, 400, "100 = as before the drop; not measured; acts only with LMP"},
     {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
     {"Futility", &opt_futility, 0, 1, "CONFIRMED"},
     {"LMP", &opt_lmp, 0, 1, "CONFIRMED"},
@@ -749,13 +756,13 @@ static void tt_store_qs(uint64_t key, int score, Move m, int bound, int ply)
         tt_store(key, score, m, 0, bound, ply);
 }
 
-/* the LMP limit at this depth, INT_MAX when none */
-static inline int lmp_limit(int depth)
+/* the LMP limit at this depth, 1 << 30 when none */
+static inline int lmp_limit(const Pos *p, int depth)
 {
     if (!opt_lmp)
         return 1 << 30;
     if (depth <= 3)
-        return LMP_LIMIT[depth];
+        return LMP_LIMIT[depth] * (p->countdown ? 100 : opt_lmp_six) / 100;
     return opt_lmp_depth && depth <= 8 ? 4 + depth * depth : 1 << 30;
 }
 
@@ -1106,13 +1113,21 @@ const char *search_check(const Pos *p, const Move *ml, int n)
     return NULL;
 }
 
-/* takes the quiet moves without check out of the list; returns the new
- * length. sc may be NULL. */
+/* PawnPush: a pawn move to the rank before promotion, on the 6x6 board */
+static inline int near_promotion(const Pos *p, Move m)
+{
+    return opt_pawn_push && !p->countdown && p->board[MOVE_FROM(m)] % 6 == PAWN &&
+           MOVE_TO(m) >> 3 == (p->side == WHITE ? 5 : 2);
+}
+
+/* takes the quiet moves without check out of the list, but not those of
+ * PawnPush; returns the new length. sc may be NULL. */
 static int only_checks(const Pos *p, const Checks *c, Move *ml, int64_t *sc, int n)
 {
     int k = 0;
     for (int i = 0; i < n; i++)
-        if (is_capture(p, ml[i]) || MOVE_PROMO(ml[i]) || IN_PLACE(ml[i]) || quiet_checks(p, c, ml[i])) {
+        if (is_capture(p, ml[i]) || MOVE_PROMO(ml[i]) || IN_PLACE(ml[i]) || quiet_checks(p, c, ml[i]) ||
+            near_promotion(p, ml[i])) {
             ml[k] = ml[i];
             if (sc)
                 sc[k] = sc[i];
@@ -1402,7 +1417,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         }
         /* not where NullVerify checks a null move: RFP would answer without a move */
         if (opt_rfp && !guard && depth <= RFP_DEPTH && ply >= S->null_ply &&
-            peval - RFP_MARGIN * (depth - improving) >= beta)
+            peval - RFP_MARGIN * (p->countdown ? 100 : opt_rfp_six) / 100 * (depth - improving) >= beta)
             return peval;
         /* a null move takes a ply off the countdown too, so it stays away
          * from the drop (NullMinCD) and never follows another null move */
@@ -1514,9 +1529,9 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                  peval + FUT_MARGIN + FUT_STEP * (depth - 1) + (improving ? RFP_MARGIN / 2 : 0) : INF;
     /* Once this holds it holds for the rest of the node (nquiet and alpha only
      * grow), so every later quiet move without check goes at once. The ones
-     * that check stay, and only SEE prunes them. */
+     * that check stay, and only SEE prunes them. Those of PawnPush stay too. */
 #define CUT_QUIETS (prunes && best > -MATE_BOUND && \
-                    (nquiet >= lmp_limit(depth) || futile <= alpha))
+                    (nquiet >= lmp_limit(p, depth) || futile <= alpha))
     for (int i = 0;; i++) {
         Move m;
         int good_capt = 0;
@@ -1564,6 +1579,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             continue;
         /* a promotion in place is pruned by SEE only, and has no history of its own */
         int quiet = !is_capture(p, m) && !MOVE_PROMO(m) && !IN_PLACE(m);
+        int push = quiet && near_promotion(p, m);
         Pos c;
 
         /* move-loop pruning, once a move has kept us out of a mate */
@@ -1572,13 +1588,13 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
                 quiets_cut = 1;
                 checks = checks_of(p);
                 n = i + 1 + only_checks(p, &checks, ml + i + 1, sc + i + 1, n - i - 1);
-                if (!quiet_checks(p, &checks, m))
+                if (!push && !quiet_checks(p, &checks, m))
                     continue;
             }
             /* a quiet move whose squares nothing attacks cannot lose material, so
              * see_ge (threshold <= 0) holds; the same for a capture that
              * passed see_ge(p, m, 0) above */
-            if (opt_see_prune && depth <= 6 &&
+            if (opt_see_prune && depth <= 6 && !push &&
                 !(quiet ? opt_threat_hist && have_thr &&
                               !((thr >> MOVE_FROM(m) | thr >> MOVE_TO(m)) & 1)
                         : good_capt) &&
@@ -1592,7 +1608,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
         nnue_prefetch(&c);
         int gives_check = c.checkers != 0;
         /* a quiet move the continuation history hates goes at low depth */
-        if (opt_hist_prune && prunes && best > -MATE_BOUND && quiet && !gives_check &&
+        if (opt_hist_prune && prunes && best > -MATE_BOUND && quiet && !push && !gives_check &&
             depth <= 3) {
             int at = p->board[MOVE_FROM(m)] * 64 + MOVE_TO(m);
             int ch = (S->pcto[ply] >= 0 ? S->cont_hist[0][S->pcto[ply]][at] : 0) +
@@ -1600,7 +1616,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             if (ch < -opt_hist_margin * depth)
                 continue;
         }
-        if (opt_fut_lmr && opt_futility && opt_lmr && prunes && best > -MATE_BOUND && quiet &&
+        if (opt_fut_lmr && opt_futility && opt_lmr && prunes && best > -MATE_BOUND && quiet && !push &&
             !gives_check && searched >= 3 && depth >= 2) {
             int ld = depth - 1 - LMR[depth < 64 ? depth : 63][searched < 64 ? searched : 63];
             if (ld <= 4 && peval + FUT_MARGIN + FUT_STEP * (ld > 1 ? ld - 1 : 0) <= alpha)
@@ -1630,7 +1646,7 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             s = -search(S, &c, -beta, -alpha, nd, ply + 1, 0, !pv_node && !cut);
         } else {
             int R = 0;
-            if (opt_lmr && depth >= 3 && searched >= 3 && !in_check && !gives_check &&
+            if (opt_lmr && depth >= 3 && searched >= 3 && !in_check && !gives_check && !push &&
                 (quiet || (IN_PLACE(m) && !is_capture(p, m) && !MOVE_PROMO(m)))) {
                 R = LMR[depth < 64 ? depth : 63][searched < 64 ? searched : 63];
                 if (pv_node && R)
