@@ -229,13 +229,13 @@ TESTS_SIX = [
     ("RFPSix=150", {"RFPSix": "150"}, ["RFP"]),
 ]
 
-# Move ordering, then stronger reductions (26.12.2026). At depth 15 none of the first three made the
+# Move ordering, then stronger reductions (26.12.2026). PawnHist is not here: it was a NULL in the
+# second audit (docs/results.md). At depth 15 neither it nor the first two made the
 # tree clearly smaller on two sets of positions (120 from games, tests/fixtures/speed_fens.txt), and
 # LMRSum made it 11 % larger on the second one. LMRMore made it smaller on both; it acts on LMR and
 # FutLMR, and comes last, to be played on top of what passed. The node clock does not see the speed:
-# the three options together cost about 6 % nodes per second (one run on a busy machine).
+# the first two and PawnHist together cost about 6 % nodes per second (one run on a busy machine).
 TESTS_ORDER = [
-    ("PawnHist", {"PawnHist": "true"}, []),
     ("ContHist4", {"ContHist4": "true"}, ["ContHist"]),
     ("LMRSum", {"LMRSum": "true"}, ["LMR"]),
     ("LMRMore", {"LMRBase": "100", "LMRDiv": "160"}, ["LMR"]),

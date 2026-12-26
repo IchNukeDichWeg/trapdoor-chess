@@ -111,7 +111,8 @@ static int opt_lmr_tt_capt;  /* quiet moves are reduced a ply more when the TT m
 static int opt_lmr_deep = 1; /* a reduced move that beats the best score by far is searched a ply deeper, by little less deep */
 static int opt_corr_piece;   /* a correction history of each side's pieces */
 static int opt_corr_cont;    /* and one of the last two moves */
-/* Move ordering and reductions (26.12.2026, no match yet). After the drop Trapfish searches 24
+/* Move ordering and reductions (26.12.2026). PawnHist had its match in the second audit, a NULL of
+ * +2.33 +/- 2.28 at 10,000 pairs; it is here for LMRSum. The other two have none yet. After the drop Trapfish searches 24
  * plies where v1.4 searches 21, with fewer nodes. Pruning more on its own failed before (Razor,
  * ProbCut, LMRCapt), so these order the quiet moves better first. */
 static int opt_pawn_hist;    /* a quiet history split by the pawns on the board */
@@ -217,7 +218,7 @@ static const struct {
     {"LMRDeep", &opt_lmr_deep, 0, 1, "CONFIRMED (M10), acts only with LMR"},
     {"CorrPiece", &opt_corr_piece, 0, 1, "NULL -0.23 (M10), off; acts only with CorrHist"},
     {"CorrCont", &opt_corr_cont, 0, 1, "NULL -0.35 (M10), off; acts only with CorrHist"},
-    {"PawnHist", &opt_pawn_hist, 0, 1, "no match yet, off"},
+    {"PawnHist", &opt_pawn_hist, 0, 1, "NULL +2.33 at 10,000 pairs (second audit), off"},
     {"ContHist4", &opt_cont_hist4, 0, 1, "no match yet, off; acts only with ContHist"},
     {"LMRSum", &opt_lmr_sum, 0, 1, "no match yet, off; acts only with LMR, replaces LMRHist and LMRStat when on"},
     {"LMRBase", &opt_lmr_base, 0, 300, "75; 89 from SPSA was NULL in a match of all nine (M10)"},
