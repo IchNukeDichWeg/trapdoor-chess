@@ -9,6 +9,7 @@
 #   make pgo        profile-guided build (bench and a net) -> build/trapdoor-pgo (clang only)
 #   make dist       the macOS release file, for Apple Silicon and Intel -> build/*.tar.gz
 #   make texel      the eval tuner (tools/texel.c)         -> build/texel
+#   make relabel    new labels and tree positions (tools/relabel.c) -> build/relabel
 #   make nnuedata   training positions for tools/train.py   -> build/libnnuedata.so
 #   make test       every correctness suite; run before each commit
 #                   (add each new suite under tests/ to this target)
@@ -49,7 +50,7 @@ else
   PROFDATA := llvm-profdata
 endif
 
-.PHONY: all dist release portable debug sanitize race plain pgo texel nnuedata test test-full test-avx2 clean no-src
+.PHONY: all dist release portable debug sanitize race plain pgo texel relabel nnuedata test test-full test-avx2 clean no-src
 
 all: release
 
@@ -112,6 +113,11 @@ texel: $(BUILD)/texel
 $(BUILD)/texel: tools/texel.c $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
 	$(CC) $(WARN) $(OPT) $(NATIVE) -o $@ tools/texel.c $(filter-out src/main.c,$(SRCS)) $(NETOBJ) $(LDLIBS)
 
+relabel: $(BUILD)/relabel
+
+$(BUILD)/relabel: tools/relabel.c $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
+	$(CC) $(WARN) $(OPT) $(NATIVE) -DTREE_HOOK -o $@ tools/relabel.c $(filter-out src/main.c,$(SRCS)) $(NETOBJ) $(LDLIBS)
+
 nnuedata: $(BUILD)/libnnuedata.so
 
 $(BUILD)/libnnuedata.so: tools/nnuedata.c $(SRCS) $(HDRS) $(NETDEP) | $(BUILD)
@@ -150,7 +156,7 @@ test-avx2: no-src $(BUILD)/trapdoor | $(BUILD)
 		$(PYTHON) tests/test_bench.py $(BUILD)/trapdoor-avx2; \
 	else echo "avx2: skipped, this needs an arm64 Mac with Rosetta"; fi
 
-test: release debug sanitize race plain texel nnuedata
+test: release debug sanitize race plain texel relabel nnuedata
 	$(PYTHON) oracle/test_trapdoor.py
 	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
@@ -171,7 +177,7 @@ test: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
-	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
+	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so $(BUILD)/relabel
 	$(PYTHON) tests/test_records.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_netfile.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_runner.py $(BUILD)/trapdoor
@@ -190,7 +196,7 @@ test: release debug sanitize race plain texel nnuedata
 
 # Everything in test, longer: the oracle's --full mode, full-depth perft and
 # divide on the debug build, 50,000 fuzz games.
-test-full: release debug sanitize race plain texel nnuedata
+test-full: release debug sanitize race plain texel relabel nnuedata
 	$(PYTHON) oracle/test_trapdoor.py --full
 	$(PYTHON) tools/sprt.py --selftest
 	for b in $(TEST_BUILDS); do $(PYTHON) tests/test_fen.py $$b || exit 1; done
@@ -211,7 +217,7 @@ test-full: release debug sanitize race plain texel nnuedata
 	$(PYTHON) tests/test_datagen.py $(TEST_BUILDS)
 	$(PYTHON) tests/test_texel.py $(BUILD)/trapdoor $(BUILD)/texel
 	$(PYTHON) tests/test_nnue.py $(TEST_BUILDS) $(BUILD)/trapdoor-plain
-	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so
+	$(PYTHON) tests/test_traindata.py $(BUILD)/trapdoor $(BUILD)/libnnuedata.so $(BUILD)/relabel
 	$(PYTHON) tests/test_records.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_netfile.py $(BUILD)/trapdoor
 	$(PYTHON) tests/test_runner.py $(BUILD)/trapdoor

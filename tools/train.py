@@ -14,7 +14,9 @@ run   trains. runs/NAME/ gets last.pt after every epoch, the loss curve and
       finished epoch. At the end the best weights are written to
       nets/NAME_HASH.nnue and checked: the engine's score must match the
       float model.
-compare  prints the validation loss of nets and of the hand-written eval.
+compare  prints the validation loss of nets and of the hand-written eval. The target must
+      be the same for all of them. --results takes only the results of the games instead, so
+      it also ranks nets that were trained with another --td, --reach or --far.
 
 Loss: the squared difference of two win rates, sigmoid(score / K) and the
 target. K is --k. The target blends the search score and the game result; --reach is
@@ -69,7 +71,7 @@ def library():
         sys.exit(f"{LIB} is missing: run make nnuedata")
     lib = ctypes.CDLL(LIB)
     p, i, f, s = ctypes.c_void_p, ctypes.c_int, ctypes.c_float, ctypes.c_char_p
-    lib.nd_pack.argtypes, lib.nd_pack.restype = [s, s, s, p], s
+    lib.nd_pack.argtypes, lib.nd_pack.restype = [s, s, s, p, ctypes.c_double], s
     lib.nd_eval.argtypes, lib.nd_eval.restype = [s, p, p, i, p], s
     lib.nd_batch.argtypes, lib.nd_batch.restype = [p, p, i, p, f, f, p, p, p, p, p], None
     lib.nd_groups.argtypes, lib.nd_groups.restype = [p, p, i, p], None
@@ -138,6 +140,8 @@ class Progress:
 # ---- pack ----------------------------------------------------------------
 
 def cmd_pack(a):
+    if not 0 <= a.td < 1:
+        sys.exit("--td is a share, from 0 to under 1")
     files = []
     for d in a.data:
         there = sorted(glob.glob(os.path.join(d, "shard_*.tdd")))
@@ -157,7 +161,7 @@ def cmd_pack(a):
     counts = np.zeros(len(SKIPPED), dtype=np.uint64)
     bar = Progress("pack: files", len(files))
     for n, path in enumerate(files, 1):
-        why = lib.nd_pack(path.encode(), parts[0].encode(), parts[1].encode(), counts.ctypes.data)
+        why = lib.nd_pack(path.encode(), parts[0].encode(), parts[1].encode(), counts.ctypes.data, a.td)
         if why:
             sys.exit(f"\n{path}: {why.decode()}")
         bar.show(n)
@@ -174,9 +178,8 @@ def cmd_pack(a):
     for part, o in zip(parts, outs):
         os.rename(part, o)
     with open(a.pack + ".json.part", "w") as f:
-        json.dump({"format": PACK_FORMAT, "from": [os.path.basename(os.path.normpath(d))
-                                                   for d in a.data], "counts": got, "sha256": digest.hexdigest()},
-                  f, indent=1)
+        json.dump({"format": PACK_FORMAT, "from": [os.path.basename(os.path.normpath(d)) for d in a.data],
+                   "td": a.td, "counts": got, "sha256": digest.hexdigest()}, f, indent=1)
     os.replace(a.pack + ".json.part", a.pack + ".json")
     for k, v in got.items():
         print(f"  {k:22s} {v:13,}")
@@ -609,7 +612,41 @@ def report(lib, a, raw, nets):
         print(f"  {name:34s}" + "".join(f"{err[m].mean():16.3f}" for _, m in phases))
 
 
+def by_results(lib, a, raw, nets):
+    """Which net tells the results of held-out games best? Each net gets its own K in each of the
+    14 groups, so neither the size of its centipawns nor its training target counts. The error
+    margin comes from 200 blocks of neighbouring positions, because the positions of a game
+    share its result. The first net is the one the others are compared with."""
+    idx = np.arange(len(raw) // SAMPLE_BYTES)[::max(1, len(raw) // SAMPLE_BYTES // VAL_LIMIT)]
+    rows = raw.reshape(-1, SAMPLE_BYTES)[idx]
+    keep = (rows[:, 30] == 0) & ~doomed(raw, idx)
+    idx, rows = idx[keep], rows[keep]
+    if len(idx) < 20_000:       # 100 for each block, more than most games have
+        sys.exit("--results needs at least 20,000 positions with a game result in the validation part")
+    group, result, widths = np.empty(len(idx), dtype=np.int32), rows[:, 29] / 2, np.geomspace(40, 1500, 80)
+    lib.nd_groups(raw.ctypes.data, idx.ctypes.data, len(idx), group.ctypes.data)
+    block, first = np.arange(len(idx)) * 200 // len(idx), None
+    size = np.bincount(block)
+    print(f"distance from the results of {len(idx):,} held-out positions x 1000, best K per group, lower is better")
+    for path in nets:
+        score = engine_scores(lib, path, raw, idx).astype(np.float64)
+        err = np.empty(len(idx))
+        for g in range(GROUPS):
+            m = np.flatnonzero(group == g)
+            if len(m):
+                err[m] = min(((1 / (1 + np.exp(-score[m] / w)) - result[m]) ** 2 for w in widths), key=np.mean)
+        first = err if first is None else first
+        d = np.bincount(block, 1000 * (err - first)) / size
+        name = os.path.basename(path) if path else "hand-written eval"
+        print(f"  {name:34s}{1000 * err.mean():9.3f}  {d.mean():+7.3f} +/- {1.96 * d.std(ddof=1) / len(d) ** 0.5:.3f}")
+
+
 def cmd_compare(a):
+    if a.results:
+        if a.calibrate:
+            sys.exit("--results fits its own K, without --calibrate")
+        _, val, _ = open_pack(a.pack)
+        return by_results(library(), a, val, a.nets or [None])
     lib = library()
     train, val, _ = open_pack(a.pack)
     if a.calibrate:
@@ -624,6 +661,8 @@ def main():
     s = sub.add_parser("pack")
     s.add_argument("data", nargs="+", help="directories of tools/datagen.py")
     s.add_argument("pack", help="the output, without an ending")
+    s.add_argument("--td", type=float, default=0, help="the share of the later scores of the game in every score "
+                   "(0 = none; 0.7 was nearest to deep searches). Wants run --reach 0.95 --far 0.95")
     s.set_defaults(f=cmd_pack)
     s = sub.add_parser("run")
     s.add_argument("pack")
@@ -649,6 +688,8 @@ def main():
     c = sub.add_parser("compare")
     c.add_argument("pack")
     c.add_argument("nets", nargs="*")
+    c.add_argument("--results", action="store_true",
+                   help="against the game results only, with the best K for each net: ranks nets of different targets")
     c.set_defaults(f=cmd_compare)
     for s in (s, c):
         s.add_argument("--reach", type=float, default=0.75)

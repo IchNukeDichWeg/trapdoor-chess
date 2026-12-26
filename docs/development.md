@@ -82,5 +82,8 @@ python3 tools/train.py pack data/v3 data/v3.pack
 python3 tools/train.py run data/v3.pack --name v3
 ```
 
+`pack --td` mixes the later scores of a game into each score, and `tools/relabel.py` makes
+training positions from inside the search. [plan_net.md](plan_net.md) has the commands.
+
 The new net lands in `nets/` with its hash in the name. `EvalFile` loads it for a
 match. To build it in, change `NET` in the `Makefile`.

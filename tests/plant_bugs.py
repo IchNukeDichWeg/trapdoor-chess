@@ -377,7 +377,7 @@ def check(build):
     res["data"] = res["data"] or run([PY, f"{T}/test_records.py", rel])[0] != 0
     res["net"] = (run([PY, f"{T}/test_nnue.py", rel, dbg])[0] != 0 or
                   run([PY, f"{T}/test_traindata.py", rel,
-                       os.path.join(build, "libnnuedata.so")])[0] != 0)
+                       os.path.join(build, "libnnuedata.so"), os.path.join(build, "relabel")])[0] != 0)
     res["threads"] = run([PY, f"{T}/test_threads.py", rel, dbg,
                           os.path.join(build, "trapdoor-race")])[0] != 0
     res["go"] = run([PY, f"{T}/test_go.py", rel])[0] != 0
@@ -396,7 +396,7 @@ def build(scratch, tag, plant=None):
     os.makedirs(os.path.join(d, "tools"))
     shutil.copytree(os.path.join(ROOT, "nets"), os.path.join(d, "nets"),
                     ignore=lambda _, names: [n for n in names if n != os.path.basename(NET)])
-    for tool in ("texel.c", "nnuedata.c"):
+    for tool in ("texel.c", "nnuedata.c", "relabel.c"):
         shutil.copy(os.path.join(ROOT, "tools", tool), os.path.join(d, "tools"))
     if plant:
         name, fname, old, new = plant
@@ -406,7 +406,7 @@ def build(scratch, tag, plant=None):
             print(f"  plant failed, pattern count {text.count(old)}: {name}")
             sys.exit(2)
         open(path, "w").write(text.replace(old, new))
-    rc, out = run(["make", "-s", "-C", d, "release", "debug", "race", "texel", "nnuedata"])
+    rc, out = run(["make", "-s", "-C", d, "release", "debug", "race", "texel", "relabel", "nnuedata"])
     if rc:
         print(f"  build failed: {tag}\n{out}")
         sys.exit(2)

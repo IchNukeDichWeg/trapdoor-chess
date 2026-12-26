@@ -148,14 +148,46 @@ static int sort_record(const Record *r)
     return N_TRAIN;
 }
 
-/* Adds one data file. Returns NULL, or what is wrong with it. */
+/* The scores of rec[i..end), one game, with the later scores of the game mixed in: the win
+ * rate of a position is (1 - td) of its own search and td of the same number one ply later,
+ * seen from the other side. A random move breaks the chain, because the later scores do not belong to
+ * the position before it, and a score beyond TD_TOP stays
+ * as it is. The result is in centipawns again, so the file format does not change. */
+#define TD_K 200.0
+#define TD_TOP 3000
+#define PLY(r) (2 * (r)->fullmove + REC_SIDE(r))
+static void mix_scores(const Record *rec, size_t i, size_t end, double td, int16_t *score)
+{
+    double v = -1;                          /* -1 = no later score */
+    for (size_t k = end; k-- > i;) {
+        const Record *r = &rec[k];
+        score[k] = r->score;
+        /* `relabel games` leaves positions out: only the very next ply may be mixed in */
+        if (k + 1 < end && PLY(&rec[k + 1]) != PLY(r) + 1)
+            v = -1;
+        if (r->extra & REC_RANDOM || !r->depth) {
+            v = -1;
+            continue;
+        }
+        double own = 1 / (1 + exp(-r->score / TD_K));
+        v = v < 0 ? own : (1 - td) * own + td * (1 - v);
+        if (abs(r->score) < TD_TOP) {
+            double cp = TD_K * log(v / (1 - v));
+            score[k] = (int16_t)lround(cp > TD_TOP ? TD_TOP : cp < -TD_TOP ? -TD_TOP : cp);
+        }
+    }
+}
+
+/* Adds one data file. td: see mix_scores, 0 = every score as it was searched. Returns NULL,
+ * or what is wrong with it. */
 const char *nd_pack(const char *path, const char *train_path, const char *val_path,
-                    uint64_t *counts)
+                    uint64_t *counts, double td)
 {
     const char *why = NULL;
     FILE *f = fopen(path, "rb"), *out[2] = {fopen(train_path, "ab"), fopen(val_path, "ab")};
     Record *rec = NULL;
     Sample *sample = NULL;
+    int16_t *score = NULL;
     size_t n = 0;
     uint32_t head[2];
     char magic[8];
@@ -171,9 +203,10 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
         n = (size_t)size / sizeof(Record);
         rec = malloc(n * sizeof *rec + 1);
         sample = malloc(n * sizeof *sample + 1);
+        score = malloc(n * sizeof *score + 1);
         if (size % (long)sizeof(Record))
             why = "a cut-off record";
-        else if (!rec || !sample || fread(rec, sizeof *rec, n, f) != n)
+        else if (!rec || !sample || !score || fread(rec, sizeof *rec, n, f) != n)
             why = "cannot read the records";
     }
     for (size_t i = 0, end; !why && i < n; i = end) {
@@ -185,6 +218,8 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
                 start = key = position_key(&rec[end]);
             key = mix(key, (uint64_t)rec_move(&rec[end]) << 16 | (uint16_t)rec[end].score);
         }
+        if (!key)       /* only REC_RANDOM records: the tree positions of tools/relabel.c */
+            start = key = mix(position_key(&rec[i]), 13);
         counts[N_READ] += end - i;
         counts[N_GAMES]++;
         int fresh = first_time(key);
@@ -195,6 +230,7 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
         if (fresh != 1)
             continue;
         int val = mix(start, 7) % VAL_GAMES == 0;
+        mix_scores(rec, i, end, td, score);
         size_t m = 0;
         for (size_t k = i; k < end; k++) {
             const Record *r = &rec[k];
@@ -220,7 +256,7 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
             memset(s, 0, sizeof *s);
             s->occ = r->occ;
             memcpy(s->pieces, r->pieces, 16);
-            s->score = r->score;
+            s->score = td > 0 ? score[k] : r->score;
             s->countdown = r->countdown;
             s->depth = r->depth;
             s->side = REC_SIDE(r);
@@ -238,6 +274,7 @@ const char *nd_pack(const char *path, const char *train_path, const char *val_pa
         fclose(f);
     free(rec);
     free(sample);
+    free(score);
     return why;
 }
 

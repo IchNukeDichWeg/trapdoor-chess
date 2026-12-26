@@ -44,12 +44,44 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 
 | | Step | Time | Goes on when |
 |---|---|---|---|
-| 1 | Bring the tools in: `compare --results` (N-101), `pack --td` (N-103), `relabel tree` (N-104). The patches are written and apply | no computing | the tests pass |
+| 1 | Done on 27.12.2026: `compare --results` (N-101), `pack --td` (N-103), `tools/relabel.py tree` (N-104) | no computing | the tests pass |
 | 2 | Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
 | 3 | Positions from the search: 5.9M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
 | 4 | A match of the best net against `b2n`, node clock, SPRT [0, 4] | up to 42 min | it accepts |
 | 5 | The full round with what worked: new games, and 60M labels from the search | 5.5 h for the labels, and the games | a match accepts, then one on a real clock |
 | 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
+
+The commands, with round 3 and the state of `b2n` unpacked first:
+
+```bash
+make nnuedata relabel
+tar -xf data/box_2312/data/b3.tar.zst -C data
+tar -xzf data/box_2312/final_2312.tgz --strip-components 1 trapdoor-chess/runs/b2n/last.pt
+```
+
+Step 2. `b3lo` has the smaller share of the result alone, `b3td` the later scores too:
+
+```bash
+python3 tools/train.py pack data/b3 data/b3.pack
+python3 tools/train.py pack data/b3 data/b3td.pack --td 0.7
+python3 tools/train.py run data/b3.pack --name b3lo --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6 --reach 0.95 --far 0.95
+python3 tools/train.py run data/b3td.pack --name b3td --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6 --reach 0.95 --far 0.95
+python3 tools/train.py compare data/b3.pack --results data/box_2312/b3n_bd500d2f4a54.nnue nets/b3lo_HASH.nnue nets/b3td_HASH.nnue
+```
+
+Step 3, with the training target of `b3n`, so that only the positions differ:
+
+```bash
+python3 tools/relabel.py tree data/b3 data/t3
+python3 tools/train.py pack data/t3 data/t3.pack
+python3 tools/train.py pack data/b3 data/t3 data/b3t.pack
+python3 tools/train.py run data/b3t.pack --name b3t --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6
+python3 tools/train.py compare data/t3.pack data/box_2312/b3n_bd500d2f4a54.nnue nets/b3t_HASH.nnue
+python3 tools/train.py compare data/b3.pack --results data/box_2312/b3n_bd500d2f4a54.nnue nets/b3t_HASH.nnue
+```
+
+About 1 in 50 of the searched positions comes from a validation game of round 3. They carry scores of
+searches and no results, so `--results` stays fair enough for this test.
 
 If steps 2 and 3 both fail, no night of computing is spent on step 5, and step 6 comes next. After a new
 net the win, draw and loss model has to be fitted again (`tools/wdl.py`).

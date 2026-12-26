@@ -1228,12 +1228,19 @@ static int only_checks(const Pos *p, const Checks *c, Move *ml, int64_t *sc, int
     return k;
 }
 
+#ifdef TREE_HOOK
+void tree_hook(const Pos *p);
+#endif
+
 /* eval(), 0 for a bare king against two knights, and with ClockEval less of it the longer nothing was taken or
  * pushed. Not inside eval(): the net's table of scores does not know the clock. */
 static inline int eval_clock(Search *S, const Pos *p, int ply)
 {
     if (dead_knights(p))
         return 0;
+#ifdef TREE_HOOK        /* tools/relabel.c only */
+    tree_hook(p);
+#endif
     int v = eval(p, &S->nn, ply);
     if (opt_clock_eval && !p->countdown)
         v = v * (200 - (p->halfmove < 100 ? p->halfmove : 100)) / 200;
