@@ -48,6 +48,10 @@ reach (M9 stopped early, because its confirmed options became the defaults and t
 another engine), for RepRoot and for five ideas from other engines (LMRCut and after). "both" in an instrument names options that one test sets
 on both sides. State: campaigns/m10_search.json.
 
+The null-move round (--campaign null) uses the instrument of M10 with the net and the openings
+of v1.4 (nets/b2n_f7bba62ca0b1.nnue, openings/trapdoor_2-6_seed4_b2n150.epd). State:
+campaigns/null_search.json.
+
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
 missing node count is not recorded and stops the campaign, because a crash in one
@@ -87,7 +91,7 @@ INSTRUMENT = {
     "max_pairs": 20000,
 }
 
-CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None}   # filled below
+CAMPAIGNS = {"m4": None, "m8": None, "m9": None, "m10": None, "null": None}   # filled below
 
 INSTRUMENT_M8 = {
     "clock": "2+0.02",
@@ -197,10 +201,27 @@ TESTS_M10 = [
     ("LMRDeep", {"LMRDeep": "true"}, ["LMR"]),
 ]
 
+INSTRUMENT_NULL = {
+    **INSTRUMENT_M9,
+    "net": "nets/b2n_f7bba62ca0b1.nnue",
+    "openings": "openings/trapdoor_2-6_seed4_b2n150.epd",
+}
+
+# Null move after the drop (26.12.2026). In lost games against Trapfish it hid moves that win
+# because the other side has nothing useful left. On 22 such mistakes the bad move came 43
+# times of 88; with NullSix off 30, NullVerify 44, NullStrict 43. NullSix off goes first: if it
+# passes, the other two have nothing left to act on and are skipped.
+TESTS_NULL = [
+    ("NullSix=false", {"NullSix": "false"}, ["NullMove"]),
+    ("NullVerify", {"NullVerify": "true"}, ["NullMove", "NullSix"]),
+    ("NullStrict", {"NullStrict": "true"}, ["NullMove", "NullSix"]),
+]
+
 CAMPAIGNS["m4"] = (STATE, INSTRUMENT, TESTS)
 CAMPAIGNS["m8"] = (os.path.join(ROOT, "campaigns", "m8_search.json"), INSTRUMENT_M8, TESTS_M8)
 CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT_M9, TESTS_M9)
 CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M10, TESTS_M10)
+CAMPAIGNS["null"] = (os.path.join(ROOT, "campaigns", "null_search.json"), INSTRUMENT_NULL, TESTS_NULL)
 
 
 def needs_text(needs):

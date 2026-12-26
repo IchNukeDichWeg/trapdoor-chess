@@ -125,6 +125,14 @@ static int opt_see_quiet = 50, opt_see_capt = 100, opt_hist_margin = 1500, opt_s
  * with the hand eval; with the net 80 % beats 100, 125 is rejected and 65 is a NULL against 80 (M9) */
 static int opt_margin_pct = 80;
 static int opt_null_min_cd = 5;   /* null move only at countdown 0 or >= this */
+/* Null move assumes that passing is never better than the best move. On the 6x6 board a side
+ * can run out of useful moves, and a free move then hides the loss: on 22 known mistakes after
+ * the drop the engine played the bad move 43 times of 88 with null move and 30 without it
+ * there (NullSix off). NullVerify gave 44 and NullStrict 43, so no change (26.12.2026,
+ * positions picked from lost games, no match yet). All three act only after the drop. */
+static int opt_null_six = 1;      /* 0: no null move after the drop */
+static int opt_null_verify;       /* a cut needs a second search in which the side has to move */
+static int opt_null_strict;       /* only at expected cut nodes with the eval well above beta */
 static int opt_guard_cd = 1;      /* no futility-type pruning at countdown 1..this */
 static int opt_show_wdl;          /* info lines with the chances of a win, draw and loss */
 static int opt_multi_pv = 1;      /* go reports this many root moves, each with its line */
@@ -142,6 +150,9 @@ static const struct {
     {"CheckExt", &opt_check_ext, 0, 1, "REJECTED, NULL -0.06 again in M8"},
     {"NullMove", &opt_null, 0, 1, "CONFIRMED"},
     {"NullMinCD", &opt_null_min_cd, 2, 25, "5 per PROMPT 5.2; 3 REJECTED"},
+    {"NullSix", &opt_null_six, 0, 1, "on = as before; off is not measured; acts only with NullMove"},
+    {"NullVerify", &opt_null_verify, 0, 1, "not measured, off; acts only with NullMove and NullSix"},
+    {"NullStrict", &opt_null_strict, 0, 1, "not measured, off; acts only with NullMove and NullSix"},
     {"RFP", &opt_rfp, 0, 1, "CONFIRMED"},
     {"Futility", &opt_futility, 0, 1, "CONFIRMED"},
     {"LMP", &opt_lmp, 0, 1, "CONFIRMED"},
@@ -285,6 +296,8 @@ static const int LMP_LIMIT[4] = {0, 6, 10, 14};
 #define CORR_GRAIN 32
 #define CORR_MAX (512 * CORR_GRAIN)
 
+/* NullStrict: the idea of Stockfish 17.1's condition, not tuned here */
+#define NULL_STRICT(depth) ((depth) < 20 ? 100 - 5 * (depth) : 0)
 #define NULL_MARK (-2)   /* pcto[] of a null move */
 #define DEFAULT_MOVETIME 1000   /* ms, for a go with no limit at all */
 #define MAX_KEYS (4096 + MAX_PLY + 8)
@@ -327,6 +340,7 @@ typedef struct {
     uint64_t others;           /* nodes of the other threads, a moment ago */
     double t0, soft, hard;
     int use_time, stop;
+    int null_ply;              /* NullVerify: no null move and no RFP above this ply */
     int clock;                 /* the time comes from a clock, not movetime */
     const _Atomic uint64_t *asked;   /* Limits.stopped */
     uint64_t go_id;                  /* Limits.id */
@@ -1384,14 +1398,17 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             if (s <= alpha)
                 return s;
         }
-        if (opt_rfp && !guard && depth <= RFP_DEPTH &&
+        /* not where NullVerify checks a null move: RFP would answer without a move */
+        if (opt_rfp && !guard && depth <= RFP_DEPTH && ply >= S->null_ply &&
             peval - RFP_MARGIN * (depth - improving) >= beta)
             return peval;
         /* a null move takes a ply off the countdown too, so it stays away
          * from the drop (NullMinCD) and never follows another null move */
         if (opt_null && depth >= 3 && peval >= beta && has_non_pawn(p) &&
-            S->pcto[ply] != NULL_MARK &&
-            (p->countdown == 0 || p->countdown >= opt_null_min_cd)) {
+            S->pcto[ply] != NULL_MARK && ply >= S->null_ply &&
+            (p->countdown == 0 || p->countdown >= opt_null_min_cd) &&
+            (p->countdown || (opt_null_six &&
+                             (!opt_null_strict || (cut && peval >= beta + NULL_STRICT(depth)))))) {
             int over = (peval - beta) / 200;
             int R = opt_null_r ? 3 + depth / 3 + (over < 3 ? over : 3) : 2 + depth / 6;
             Pos c;
@@ -1403,8 +1420,21 @@ static int search(Search *S, const Pos *p, int alpha, int beta, int depth, int p
             S->nkeys--;
             if (S->stop)
                 return 0;
-            if (s >= beta)
-                return s >= MATE_BOUND ? beta : s;   /* never trust a null mate */
+            if (s >= beta) {
+                s = s >= MATE_BOUND ? beta : s;   /* never trust a null mate */
+                if (!opt_null_verify || p->countdown || S->null_ply)
+                    return s;
+                /* the same node again, less deep and with a move to make; no null move in
+                 * the first three quarters of it, or the next one would hide the same loss */
+                int vd = depth - 1 - R > 1 ? depth - 1 - R : 1;
+                S->null_ply = ply + 1 + 3 * vd / 4;
+                int v = search(S, p, beta - 1, beta, vd, ply, 0, 0);
+                S->null_ply = 0;
+                if (S->stop)
+                    return 0;
+                if (v >= beta)
+                    return s;
+            }
         }
         if (opt_probcut && !guard && depth >= PROBCUT_DEPTH &&
             beta + PROBCUT_MARGIN < MATE_BOUND) {
