@@ -72,7 +72,9 @@ def main():
                     failed.append(n)
     for n in failed:
         print(f"\n--- {cmds[n]}")
-        print("".join(open(os.path.join(logs, f"{n:02d}.log")).readlines()[-25:]))
+        lines = open(os.path.join(logs, f"{n:02d}.log")).readlines()
+        # the end, and before it every failed check of a long suite: on GitHub this is all there is
+        print("".join([l for l in lines[:-25] if "FAIL" in l] + lines[-25:]))
     print(f"run_tests: {f'{len(failed)} FAILED' if failed else f'all {len(items)} suites pass'}, "
           f"{time.time() - t0:.0f} s")
     sys.exit(bool(failed))
