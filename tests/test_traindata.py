@@ -25,6 +25,7 @@ implementation in this file:
 """
 
 import contextlib
+import glob
 import io
 import math
 import os
@@ -293,6 +294,11 @@ def main():
         check(n > 500 and max(map(len, tree)) == 16 and known < n / 2 and
               all(r[11] & 1 and r[10] and r[4] for g in tree for r in g),
               f"relabel tree: {n} positions of {len(tree)} searches, {known} of them from the games")
+        early = records(shard)      # their countdown is field 6
+        before = tool("tree", os.path.join(tmp, "t5"), 5, 40, 2000, 16, 300, "before")
+        cds = [r[6] for g in records(os.path.join(tmp, "t5")) for r in g]
+        check(any(not r[6] for g in early for r in g) and any(not r[6] for g in tree for r in g) and
+              before != one and len(cds) > 200 and min(cds) > 0, f"relabel tree before: {len(cds)} positions, all before the drop")
         # every label is a search from an empty table, so the engine repeats it
         some = [r for g in tree for r in g if not r[6] and r[8] < 0][::9]
         script = "".join(f"ucinewgame\nposition fen {fen_of(board_of(*r[:2]), r[7] & 1, 0).replace(' 0 13', f' {r[9]} 40')}\n"
@@ -338,6 +344,12 @@ def main():
         check(r.returncode == 1 and "Traceback" not in r.stderr, "relabel.py fails when its program does not start")
         os.remove(os.path.join(data, "shard_00000.tdd"))     # another first shard, the same name
         check(driver("--nodes", "300").returncode == 1, "relabel.py refuses other data under the same name")
+        r = [subprocess.run([sys.executable, os.path.join(ROOT, "tools", "relabel.py"), what, data, os.path.join(tmp, "early"),
+                             "--program", relabel, "--workers", "2", "--every", "40", "--root-nodes", "2000", "--samples", "4",
+                             "--nodes", "300", "--shards", "1", *more], capture_output=True, text=True, timeout=300).returncode
+             for what, more in (("games", ["--before"]), ("tree", ["--before"]), ("tree", []))]
+        cds = [r[6] for f in glob.glob(os.path.join(tmp, "early", "shard_*.tdd")) for g in records(f) for r in g]
+        check(r == [1, 0, 1] and cds and min(cds) > 0, "relabel.py --before, for tree only and not mixed with the rest")
 
         # --results
         def table(*nets):

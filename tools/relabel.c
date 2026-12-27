@@ -3,7 +3,7 @@
  * tools/relabel.py runs it on whole directories, with a progress line.
  *
  *   build/relabel games IN.tdd OUT.tdd NODES
- *   build/relabel tree IN.tdd OUT.tdd SEED EVERY ROOT_NODES SAMPLES NODES
+ *   build/relabel tree IN.tdd OUT.tdd SEED EVERY ROOT_NODES SAMPLES NODES [before]
  *
  * Both write a data file (src/data.h) that tools/train.py packs like any other. The
  * net built into the engine gives the labels. OUT is never overwritten.
@@ -19,7 +19,8 @@
  * position in EVERY of IN is searched with ROOT_NODES nodes, SAMPLES of the
  * positions it evaluated are kept at random, and each is searched from an empty table
  * with NODES nodes. They are records with REC_RANDOM: no result belongs to them. A
- * countdown of 1 to 12 at the root counts double. The records of one root are one game. */
+ * countdown of 1 to 12 at the root counts double. The records of one root are one game.
+ * With `before` only positions before the drop count, as roots and as samples. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,7 @@ void tree_hook(const Pos *p);      /* src/search.c calls it with -DTREE_HOOK */
 
 static Pos sample[MAX_SAMPLES];
 static uint64_t rng, seen;
-static int samples, taking;
+static int samples, taking, before;
 
 static uint64_t next_random(void)   /* splitmix64 */
 {
@@ -47,7 +48,7 @@ static uint64_t next_random(void)   /* splitmix64 */
 /* keeps `samples` of all positions, each with the same chance */
 void tree_hook(const Pos *p)
 {
-    if (!taking)
+    if (!taking || (before && !p->countdown))
         return;
     uint64_t at = seen < (uint64_t)samples ? seen : next_random() % (seen + 1);
     seen++;
@@ -84,9 +85,9 @@ int main(int argc, char **argv)
     static Pos pos[MAX_GAME];
     char err[128], magic[8];
     uint32_t head[2];
-    int tree = argc == 9 && !strcmp(argv[1], "tree");
+    int tree = (argc == 9 || (argc == 10 && !strcmp(argv[9], "before"))) && !strcmp(argv[1], "tree");
     if (!tree && !(argc == 5 && !strcmp(argv[1], "games"))) {
-        fprintf(stderr, "relabel games IN OUT NODES | relabel tree IN OUT SEED EVERY ROOT_NODES SAMPLES NODES\n");
+        fprintf(stderr, "relabel games IN OUT NODES | relabel tree IN OUT SEED EVERY ROOT_NODES SAMPLES NODES [before]\n");
         return 2;
     }
     uint64_t nodes = strtoull(argv[tree ? 8 : 4], 0, 10), root_nodes = 0, every = 1;
@@ -95,6 +96,7 @@ int main(int argc, char **argv)
         every = strtoull(argv[5], 0, 10);
         root_nodes = strtoull(argv[6], 0, 10);
         samples = atoi(argv[7]);
+        before = argc == 10;
     }
     if (!nodes || !every || (tree && (!root_nodes || samples < 1 || samples > MAX_SAMPLES))) {
         fprintf(stderr, "relabel: a number is out of range\n");
@@ -145,6 +147,8 @@ int main(int argc, char **argv)
             wrote++;
             continue;
         }
+        if (before && !r.countdown)
+            continue;
         uint64_t one_in = r.countdown && r.countdown <= 12 ? (every + 1) / 2 : every;
         if (next_random() % one_in)
             continue;

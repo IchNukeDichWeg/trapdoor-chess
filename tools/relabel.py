@@ -13,6 +13,7 @@ A shard is written as .part and renamed when it is complete. Ctrl-C drops the un
 ones, and the same command goes on from there. NEW/meta.json records the settings and the
 hash of the program, which is copied to NEW/relabel; a run that does not match it stops,
 because labels of two engines must not land in one directory. --shards takes only the first N.
+--before labels only positions before the drop.
 """
 
 import argparse
@@ -42,12 +43,15 @@ def main():
                     "twice as many with a countdown of 1 to 12")
     ap.add_argument("--root-nodes", type=int, default=100000, help="tree: the size of that search")
     ap.add_argument("--samples", type=int, default=32, help="tree: positions kept from it, at most 256")
+    ap.add_argument("--before", action="store_true", help="tree: only positions before the drop")
     ap.add_argument("--shards", type=int, default=0, help="only the first N shards")
     ap.add_argument("--workers", type=int, default=0, help="0 = cores - 1")
     ap.add_argument("--program", default=os.path.join(ROOT, "build", "relabel"))
     a = ap.parse_args()
     if min(a.nodes, a.every, a.root_nodes, a.samples) < 1 or a.samples > 256 or min(a.shards, a.workers) < 0:
         sys.exit("a number is out of range")
+    if a.before and a.what != "tree":
+        sys.exit("--before belongs to tree")
     shards = sorted(glob.glob(os.path.join(glob.escape(a.old), "shard_*.tdd")))
     if not shards:
         sys.exit(f"{a.old}: no shard_*.tdd files")
@@ -68,6 +72,8 @@ def main():
             "program": hashlib.sha256(program).hexdigest()}
     if a.what == "tree":
         meta |= {"every": a.every, "root_nodes": a.root_nodes, "samples": a.samples}
+    if a.before:            # not in the files from before the option
+        meta["before"] = True
     os.makedirs(a.new, exist_ok=True)
     lock = open(os.path.join(a.new, "lock"), "w")
     try:
@@ -115,7 +121,7 @@ def main():
                 if a.what == "tree":    # the number of the shard is the seed
                     cmd += [re.search(r"shard_(\d+)", out).group(1), str(a.every), str(a.root_nodes), str(a.samples)]
                 # its own session: Ctrl-C reaches this script only
-                p = subprocess.Popen(cmd + [str(a.nodes)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                p = subprocess.Popen(cmd + [str(a.nodes)] + ["before"] * a.before, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, start_new_session=True)
                 procs.add(p)
             said = p.communicate()[0].strip()

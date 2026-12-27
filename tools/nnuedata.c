@@ -37,7 +37,7 @@
 
 #define VAL_GAMES 50
 #define MATE_NEAR 10           /* plies to mate, from the score */
-#define SEEN_BITS 27           /* 1 GB, for 67M games and opening positions */
+#define SEEN_BITS 28           /* 2 GB, for 134M games, opening and search positions */
 
 typedef struct {
     uint64_t occ;
