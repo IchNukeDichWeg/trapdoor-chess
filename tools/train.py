@@ -372,6 +372,41 @@ def write_net(w, path):
     return out
 
 
+def read_net(path, hidden):
+    """The float weights of a net file, with the names of the model. A larger --hidden adds
+    first-layer columns with small random weights that no later layer reads yet, so the
+    scores are the same until training changes them."""
+    raw = open(path, "rb").read()
+    head, at = struct.unpack("<8s6IiIQ", raw[:48]), 48
+    h, w = head[2], {}
+    if head[:2] != (MAGIC, FEATURE_SET) or head[3:8] != (INPUTS, STACKS, L1, L2, SCALE) or fnv1a(raw[48:]) != head[-1]:
+        sys.exit(f"{path}: not a net of this shape, or damaged")
+    if hidden < h:
+        sys.exit(f"--init: {path} has H {h}, more than --hidden")
+
+    def take(kind, scale, *shape):
+        nonlocal at
+        x = np.frombuffer(raw, kind, math.prod(shape), at).reshape(shape)
+        at += x.nbytes
+        return (x / scale).astype(np.float32)
+
+    w["ft"], w["bias"], w["count"] = take("<i2", QA, INPUTS, h), take("<i2", QA, h), take("<i2", QA, COUNTS, h)
+    parts = [[take("i1", QB, L1, 2 * h), take("<i4", QU * QB, L1), take("<i2", QC, L2, L1),
+              take("<i4", QU * QB * QC, L2), take("<i2", QC, L2), take("<i4", QU * QB * QC, 1)[0]]
+             for _ in range(STACKS)]
+    for k, x in zip(("w1", "b1", "w2", "b2", "w3", "b3"), zip(*parts)):
+        w[k] = np.stack(x)
+    more, rng = hidden - h, np.random.default_rng(3)
+    if more:
+        w["ft"] = np.hstack([w["ft"], rng.normal(0, 0.05, (INPUTS, more)).astype(np.float32)])
+        w["bias"] = np.append(w["bias"], np.full(more, 0.1, np.float32))
+        w["count"] = np.hstack([w["count"], np.zeros((COUNTS, more), np.float32)])
+        gap = np.zeros((STACKS, L1, more), np.float32)
+        w["w1"] = np.concatenate([w["w1"][:, :, :h], gap, w["w1"][:, :, h:], gap], 2)
+    w["ft"] = np.vstack([w["ft"], np.zeros((1, hidden), np.float32)])     # the empty row
+    return w
+
+
 def fnv1a(data):
     h = 0xCBF29CE484222325
     for b in data:
@@ -380,6 +415,10 @@ def fnv1a(data):
 
 
 # ---- train ----------------------------------------------------------------
+
+def init_name(path):
+    return os.path.basename(path if path.endswith(".nnue") else os.path.dirname(os.path.abspath(path)))
+
 
 def rate(step, total, a):
     """learning rate: a short warm-up, then a half cosine down to lr / 100"""
@@ -410,6 +449,13 @@ def fill_counts(rows, raw):
     return filled
 
 
+def of_phase(raw, phase):
+    """the numbers of the samples a run uses. The two halves of the net have no weight in
+    common but the bias, so each can be trained alone."""
+    count = raw.reshape(-1, SAMPLE_BYTES)[:, 26]
+    return np.arange(len(count)) if phase == "all" else np.flatnonzero((count > 0) == (phase == "before"))
+
+
 def cmd_run(a):
     import torch
     F = torch.nn.functional
@@ -427,7 +473,8 @@ def cmd_run(a):
         sys.exit(f"{last} does not exist: nothing to resume")
     lib = library()
     train, val, pack_hash = open_pack(a.pack)
-    n_train, n_val = len(train) // SAMPLE_BYTES, len(val) // SAMPLE_BYTES
+    ids, val_ids = of_phase(train, a.phase), of_phase(val, a.phase)
+    n_train, n_val = len(ids), len(val_ids)
     if a.limit:
         n_train = min(n_train, a.limit)
     per_epoch = n_train // a.batch
@@ -436,7 +483,7 @@ def cmd_run(a):
     if a.calibrate:
         a.score_k = fit_k(lib, train, a.k)
         print("score to win rate, K by group: " + " ".join(f"{x:.0f}" for x in a.score_k))
-    val_order = np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]
+    val_order = val_ids[np.random.default_rng(0).permutation(n_val)[:VAL_LIMIT]]
     if not a.probe:
         os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
@@ -446,8 +493,8 @@ def cmd_run(a):
     recipe = {k: getattr(a, k) for k in ("hidden", "batch", "epochs", "lr", "wd", "k", "reach",
                                          "far", "seed", "limit")}
     recipe["score_k"] = getattr(a, "score_k", None)
-    recipe["factor"] = a.factor
-    recipe["init"] = os.path.basename(os.path.dirname(os.path.abspath(a.init))) if a.init else None
+    recipe["factor"], recipe["phase"] = a.factor, a.phase
+    recipe["init"] = init_name(a.init) if a.init else None
     recipe["pack"] = pack_hash      # not the name: the file behind it can change
     start, best, best_w, curve = 0, float("inf"), None, []
     saved = 0
@@ -456,6 +503,7 @@ def cmd_run(a):
         ck["recipe"].setdefault("score_k", None)     # runs from before --calibrate
         ck["recipe"].setdefault("factor", False)
         ck["recipe"].setdefault("init", None)
+        ck["recipe"].setdefault("phase", "all")
         if ck["recipe"] != recipe:
             sys.exit(f"--resume needs the settings of the first run: {ck['recipe']}")
         net.load_state_dict(ck["net"])
@@ -474,7 +522,10 @@ def cmd_run(a):
 
     source, val_source = Batches(lib, train, a), Batches(lib, val, a)
     if a.init and not a.resume:
-        w = torch.load(a.init, map_location="cpu", weights_only=True)["best_w"]
+        if a.init.endswith(".nnue"):
+            w = {k: torch.from_numpy(v) for k, v in read_net(a.init, a.hidden).items()}
+        else:
+            w = torch.load(a.init, map_location="cpu", weights_only=True)["best_w"]
         if a.factor:                        # the rows are complete, nothing is left to share
             w["shared"] = w.get("shared", torch.zeros(2 * 768, a.hidden))
         elif "shared" in w:
@@ -482,14 +533,14 @@ def cmd_run(a):
         net.load_state_dict(w)
         with torch.no_grad():
             parts = [loss_of(to_device(x)).sum().item() for x in val_source.go(val_order, a.batch)]
-        print(f"starts from {os.path.basename(os.path.dirname(os.path.abspath(a.init)))}: val {sum(parts) / len(val_order):.6f}",
+        print(f"starts from {init_name(a.init)}: val {sum(parts) / len(val_order):.6f}",
               flush=True)
     if a.probe:
         probe(a, net, opt, loss_of, to_device, source, n_train, device)
         return
     try:
         for epoch in range(start, a.epochs):
-            order = np.random.default_rng([a.seed, epoch]).permutation(n_train)
+            order = ids[np.random.default_rng([a.seed, epoch]).permutation(n_train)]
             bar = Progress(f"epoch {epoch + 1}/{a.epochs}, positions", per_epoch * a.batch)
             total = torch.zeros((), device=device)
             shown, seen = "", 0
@@ -531,7 +582,11 @@ def cmd_run(a):
     net.load_state_dict(best_w)
     net.merge()
     best_w = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
-    filled = fill_counts(best_w["count"], train[:n_train * SAMPLE_BYTES])
+    # after the drop the countdown is 0, so such samples say nothing about the other rows;
+    # with every position the slice is a view, not a copy of gigabytes
+    rows = train.reshape(-1, SAMPLE_BYTES)
+    filled = [] if a.phase == "after" else fill_counts(
+        best_w["count"], rows[:n_train] if a.phase == "all" else rows[ids[:n_train]])
     if filled:
         print(f"countdown {', '.join(map(str, filled))}: too few positions, "
               f"took over the row two plies later")
@@ -557,7 +612,7 @@ def cmd_run(a):
 def probe(a, net, opt, loss_of, to_device, source, n_train, device):
     """The speed of the training loop on this machine. The first steps do not
     count: they allocate memory and, on a GPU, compile."""
-    order = np.random.default_rng(1).integers(0, n_train, 200_000_000 // a.batch * a.batch)
+    order = np.random.default_rng(1).integers(0, n_train, 200_000_000 // a.batch * a.batch)   # any phase: only the speed counts
     t0, steps, loss = 0.0, -10, None
     for batch in source.go(order, a.batch):
         loss = loss_of(to_device(batch)).mean()
@@ -676,7 +731,9 @@ def main():
     s.add_argument("--factor", action="store_true", help="share first-layer rows between king buckets")
     s.add_argument("--limit", type=int, default=0, help="only the first N training positions")
     s.add_argument("--init", metavar="LAST.PT", help="start from the best weights of another run with the same --hidden, "
-                   "not from random ones; wants a smaller --lr and fewer --epochs")
+                   "or from a net file (.nnue, --hidden may be larger), not from random ones; wants a smaller --lr and fewer --epochs")
+    s.add_argument("--phase", choices=("all", "before", "after"), default="all",
+                   help="only positions before or after the drop. The other half of the net is useless then: weight decay shrinks it")
     s.add_argument("--resume", action="store_true")
     s.add_argument("--probe", type=float, metavar="SECONDS", default=0,
                    help="only measure the speed for so long; writes nothing")

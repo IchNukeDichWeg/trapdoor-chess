@@ -360,6 +360,16 @@ def main():
                                 for i in some])
         b = list(train.engine_scores(lib, net, raw, np.array(some)))
         check(a == b, f"{len(some)} scores equal the engine's")
+
+        # --init with a net file, also with a larger --hidden, and --phase
+        again = train.write_net(train.read_net(net, 32), os.path.join(tmp, "again"))
+        check(open(again, "rb").read() == open(net, "rb").read(), "a net file read by --init is written back the same")
+        wide = train.write_net(train.read_net(net, 64), os.path.join(tmp, "wide"))
+        check(list(train.engine_scores(lib, wide, raw, np.array(some))) == b, "the net with H 64 in place of 32 gives the same scores")
+        early, late = train.of_phase(raw, "before"), train.of_phase(raw, "after")
+        check(len(early) and len(late) and all(got[i][3] > 0 for i in early) and all(got[i][3] == 0 for i in late) and
+              sorted([*early, *late]) == list(train.of_phase(raw, "all")) == list(range(len(got))),
+              f"--phase: {len(early)} samples before the drop, {len(late)} after it")
     # 1 in 6,000 of 600,000 samples are 100, and never more than MIN_SEEN
     for total, least, most in ((600_000, 100, 10_000), (600_000, 50, 50)):
         train.MIN_SEEN = most
