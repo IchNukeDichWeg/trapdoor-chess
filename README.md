@@ -127,6 +127,7 @@ New versions also play against older ones:
 | neural net instead of the hand-written evaluation | +234.12 +/- 13.38 |
 | v1.1 against v1.0 (search and net, same rules) | +40.70 +/- 3.15 |
 | v1.2 against v1.1 | +23.70 +/- 2.92 |
+| v1.5 against v1.4 (which plays like v1.2) | +10.22 +/- 3.78 |
 
 [All results](docs/results.md) have the settings of each match, also for the ideas that failed.
 

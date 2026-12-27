@@ -341,6 +341,7 @@ the committed record of the frozen builds.
 | v1.3.2 | 248990f (Simulate picks its random first moves from a real search) | 52,087 |
 | v1.3.3 | 37ee6a3 (about 30 fixes in the browser pages) | 52,087 |
 | v1.4 | 9e7b827 (compare moves, ten levels on the Play page) | 52,087 |
+| v1.5 | 68b6515 (net r100rold, no null move after the drop) | 48,517 |
 
 The engines before v1.0 start with the hand-written eval, v1.0 and later ones with
 their built-in net. To compare only the search, give both sides the same net with

@@ -23,6 +23,7 @@ are in `docs/results.md`.
 | Browser pages | Play with a clock, analyse and review games, simulate positions (`tools/play.py`), and the pages in the download | done 24.12.2026. The search and the net did not change, so there was no match |
 | Move ordering and reductions | Three ideas to order or reduce quiet moves better (`tools/campaign.py --campaign order`) | done 27.12.2026: `ContHist4` and stronger reductions (`LMRBase=100`, `LMRDiv=160`) were rejected, `LMRSum` was NULL. All stay off |
 | Lost games against Trapfish | 160 lost games read one by one and 2,800 games counted: v1.4 falls behind after the drop, and the search is the cause, not the net | in progress: `NullSix` off (no null move after the drop) passed on the node clock on 26.12.2026, +6.25 +/- 3.56 Elo (SPRT stopped at its bound). `PawnPush`, `LMPSix` and `RFPSix`, less pruning after the drop, did not pass. No match against Trapfish with it yet |
+| Net with positions from the search | `r100rold`, trained on 100M positions, 30M of them from inside searches | done 27.12.2026: +7.71 +/- 3.77 Elo against `b2n` at 5+0.05. With `NullSix` off it is v1.5, +10.22 +/- 3.78 Elo against v1.4 at 5+0.05. No match against Trapfish yet |
 
 M5b, M6b and M8 to M10 are not in the original prompt. M5b comes before M6 because
 the net needs a lot of self-play, and faster search means more games per

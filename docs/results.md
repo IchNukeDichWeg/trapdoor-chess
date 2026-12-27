@@ -981,3 +981,16 @@ openings `trapdoor_2-6_seed4_b2n150.epd`. The state is in `campaigns/order_searc
 The two rejected tests stopped at the bound, so their Elo looks worse than it is. `LMRSum` stays off: the
 gain is within the error, and a node clock does not charge it for any time that it costs. The option for
 stronger reductions was meant to go on top of a better move order, and there was none to put it on.
+
+## v1.5 against v1.4 (27.12.2026)
+
+The two frozen engines of `docs/testing.md`, each with its own net, on an Apple M5 Pro: 5+0.05 on a real
+clock, 9 workers, 2,500 pairs, fixed size, openings `trapdoor_2-6_seed4_b2n150.epd`. v1.5 has the net
+`r100rold` and `NullSix` off.
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 757 / 3,633 / 610 | +10.22 +/- 3.78 | 4 / 300 / 1744 / 449 / 3 |
+
+The match was stopped after 802 pairs because the Mac was needed, and went on half an hour later. The two
+changes were chosen in matches from the same openings.
