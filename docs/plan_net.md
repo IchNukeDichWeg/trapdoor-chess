@@ -1,6 +1,7 @@
 # Plan for the next net (27.12.2026)
 
-The current net is `b2n_f7bba62ca0b1`. The rounds of data and training so far:
+The current net is `r100rold_ce36e5e5f8f8`, the result of this plan. It started when `b2n_f7bba62ca0b1`
+was the current net. The rounds of data and training so far:
 
 | Net | Against | Elo |
 |---|---|---|
@@ -48,7 +49,7 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 | 2 | Failed on 27.12.2026. Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
 | 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.7M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
 | 4 | Passed on 27.12.2026 with `b3t`. A match of the best net against `b2n`, node clock, 10,000 pairs without an early stop | 48 min | the Elo is above 0 |
-| 5 | Passed on the node clock on 27.12.2026, the real clock is open. The full round with what worked: 57M labels from the search beside round 3, no new games | 5.2 h for the labels | a match passes, then one on a real clock |
+| 5 | Passed on 27.12.2026, on the node clock and on the real clock. The full round with what worked: 57M labels from the search beside round 3, no new games | 5.2 h for the labels | a match passes, then one on a real clock |
 | 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
 
 The commands, with round 3 and the state of `b2n` unpacked first:
@@ -92,7 +93,7 @@ is better, the margins are 95 %. The loss was printed without a margin:
 | Net | Trained with | Game results | Against `b3n` | Search positions |
 |---|---|---|---|---|
 | `b3n_bd500d2f4a54` | the control | 42.802 | | 18.676 |
-| `b2n_f7bba62ca0b1` | the current net | 43.055 | +0.253 +/- 0.077 | 18.734 |
+| `b2n_f7bba62ca0b1` | the current net at that time | 43.055 | +0.253 +/- 0.077 | 18.734 |
 | `b3ft_97f302bccfd3` | rounds 2 and 3 | 42.698 | -0.104 +/- 0.039 | |
 | `b3lo_2a76e214daf1` | 5 % result | 43.424 | +0.623 +/- 0.062 | |
 | `b3td_6444165f8115` | 5 % result, later scores | 43.318 | +0.517 +/- 0.060 | |
@@ -140,5 +141,8 @@ All of them pass, and `r100rold` goes on to a real clock. The three shares are t
 best and the worst are 2.84 apart, with a margin of about 3.3. The best of three is also likely to be a
 bit lucky. Against `b3t`, with the same target, ten times as many positions from the search gave about
 +6.5 +/- 3.3.
+
+On a real clock (5+0.05, 2,500 pairs) `r100rold` won against `b2n` by +7.71 +/- 3.77 Elo, so it is the
+built-in net now.
 
 After a new net the win, draw and loss model has to be fitted again (`tools/wdl.py`).

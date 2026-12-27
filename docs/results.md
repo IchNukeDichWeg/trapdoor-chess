@@ -931,4 +931,14 @@ a node clock (1,000 nodes per ms), openings `trapdoor_2-6_seed4_b2n150.epd`, 10,
 | `r100rold_ce36e5e5f8f8` | 3,885 / 12,902 / 3,213 | +11.68 +/- 2.33 | 66 / 1693 / 5877 / 2231 / 133 |
 
 The last three differ only in the share of the game result in the training target, and their Elo is too
-close to rank them. None of the four has played on a real clock yet, so `b2n` stays the default.
+close to rank them.
+
+The best one then played `b2n` on a real clock, 5+0.05, 9 workers, the same machine, program and openings,
+2,500 pairs, fixed size:
+
+| Net | W / D / L | Elo | Ptnml |
+|---|---|---|---|
+| `r100rold_ce36e5e5f8f8` | 732 / 3,647 / 621 | +7.71 +/- 3.77 | 3 / 307 / 1779 / 398 / 13 |
+
+`r100rold` becomes the built-in net. For about 11 of the 106 minutes one more core was busy with
+compressing files.
