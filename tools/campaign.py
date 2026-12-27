@@ -238,6 +238,7 @@ TESTS_SIX = [
 # LMRSum made it 11 % larger on the second one. LMRMore made it smaller on both; it acts on LMR and
 # FutLMR, and comes last, to be played on top of what passed. The node clock does not see the speed:
 # the first two and PawnHist together cost about 6 % nodes per second (one run on a busy machine).
+# Played on 27.12.2026: none passed (docs/results.md).
 TESTS_ORDER = [
     ("ContHist4", {"ContHist4": "true"}, ["ContHist"]),
     ("LMRSum", {"LMRSum": "true"}, ["LMR"]),

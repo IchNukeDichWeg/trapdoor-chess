@@ -1,0 +1,106 @@
+{
+ "instrument": {
+  "clock": "2+0.02",
+  "nodes_time": 1000,
+  "net": "nets/r100rold_ce36e5e5f8f8.nnue",
+  "openings": "openings/trapdoor_2-6_seed4_b2n150.epd",
+  "sprt": [
+   0.0,
+   4.0
+  ],
+  "max_pairs": 10000
+ },
+ "results": [
+  {
+   "test": "ContHist4",
+   "options": {
+    "ContHist4": "true"
+   },
+   "base": {},
+   "verdict": "REJECTED",
+   "ptnml": [
+    44,
+    1221,
+    3690,
+    1142,
+    40
+   ],
+   "llr": -2.949,
+   "date": "27.12.2026 16:28",
+   "ends": {
+    "Threefold repetition": 5390,
+    "Checkmate": 4169,
+    "Insufficient material": 1379,
+    "Kings exploded": 755,
+    "50-move rule": 483,
+    "Stalemate": 90,
+    "King exploded": 7,
+    "King captured": 1
+   },
+   "seconds": 1249
+  },
+  {
+   "test": "LMRSum",
+   "options": {
+    "LMRSum": "true"
+   },
+   "base": {},
+   "verdict": "NULL",
+   "ptnml": [
+    70,
+    1850,
+    6048,
+    1956,
+    76
+   ],
+   "llr": 1.574,
+   "date": "27.12.2026 16:49",
+   "ends": {
+    "Threefold repetition": 8946,
+    "Checkmate": 6652,
+    "Insufficient material": 2269,
+    "Kings exploded": 1241,
+    "50-move rule": 731,
+    "Stalemate": 143,
+    "King exploded": 17,
+    "King captured": 1
+   },
+   "seconds": 2123
+  },
+  {
+   "test": "LMRMore",
+   "options": {
+    "LMRBase": "100",
+    "LMRDiv": "160"
+   },
+   "base": {},
+   "verdict": "REJECTED",
+   "ptnml": [
+    37,
+    881,
+    2818,
+    778,
+    41
+   ],
+   "llr": -2.953,
+   "date": "27.12.2026 17:25",
+   "ends": {
+    "Threefold repetition": 4055,
+    "Checkmate": 3003,
+    "Insufficient material": 1076,
+    "Kings exploded": 571,
+    "50-move rule": 332,
+    "Stalemate": 69,
+    "King exploded": 4
+   },
+   "seconds": 957
+  }
+ ],
+ "bench": 77035,
+ "bench_net": 48517,
+ "sha256": {
+  "engine": "3c9795a479c1f4633f07dd683f54512c0cb1d98ba957f97218d7976eb449fb3a",
+  "openings": "a5283ce865d09c40b32b4d6c2b1142bd34bac2fbe469b3d0ee88ea0bc3cf10e2",
+  "net": "ce36e5e5f8f87f936fddf58e8340cde4a1d81acf5b46924a95ebe49fb039e8c7"
+ }
+}

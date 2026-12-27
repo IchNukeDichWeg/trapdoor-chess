@@ -965,3 +965,19 @@ games:
 On the same games the loss of the old fit is 0.3668 before the drop and 0.1643 after it, that of the new
 fit 0.3599 and 0.1585. The largest difference is still the draws at -30 to 30: before the drop the model
 says 71.9 % and 76.5 % of the games were drawn, after it 94.4 % and 97.9 %.
+
+## Move ordering and stronger reductions (27.12.2026)
+
+`tools/campaign.py --campaign order`: three search ideas with the net `r100rold` on both sides, node clock
+2+0.02 (`--nodes-time 1000`), 17 workers on an Apple M5 Pro, SPRT [0, 4] normalized, at most 10,000 pairs,
+openings `trapdoor_2-6_seed4_b2n150.epd`. The state is in `campaigns/order_search.json`.
+
+| Test | Verdict | Pairs | Elo | nElo | LLR | Ptnml |
+|---|---|---|---|---|---|---|
+| `ContHist4` | REJECTED | 6,137 | -2.46 +/- 2.88 | -5.25 | -2.949 | 44 / 1221 / 3690 / 1142 / 40 |
+| `LMRSum` | NULL | 10,000 | +2.05 +/- 2.26 | +4.38 | +1.574 | 70 / 1850 / 6048 / 1956 / 76 |
+| `LMRBase=100`, `LMRDiv=160` | REJECTED | 4,555 | -3.62 +/- 3.32 | -7.79 | -2.953 | 37 / 881 / 2818 / 778 / 41 |
+
+The two rejected tests stopped at the bound, so their Elo looks worse than it is. `LMRSum` stays off: the
+gain is within the error, and a node clock does not charge it for any time that it costs. The option for
+stronger reductions was meant to go on top of a better move order, and there was none to put it on.
