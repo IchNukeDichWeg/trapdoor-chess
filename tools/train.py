@@ -51,6 +51,7 @@ MAGIC, FEATURE_SET = b"TDNNUE1\0", 1
 INPUTS, COUNTS, STACKS, L1, L2 = 11 * 768, 25, 8, 16, 32
 QA, QU, QB, QC = 255, 127, 64, 512
 PRE_BUCKETS = 4                 # king buckets before the drop
+PRE_STACKS = 4                  # stacks before the drop
 SCALE = 400                     # cp per 1.0 of output
 GROUPS = 14                     # ND_GROUPS of tools/nnuedata.c
 
@@ -372,6 +373,11 @@ def write_net(w, path):
     return out
 
 
+def net_width(path):
+    with open(path, "rb") as f:
+        return struct.unpack("<8s6IiIQ", f.read(48))[2]
+
+
 def read_net(path, hidden):
     """The float weights of a net file, with the names of the model. A larger --hidden adds
     first-layer columns with small random weights that no later layer reads yet, so the
@@ -456,6 +462,14 @@ def of_phase(raw, phase):
     return np.arange(len(count)) if phase == "all" else np.flatnonzero((count > 0) == (phase == "before"))
 
 
+def other_half(w, phase):
+    """the weights that the samples of a phase never use, as views of w: feature rows, countdown
+    rows and stacks"""
+    ft, late = PRE_BUCKETS * 768, phase == "after"
+    return ([w["ft"][:ft] if late else w["ft"][ft:INPUTS], w["count"][1:] if late else w["count"][:1]] +
+            [w[k][:PRE_STACKS] if late else w[k][PRE_STACKS:] for k in ("w1", "b1", "w2", "b2", "w3", "b3")])
+
+
 def cmd_run(a):
     import torch
     F = torch.nn.functional
@@ -521,7 +535,8 @@ def cmd_run(a):
         return (torch.sigmoid(net(us, them, count, stack) * (SCALE / a.k)) - target) ** 2
 
     source, val_source = Batches(lib, train, a), Batches(lib, val, a)
-    if a.init and not a.resume:
+    keep_half = False
+    if a.init:
         if a.init.endswith(".nnue"):
             w = {k: torch.from_numpy(v) for k, v in read_net(a.init, a.hidden).items()}
         else:
@@ -530,6 +545,10 @@ def cmd_run(a):
             w["shared"] = w.get("shared", torch.zeros(2 * 768, a.hidden))
         elif "shared" in w:
             sys.exit("--init: that run used --factor, so this one needs it too")
+        # both halves use the bias, and a wider one has no place in the old half
+        keep_half = a.phase != "all" and not (a.init.endswith(".nnue") and net_width(a.init) != a.hidden)
+        net.bias.requires_grad_(not keep_half)
+    if a.init and not a.resume:
         net.load_state_dict(w)
         with torch.no_grad():
             parts = [loss_of(to_device(x)).sum().item() for x in val_source.go(val_order, a.batch)]
@@ -579,9 +598,17 @@ def cmd_run(a):
         sys.exit(f"\nstopped; epochs 1 to {saved} are in {os.path.relpath(last, ROOT)}, "
                  f"--resume goes on from there" if saved else "\nstopped, nothing saved yet")
 
+    if keep_half:       # weight decay has shrunk what no sample used
+        net.load_state_dict(w)
+        net.merge()
+        old = [x.detach().cpu().clone() for x in other_half(net.state_dict(), a.phase)]
     net.load_state_dict(best_w)
     net.merge()
     best_w = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+    if keep_half:
+        for x, y in zip(other_half(best_w, a.phase), old):
+            x.copy_(y)
+        print("the other half of the net is that of " + init_name(a.init))
     # after the drop the countdown is 0, so such samples say nothing about the other rows;
     # with every position the slice is a view, not a copy of gigabytes
     rows = train.reshape(-1, SAMPLE_BYTES)
@@ -655,7 +682,7 @@ def report(lib, a, raw, nets):
         count.append(c)
         target.append(t)
     count, target = np.concatenate(count), np.concatenate(target)
-    phases = [("all", count >= 0), ("24-13", count > 12), ("12-5", (count > 4) & (count < 13)),
+    phases = [("all", count >= 0), ("before the drop", count > 0), ("24-13", count > 12), ("12-5", (count > 4) & (count < 13)),
               ("4-1", (count > 0) & (count < 5)), ("after the drop", count == 0)]
     print("validation loss x 1000 by countdown")
     print(f"  {'':34s}" + "".join(f"{name:>16s}" for name, _ in phases))
@@ -733,7 +760,7 @@ def main():
     s.add_argument("--init", metavar="LAST.PT", help="start from the best weights of another run with the same --hidden, "
                    "or from a net file (.nnue, --hidden may be larger), not from random ones; wants a smaller --lr and fewer --epochs")
     s.add_argument("--phase", choices=("all", "before", "after"), default="all",
-                   help="only positions before or after the drop. The other half of the net is useless then: weight decay shrinks it")
+                   help="only positions before or after the drop. The other half of the net stays that of --init, and is useless without it or with a larger --hidden")
     s.add_argument("--resume", action="store_true")
     s.add_argument("--probe", type=float, metavar="SECONDS", default=0,
                    help="only measure the speed for so long; writes nothing")

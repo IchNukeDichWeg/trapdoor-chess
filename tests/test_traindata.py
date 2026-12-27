@@ -382,6 +382,17 @@ def main():
         check(len(early) and len(late) and all(got[i][3] > 0 for i in early) and all(got[i][3] == 0 for i in late) and
               sorted([*early, *late]) == list(train.of_phase(raw, "all")) == list(range(len(got))),
               f"--phase: {len(early)} samples before the drop, {len(late)} after it")
+        rng, right = np.random.default_rng(4), []
+        for phase, own, rest in (("before", early, late), ("after", late, early)):
+            for part in range(8):       # one at a time: each belongs to the other samples only
+                w = {k: v.copy() for k, v in train.read_net(net, 32).items()}
+                x = train.other_half(w, phase)[part]
+                x[...] = rng.uniform(-0.2, 0.2, x.shape)
+                path = train.write_net(w, os.path.join(tmp, "half"))
+                same = [np.array_equal(train.engine_scores(lib, path, raw, i[:2000]), train.engine_scores(lib, net, raw, i[:2000]))
+                        for i in (own, rest)]
+                right.append(same == [True, False])
+        check(all(right), f"other_half: {sum(right)} of {len(right)} parts matter to the other samples only")
     # 1 in 6,000 of 600,000 samples are 100, and never more than MIN_SEEN
     for total, least, most in ((600_000, 100, 10_000), (600_000, 50, 50)):
         train.MIN_SEEN = most
