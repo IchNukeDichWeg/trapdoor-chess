@@ -201,8 +201,13 @@ def main():
     n = saved()
     check("a state file in use is refused", second.returncode == 1 and "in use" in second.stderr,
           second.stderr[-120:])
-    check("Ctrl-C prints the result", hit and p.returncode == 130 and n >= 5 and "Traceback" not in out
-          and f"Games:  {2 * n}  " in out and "SPRT:" in out, f"{n} pairs, exit {p.returncode}")
+    # it failed once on GitHub with 10 pairs and exit 130, so it says what is wrong
+    wrong = [name for name, bad in (("no engine found", not hit), ("exit code", p.returncode != 130),
+                                    ("too few pairs", n < 5), ("Traceback", "Traceback" in out),
+                                    ("Games line", f"Games:  {2 * n}  " not in out),
+                                    ("SPRT line", "SPRT:" not in out)) if bad]
+    check("Ctrl-C prints the result", not wrong, f"{n} pairs, exit {p.returncode}"
+          + (f", wrong: {wrong}, output: {out[-1500:]}" if wrong else ""))
     end = time.time() + 10
     while engines() and time.time() < end:
         time.sleep(0.1)
