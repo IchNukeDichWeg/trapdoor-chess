@@ -98,7 +98,7 @@ for e in gcc clang clang-pgo; do
 done
 [ -n "$best" ] || { echo "box_setup: no build gives the bench $want" >&2; exit 1; }
 case $best in clang*) cc="clang -fuse-ld=lld" ;; gcc) cc=gcc ;; esac
-make -s -j"$cpus" CC="$cc" PYTHON="$py" release debug sanitize race plain texel nnuedata
+make -s -j"$cpus" CC="$cc" PYTHON="$py" release debug sanitize race plain texel relabel nnuedata
 cp "build/$best.engine" build/trapdoor      # newer than its sources, so make leaves it alone
 echo "$best" > build/compiler
 echo "  build/trapdoor is the $best build"

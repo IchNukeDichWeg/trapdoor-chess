@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--make", default="", help="variables for make")
     a = ap.parse_args()
     jobs, extra = a.jobs or max(1, cpu_limit() // 2), shlex.split(a.make)
-    builds = ["release", "debug", "sanitize", "race", "plain", "texel", "nnuedata"]
+    builds = ["release", "debug", "sanitize", "race", "plain", "texel", "relabel", "nnuedata"]
     t0 = time.time()
     if subprocess.run(["make", f"-j{jobs}", *extra, *builds], cwd=ROOT, stdout=subprocess.DEVNULL).returncode:
         sys.exit("run_tests: a build failed")
