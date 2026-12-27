@@ -915,3 +915,20 @@ so the defaults did not change:
 | PawnPush | defaults | NULL | 10,000 | +1.39 +/- 2.11 | +3.17 | +0.774 | 64 / 1632 / 6525 / 1718 / 61 |
 | LMPSix=200 | defaults | REJECTED | 8,759 | -1.41 +/- 2.36 | -3.07 | -2.945 | 55 / 1649 / 5426 / 1570 / 59 |
 | RFPSix=150 | defaults | NULL | 10,000 | +0.36 +/- 2.23 | +0.79 | -0.804 | 76 / 1834 / 6161 / 1851 / 78 |
+
+## Nets with positions from the search (27.12.2026)
+
+Before `b3t` every net was trained on positions of games only. These four also saw positions from inside
+the search, each labelled with its own search (N-104 in docs/hunt2.md, the training is in
+docs/plan_net.md). Each net played `b2n` with the same program on an Apple M5 Pro: 12 workers, 2+0.02 on
+a node clock (1,000 nodes per ms), openings `trapdoor_2-6_seed4_b2n150.epd`, 10,000 pairs, fixed size:
+
+| Net | W / D / L | Elo | Ptnml |
+|---|---|---|---|
+| `b3t_574529038da0` | 3,654 / 12,991 / 3,355 | +5.19 +/- 2.30 | 74 / 1821 / 5926 / 2090 / 89 |
+| `r100r0_d7a6eb9c3769` | 3,853 / 12,803 / 3,344 | +8.84 +/- 2.33 | 84 / 1732 / 5894 / 2171 / 119 |
+| `r100r15_e9c8e1b50db9` | 3,802 / 12,947 / 3,251 | +9.57 +/- 2.32 | 72 / 1744 / 5849 / 2231 / 104 |
+| `r100rold_ce36e5e5f8f8` | 3,885 / 12,902 / 3,213 | +11.68 +/- 2.33 | 66 / 1693 / 5877 / 2231 / 133 |
+
+The last three differ only in the share of the game result in the training target, and their Elo is too
+close to rank them. None of the four has played on a real clock yet, so `b2n` stays the default.

@@ -46,9 +46,9 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 |---|---|---|---|
 | 1 | Done on 27.12.2026: `compare --results` (N-101), `pack --td` (N-103), `tools/relabel.py tree` (N-104) | no computing | the tests pass |
 | 2 | Failed on 27.12.2026. Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
-| 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.9M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
-| 4 | A match of the best net against `b2n`, node clock, SPRT [0, 4] | up to 42 min | it accepts |
-| 5 | The full round with what worked: new games, and 60M labels from the search | 5.5 h for the labels, and the games | a match accepts, then one on a real clock |
+| 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.7M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
+| 4 | Passed on 27.12.2026 with `b3t`. A match of the best net against `b2n`, node clock, 10,000 pairs without an early stop | 48 min | the Elo is above 0 |
+| 5 | Passed on the node clock on 27.12.2026, the real clock is open. The full round with what worked: 57M labels from the search beside round 3, no new games | 5.2 h for the labels | a match passes, then one on a real clock |
 | 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
 
 The commands, with round 3 and the state of `b2n` unpacked first:
@@ -105,7 +105,40 @@ that was trained on more of it.
 Step 3 passed its first limit and missed the second. On positions from the search `b3t` is 1.094 lower
 than `b3n`, and 1.0 was needed. On game positions it is 0.041 higher, and it should not have been higher at
 all. 5,695,229 labels were read and 3,074,499 were left for training, 4 % of the data. `b3t` is better
-than `b2n` in both columns, but so was `b3n`, and it gained no Elo. No match has been played with `b3t`.
+than `b2n` in both columns, but so was `b3n`, and it gained no Elo. The match of `b3t` is in the next section.
 
-If steps 2 and 3 both fail, no night of computing is spent on step 5, and step 6 comes next. After a new
-net the win, draw and loss model has to be fitted again (`tools/wdl.py`).
+## Results of steps 4 and 5 (27.12.2026)
+
+`b3t` missed a limit of step 3, but losses on held-out positions are only a stand-in for Elo, so it got its
+match anyway. It won, and the night went into step 5: 57,083,458 labels from the search, of which
+30,084,936 were left for training. Together with round 3 that is 99,965,390 positions. Three nets were
+trained from `b2n` on the same data, with `--factor --lr 2e-4 --epochs 6`. Only the share of the game
+result in the target differs. Positions from the search have no result and always train on the score.
+The labels need `--every 60` where step 3 used the default of 600, so ten times as many positions are
+searched:
+
+```bash
+python3 tools/relabel.py tree data/b3 data/t4 --every 60
+python3 tools/train.py pack data/b3 data/t4 data/b4.pack
+python3 tools/train.py run data/b4.pack --name r100r0 --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6 --reach 1 --far 1
+python3 tools/train.py run data/b4.pack --name r100r15 --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6 --reach 0.85 --far 0.85
+python3 tools/train.py run data/b4.pack --name r100rold --factor --init runs/b2n/last.pt --lr 2e-4 --epochs 6
+```
+
+Each net played `b2n` in 10,000 pairs of fixed size. The rule was set before the run: a net passes when
+its Elo minus the margin is above 0, and the best one goes on to a real clock. The settings of
+the matches are in docs/results.md.
+
+| Net | Positions | Share of the result | Elo against `b2n` |
+|---|---|---|---|
+| `b3t_574529038da0` | 73.0M | 25 %, or 50 % when the search did not see past the drop | +5.19 +/- 2.30 |
+| `r100r0_d7a6eb9c3769` | 100.0M | 0 % | +8.84 +/- 2.33 |
+| `r100r15_e9c8e1b50db9` | 100.0M | 15 % | +9.57 +/- 2.32 |
+| `r100rold_ce36e5e5f8f8` | 100.0M | as `b3t` | +11.68 +/- 2.33 |
+
+All of them pass, and `r100rold` goes on to a real clock. The three shares are too close to call: the
+best and the worst are 2.84 apart, with a margin of about 3.3. The best of three is also likely to be a
+bit lucky. Against `b3t`, with the same target, ten times as many positions from the search gave about
++6.5 +/- 3.3.
+
+After a new net the win, draw and loss model has to be fitted again (`tools/wdl.py`).
