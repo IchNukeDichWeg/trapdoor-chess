@@ -50,7 +50,7 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 | 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.7M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
 | 4 | Passed on 27.12.2026 with `b3t`. A match of the best net against `b2n`, node clock, 10,000 pairs without an early stop | 48 min | the Elo is above 0 |
 | 5 | Passed on 27.12.2026, on the node clock and on the real clock. The full round with what worked: 57M labels from the search beside round 3, no new games | 5.2 h for the labels | a match passes, then one on a real clock |
-| 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
+| 6 | The kill test passed on 27.12.2026, no net and no match yet. A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
 
 The commands, with round 3 and the state of `b2n` unpacked first:
 
@@ -146,3 +146,25 @@ On a real clock (5+0.05, 2,500 pairs) `r100rold` won against `b2n` by +7.71 +/- 
 built-in net now.
 
 The win, draw and loss model was fitted again for the new net the same day (`tools/wdl.py`, docs/results.md).
+
+## Kill test of step 6, a wider net before the drop (27.12.2026)
+
+Two nets from zero on the 22,335,661 positions of `data/b4.pack` before the drop, 5.6 and 10.5 minutes:
+
+```bash
+python3 tools/train.py run data/b4.pack --name p256 --phase before --factor --hidden 256 --epochs 12
+python3 tools/train.py run data/b4.pack --name p512 --phase before --factor --hidden 512 --epochs 12
+```
+
+Validation loss x 1000 before the drop, on held-out positions:
+
+| Net | All before the drop | Countdown 24-13 | 12-5 | 4-1 |
+|---|---|---|---|---|
+| `p256_ce8babca9ee3` | 29.153 | 26.708 | 27.118 | 35.944 |
+| `p512_99d1aa15cb43` | 28.153 | 26.058 | 26.035 | 34.624 |
+| `r100rold_ce36e5e5f8f8`, the current net | 27.065 | 25.409 | 25.071 | 32.649 |
+
+The wider net is 3.4 % lower, and 1 % was the limit. But it is still behind the current net, which had more
+training on more data. So 12 epochs from zero are not enough for a net to play with. The next step starts
+from `r100rold`, widened to H 512 (`--init` takes a net file), against the same training with H 256.
+A lower loss is not Elo: the wider half also makes the engine slower before the drop.
