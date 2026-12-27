@@ -45,8 +45,8 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 | | Step | Time | Goes on when |
 |---|---|---|---|
 | 1 | Done on 27.12.2026: `compare --results` (N-101), `pack --td` (N-103), `tools/relabel.py tree` (N-104) | no computing | the tests pass |
-| 2 | Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
-| 3 | Positions from the search: 5.9M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
+| 2 | Failed on 27.12.2026. Cleaner target: round 3 again from `b2n`, one net with later scores, one with only a smaller share of the result | 20 min | a net is at least 0.25 better than `b3n` with `--results` |
+| 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.9M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
 | 4 | A match of the best net against `b2n`, node clock, SPRT [0, 4] | up to 42 min | it accepts |
 | 5 | The full round with what worked: new games, and 60M labels from the search | 5.5 h for the labels, and the games | a match accepts, then one on a real clock |
 | 6 | A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
@@ -82,6 +82,30 @@ python3 tools/train.py compare data/b3.pack --results data/box_2312/b3n_bd500d2f
 
 About 1 in 50 of the searched positions comes from a validation game of round 3. They carry scores of
 searches and no results, so `--results` stays fair enough for this test.
+
+## Results of steps 2 and 3 (27.12.2026)
+
+Distance from the results of 1,377,475 held-out positions of round 3 x 1000, each net with its best scale
+per group (`--results`), and the validation loss x 1000 on 61,468 held-out positions from the search. Lower
+is better, the margins are 95 %. The loss was printed without a margin:
+
+| Net | Trained with | Game results | Against `b3n` | Search positions |
+|---|---|---|---|---|
+| `b3n_bd500d2f4a54` | the control | 42.802 | | 18.676 |
+| `b2n_f7bba62ca0b1` | the current net | 43.055 | +0.253 +/- 0.077 | 18.734 |
+| `b3ft_97f302bccfd3` | rounds 2 and 3 | 42.698 | -0.104 +/- 0.039 | |
+| `b3lo_2a76e214daf1` | 5 % result | 43.424 | +0.623 +/- 0.062 | |
+| `b3td_6444165f8115` | 5 % result, later scores | 43.318 | +0.517 +/- 0.060 | |
+| `b3t_574529038da0` | round 3 and search positions | 42.843 | +0.041 +/- 0.016 | 17.582 |
+
+Step 2 failed. Both nets had to be 0.25 better than `b3n` and are more than 0.5 worse. The later scores
+gained 0.106 over the smaller share alone. The measure is the game result itself, so it may favour a net
+that was trained on more of it.
+
+Step 3 passed its first limit and missed the second. On positions from the search `b3t` is 1.094 lower
+than `b3n`, and 1.0 was needed. On game positions it is 0.041 higher, and it should not have been higher at
+all. 5,695,229 labels were read and 3,074,499 were left for training, 4 % of the data. `b3t` is better
+than `b2n` in both columns, but so was `b3n`, and it gained no Elo. No match has been played with `b3t`.
 
 If steps 2 and 3 both fail, no night of computing is spent on step 5, and step 6 comes next. After a new
 net the win, draw and loss model has to be fitted again (`tools/wdl.py`).
