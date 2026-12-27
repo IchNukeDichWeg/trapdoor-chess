@@ -52,7 +52,8 @@ The null-move round (--campaign null) uses the instrument of M10 with the net an
 of v1.4 (nets/b2n_f7bba62ca0b1.nnue, openings/trapdoor_2-6_seed4_b2n150.epd). State:
 campaigns/null_search.json. The round after it (--campaign six) has the same instrument and three
 more options that act after the drop. State: campaigns/six_search.json. The round --campaign order
-has the same instrument, for the move ordering and the reductions. State: campaigns/order_search.json.
+has the same instrument with the net r100rold, for the move ordering and the reductions. State:
+campaigns/order_search.json.
 
 A test whose options already are the engine's defaults is SKIPPED: both sides
 would be the same engine. A match with an engine failure, an illegal move or a
@@ -210,6 +211,8 @@ INSTRUMENT_NULL = {
     "openings": "openings/trapdoor_2-6_seed4_b2n150.epd",
 }
 
+INSTRUMENT_ORDER = {**INSTRUMENT_NULL, "net": "nets/r100rold_ce36e5e5f8f8.nnue"}
+
 # Null move after the drop (26.12.2026). In lost games against Trapfish it hid moves that win
 # because the other side has nothing useful left. On 22 such mistakes the bad move came 43
 # times of 88; with NullSix off 30, NullVerify 44, NullStrict 43. NullSix off goes first: if it
@@ -247,7 +250,7 @@ CAMPAIGNS["m9"] = (os.path.join(ROOT, "campaigns", "m9_search.json"), INSTRUMENT
 CAMPAIGNS["m10"] = (os.path.join(ROOT, "campaigns", "m10_search.json"), INSTRUMENT_M10, TESTS_M10)
 CAMPAIGNS["null"] = (os.path.join(ROOT, "campaigns", "null_search.json"), INSTRUMENT_NULL, TESTS_NULL)
 CAMPAIGNS["six"] = (os.path.join(ROOT, "campaigns", "six_search.json"), INSTRUMENT_NULL, TESTS_SIX)
-CAMPAIGNS["order"] = (os.path.join(ROOT, "campaigns", "order_search.json"), INSTRUMENT_NULL, TESTS_ORDER)
+CAMPAIGNS["order"] = (os.path.join(ROOT, "campaigns", "order_search.json"), INSTRUMENT_ORDER, TESTS_ORDER)
 
 
 def needs_text(needs):

@@ -1540,7 +1540,7 @@ The same code against itself gave +0.04 % (-0.16 to +0.23) on game positions and
 - **Checked again:** The rescaled b2n gives the wanted scores (mean difference 0.21 cp, largest 1.4). With one K the error falls from 45.82 to 43.30, while v12cal with a free K per group is no better than v12k200 (+0.20 +/- 0.17) and with one K much better (46.97 against 51.56). K per group rises from round to round as claimed.
 - **Status:** CONFIRMED. A free test of an old open question; Elo unknown, probably near zero
 - **Risk:** in small endings the margins become wider in relation to the scores, so more is pruned there. `UCI_ShowWDL` and `--stop-decided` count in centipawns and would need new numbers
-- **Test:** `python3 tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed3_bal200.epd --clock 2+0.02 --nodes-time 1000 --workers 0 --sprt 0 4 --pairs 10000 --a-opt EvalFile=nets/b2n_flat.nnue`
+- **Test:** `python3 tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed3_bal200.epd --clock 2+0.02 --nodes-time 1000 --workers 0 --sprt 0 4 --pairs 10000 --a-opt EvalFile=nets/b2n_flat.nnue --b-opt EvalFile=nets/b2n_f7bba62ca0b1.nnue`
 - **Effort:** code done; match up to 42 min (ESTIMATE, rate of docs/hunt.md)
 - **Depends on:** none. Not together with a change of MarginPct
 
@@ -1582,7 +1582,7 @@ The same code against itself gave +0.04 % (-0.16 to +0.23) on game positions and
 - **Checked again:** The patch applies, the file compiles and `--power` shows in the help. Read: the exponent is used in the loss only and kept in the recipe. No run is possible here without PyTorch, and nothing in the docs shows that it was tried.
 - **Status:** PLAUSIBLE. Cheap to try; Elo unknown
 - **Risk:** The validation loss of different exponents cannot be compared; `compare --power 2` gives the common scale. No engine test is affected.
-- **Test:** Train the control and the new net from the same pack and settings as `b2n`, changing only `--power 2.5`, for example `python3 tools/train.py run PACK --name p25 --init nets/CONTROL/best.pt --factor --lr 2e-4 --epochs 6 --power 2.5` (PACK and the start run as for b2n), then `python3 tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed3_bal200.epd --pairs 5000 --clock 5+0.05 --workers $(($(sysctl -n hw.ncpu)/2)) --sprt 0 4 --a-opt EvalFile=nets/p25_HASH.nnue`, pass ACCEPT H1.
+- **Test:** Train the control and the new net from the same pack and settings as `b2n`, changing only `--power 2.5`, for example `python3 tools/train.py run PACK --name p25 --init nets/CONTROL/best.pt --factor --lr 2e-4 --epochs 6 --power 2.5` (PACK and the start run as for b2n), then `python3 tools/match.py build/trapdoor build/trapdoor --openings openings/trapdoor_2-6_seed3_bal200.epd --pairs 5000 --clock 5+0.05 --workers $(($(sysctl -n hw.ncpu)/2)) --sprt 0 4 --a-opt EvalFile=nets/p25_HASH.nnue --b-opt EvalFile=nets/p20_HASH.nnue` (p20 is the control, trained with `--name p20` and no `--power`), pass ACCEPT H1.
 - **Effort:** done as a patch; training about 1 h (ESTIMATE from 56 to 78 min for the M6 nets on the Mac); match up to about 2 h on an idle Mac (ESTIMATE)
 - **Depends on:** none; one change per net
 
