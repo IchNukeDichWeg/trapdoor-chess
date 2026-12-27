@@ -191,3 +191,25 @@ It failed: `w512` is 0.2 % higher than the net it started from. It learned the t
 than `w256`, and only 0.3 % of that arrived on the held-out ones. That points to too few positions before the drop
 for a wider net, not to a net that is too narrow. No engine code was built and no match was played. It is worth
 another test when there are clearly more than 22M positions before the drop.
+
+## Step 7: more positions before the drop (not run yet)
+
+Of the 100M positions behind `r100rold` only 22.3M are before the drop, and most of those come from games.
+The games of rounds 1 and 2 are still there, so new labels need no new games. `--before` keeps only
+positions before the drop, as roots and as samples. In a test on six shards 46 % of the labels were left
+for training, so about 60M labels would more than double the positions before the drop.
+
+```bash
+python3 tools/relabel.py tree data/b1 data/early1 --before --every 30
+python3 tools/relabel.py tree data/b2 data/early2 --before --every 30
+python3 tools/train.py pack data/b3 data/t4 data/early1 data/early2 data/b5.pack
+python3 tools/train.py run data/b5.pack --name e256 --phase before --factor --hidden 256 --init nets/r100rold_ce36e5e5f8f8.nnue --lr 2e-4 --epochs 12
+python3 tools/train.py run data/b5.pack --name e512 --phase before --factor --hidden 512 --init nets/r100rold_ce36e5e5f8f8.nnue --lr 2e-4 --epochs 12
+```
+
+The limits, set before the run:
+
+- `e256` keeps the half after the drop of `r100rold`, so it can play. It meets `r100rold` in 10,000 pairs on
+  the node clock and passes when its Elo minus the margin is above 0. Then it goes to a real clock.
+- `e512` cannot play yet. It passes when its loss on held-out positions before the drop (`compare` on `data/b5.pack`) is at least 1 % below
+  that of `e256` and of `r100rold`. Then the engine gets a net with two widths.
