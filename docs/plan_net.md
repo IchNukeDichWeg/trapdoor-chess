@@ -50,7 +50,7 @@ Times are estimates for an Apple M5 Pro without other load, from the rates in do
 | 3 | Failed narrowly on 27.12.2026, one of two limits. Positions from the search: 5.7M labels, one net | 45 min | the error on such positions is at least 1.0 lower than that of `b3n`, and the one on game positions is not higher |
 | 4 | Passed on 27.12.2026 with `b3t`. A match of the best net against `b2n`, node clock, 10,000 pairs without an early stop | 48 min | the Elo is above 0 |
 | 5 | Passed on 27.12.2026, on the node clock and on the real clock. The full round with what worked: 57M labels from the search beside round 3, no new games | 5.2 h for the labels | a match passes, then one on a real clock |
-| 6 | The kill test passed on 27.12.2026, no net and no match yet. A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
+| 6 | Closed on 27.12.2026 before a match: the test from zero passed, the one from the current net failed. A larger net (H 512 before the drop, N-107), from zero on all good data | 25 min for the kill test | its loss is at least 1 % lower |
 
 The commands, with round 3 and the state of `b2n` unpacked first:
 
@@ -168,3 +168,26 @@ The wider net is 3.4 % lower, and 1 % was the limit. But it is still behind the 
 training on more data. So 12 epochs from zero are not enough for a net to play with. The next step starts
 from `r100rold`, widened to H 512 (`--init` takes a net file), against the same training with H 256.
 A lower loss is not Elo: the wider half also makes the engine slower before the drop.
+
+### From the current net
+
+Both runs start from `r100rold`, 5.6 and 10.5 minutes:
+
+```bash
+python3 tools/train.py run data/b4.pack --name w256 --phase before --factor --hidden 256 --init nets/r100rold_ce36e5e5f8f8.nnue --lr 2e-4 --epochs 12
+python3 tools/train.py run data/b4.pack --name w512 --phase before --factor --hidden 512 --init nets/r100rold_ce36e5e5f8f8.nnue --lr 2e-4 --epochs 12
+```
+
+The limit was set after the first epoch of `w256`: the wider net had to be 1 % lower than the better one of
+`w256` and `r100rold`. Loss x 1000 before the drop:
+
+| Net | Training | Held-out positions |
+|---|---|---|
+| `r100rold_ce36e5e5f8f8`, the start | | 27.065 |
+| `w256_cd858accb72c` | 24.613 | 27.196 |
+| `w512_902401439d2f` | 23.775 | 27.113 |
+
+It failed: `w512` is 0.2 % higher than the net it started from. It learned the training positions 3.4 % better
+than `w256`, and only 0.3 % of that arrived on the held-out ones. That points to too few positions before the drop
+for a wider net, not to a net that is too narrow. No engine code was built and no match was played. It is worth
+another test when there are clearly more than 22M positions before the drop.
