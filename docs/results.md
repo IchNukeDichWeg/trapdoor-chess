@@ -942,3 +942,26 @@ The best one then played `b2n` on a real clock, 5+0.05, 9 workers, the same mach
 
 `r100rold` becomes the built-in net. For about 11 of the 106 minutes one more core was busy with
 compressing files.
+
+## The win, draw and loss model for `r100rold` (27.12.2026)
+
+The fit of 23.12.2026 belonged to `b2n`. The new one uses 20,000 games of the engine with `r100rold`
+against itself, 10,000 nodes per move (`tools/datagen.py --seed 78`): 1,416,219 searched positions of
+19,870 games. One game in five stayed out of the fit. Those games against the model, in percent, model /
+games:
+
+| Score of the side to move | Win before the drop | Draw | Loss | Win after the drop | Draw | Loss |
+|---|---|---|---|---|---|---|
+| under -400 | 0.0 / 0.0 | 1.2 / 1.2 | 98.8 / 98.8 | 0.0 / 0.0 | 3.8 / 4.1 | 96.2 / 95.9 |
+| -400 to -200 | 1.0 / 0.8 | 21.4 / 20.4 | 77.6 / 78.9 | 0.2 / 0.3 | 60.6 / 58.3 | 39.2 / 41.4 |
+| -200 to -100 | 3.8 / 3.7 | 50.5 / 49.2 | 45.6 / 47.1 | 1.0 / 0.8 | 83.0 / 80.4 | 16.0 / 18.9 |
+| -100 to -30 | 8.4 / 8.3 | 65.8 / 65.0 | 25.7 / 26.7 | 1.8 / 0.6 | 92.1 / 93.2 | 6.1 / 6.1 |
+| -30 to 30 | 14.0 / 11.1 | 71.9 / 76.5 | 14.1 / 12.4 | 2.8 / 1.0 | 94.4 / 97.9 | 2.8 / 1.1 |
+| 30 to 100 | 25.4 / 23.4 | 66.1 / 67.8 | 8.5 / 8.9 | 6.0 / 5.2 | 92.2 / 94.0 | 1.8 / 0.8 |
+| 100 to 200 | 45.5 / 43.2 | 50.7 / 52.2 | 3.9 / 4.7 | 16.0 / 18.0 | 83.0 / 81.3 | 1.0 / 0.7 |
+| 200 to 400 | 77.7 / 76.5 | 21.3 / 22.6 | 1.0 / 0.9 | 38.6 / 39.3 | 61.1 / 60.2 | 0.2 / 0.4 |
+| over 400 | 98.8 / 98.6 | 1.2 / 1.3 | 0.0 / 0.0 | 96.3 / 95.7 | 3.7 / 4.3 | 0.0 / 0.0 |
+
+On the same games the loss of the old fit is 0.3668 before the drop and 0.1643 after it, that of the new
+fit 0.3599 and 0.1585. The largest difference is still the draws at -30 to 30: before the drop the model
+says 71.9 % and 76.5 % of the games were drawn, after it 94.4 % and 97.9 %.

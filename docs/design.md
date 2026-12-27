@@ -316,7 +316,7 @@ without the option. `bench`, `symtest` and `datagen` always search one line.
 ## Win, draw and loss (22.12.2026)
 
 With `UCI_ShowWDL` on, every `info` line has the chances of the side to move in
-permille after the score, for example `score cp 87 wdl 276 684 40`. It is off by
+permille after the score, for example `score cp 158 wdl 542 409 49`. It is off by
 default and changes no search. A win is 1 / (1 + exp((a - score) / b)), a loss the
 same for the negated score, and a draw the rest, so `a` is the score that wins every
 second game. The same score means more after the drop than before it, so `a` and `b` follow

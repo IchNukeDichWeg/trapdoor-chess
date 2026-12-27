@@ -145,4 +145,4 @@ bit lucky. Against `b3t`, with the same target, ten times as many positions from
 On a real clock (5+0.05, 2,500 pairs) `r100rold` won against `b2n` by +7.71 +/- 3.77 Elo, so it is the
 built-in net now.
 
-After a new net the win, draw and loss model has to be fitted again (`tools/wdl.py`).
+The win, draw and loss model was fitted again for the new net the same day (`tools/wdl.py`, docs/results.md).
