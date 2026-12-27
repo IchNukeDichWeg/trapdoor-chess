@@ -994,3 +994,18 @@ clock, 9 workers, 2,500 pairs, fixed size, openings `trapdoor_2-6_seed4_b2n150.e
 
 The match was stopped after 802 pairs because the Mac was needed, and went on half an hour later. The two
 changes were chosen in matches from the same openings.
+
+## v1.5 against Trapfish (27.12.2026)
+
+The long match of v1.4 again, with v1.5: the same 1,400 openings, the same Trapfish (499d424, still its newest
+public version), 5+0.05, one thread and 64 MB hash per engine, 9 games at once on the Apple M5 Pro, fixed
+size.
+
+| Engine | W/D/L | Elo against Trapfish | Ptnml |
+|---|---|---|---|
+| v1.4 (26.12.2026) | 377/1,993/430 | -6.6 +/- 5.5 | 6 / 252 / 946 / 181 / 15 |
+| v1.5 | 390/2,041/369 | +2.6 +/- 5.3 | 0 / 207 / 987 / 184 / 22 |
+
+v1.5 is not shown to be the stronger one: zero is well within the error. Opening by opening it scored
+9.2 +/- 6.8 Elo more than v1.4 did. Trapfish crashed in 2 games, which count as wins for v1.5; the last search
+of v1.5 showed a winning score in both. With draws instead, the result is +2.4 +/- 5.3.

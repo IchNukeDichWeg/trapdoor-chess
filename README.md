@@ -4,8 +4,8 @@ Play **Trap Door Chess** against the computer and analyse your games. TrapDoorEn
 free and open source, made for the chess.com variant with the shrinking board, and runs on
 your own computer.
 
-It is one of the strongest open source engines for this variant: in direct matches it beat five
-of the six others we tested, and the sixth is only about 7 Elo ahead. [See the matches](#how-strong-is-it).
+It is one of the strongest open source engines for this variant: in direct matches v1.4 beat
+five of the six others we tested, and v1.5 is level with the sixth. [See the matches](#how-strong-is-it).
 
 **[Download for macOS](https://github.com/IchNukeDichWeg/trapdoor-chess/releases/latest)** ·
 [Windows](#windows) · [Linux](#linux-or-from-source) ·
@@ -117,8 +117,16 @@ six other open source engines we could run. Each side had 5 seconds plus 0.05 se
 | [awonder676/trapdoor](https://github.com/awonder676/trapdoor) | 400 | 106 | 259 | 35 | +62 +/- 15 |
 | [Trapfish](https://github.com/Marinchoo/Trap-Door-Chess-NNUE) | 2,800 | 377 | 1,993 | 430 | -6.6 +/- 5.5 |
 
-Trapfish is slightly stronger. Its row is a longer second match from other openings. The
-[settings of these matches](docs/results.md#other-open-source-engines-26122026) are in the results.
+On 27.12.2026 v1.5 played Trapfish again, with the same openings and settings:
+
+| Opponent | Games | Won | Drawn | Lost | Elo of v1.5 against it |
+|----------|-------|-----|-------|------|------------------------|
+| [Trapfish](https://github.com/Marinchoo/Trap-Door-Chess-NNUE) | 2,800 | 390 | 2,041 | 369 | +2.6 +/- 5.3 |
+
+Trapfish was slightly stronger than v1.4. Between it and v1.5 there is no clear difference. The
+Trapfish rows are longer matches, from other openings than the rest. The
+settings are in the results, for [v1.4](docs/results.md#other-open-source-engines-26122026) and for
+[v1.5](docs/results.md#v15-against-trapfish-27122026).
 
 New versions also play against older ones:
 
