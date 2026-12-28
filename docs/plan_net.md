@@ -192,7 +192,7 @@ than `w256`, and only 0.3 % of that arrived on the held-out ones. That points to
 for a wider net, not to a net that is too narrow. No engine code was built and no match was played. It is worth
 another test when there are clearly more than 22M positions before the drop.
 
-## Step 7: more positions before the drop (not run yet)
+## Step 7: more positions before the drop (28.12.2026)
 
 Of the 100M positions behind `r100rold` only 22.3M are before the drop, and most of those come from games.
 The games of rounds 1 and 2 are still there, so new labels need no new games. `--before` keeps only
@@ -213,3 +213,28 @@ The limits, set before the run:
   the node clock and passes when its Elo minus the margin is above 0. Then it goes to a real clock.
 - `e512` cannot play yet. It passes when its loss on held-out positions before the drop (`compare` on `data/b5.pack`) is at least 1 % below
   that of `e256` and of `r100rold`. Then the engine gets a net with two widths.
+
+### Results
+
+The labels took 6 h 4 min on 16 cores of the Apple M5 Pro and stopped at the time limit, with 7,200 of the
+7,551 shards of each round done. They add 37.1M training positions before the drop, 59.5M in all.
+
+Loss x 1000 before the drop on held-out positions, of the new pack and of the pack behind `r100rold`:
+
+| Net | `b5.pack` | `b4.pack` |
+|---|---|---|
+| `r100rold_ce36e5e5f8f8`, the start | 23.850 | 27.081 |
+| `e256_551f1909755e` | 21.516 | 27.309 |
+| `e512_e551a708b4e7` | 20.890 | 26.796 |
+
+`e256` against `r100rold`, 10,000 pairs, fixed size, 16 workers, 2+0.02 on a node clock (1,000 nodes per ms),
+openings `trapdoor_2-6_seed4_b2n150.epd`:
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 3,363 / 13,168 / 3,469 | -1.84 +/- 2.24 | 99 / 1856 / 6162 / 1818 / 65 |
+
+`e256` failed, so `r100rold` stays the built-in net. `e512` passed its limit: its loss on `b5.pack` is 2.9 % below
+that of `e256` and 12.4 % below that of `r100rold`. The limit was a poor one, though. `e256` has 9.8 % less loss than
+`r100rold` on the same pack and gained no Elo. On `b4.pack` `e512` is only 1.1 % better than `r100rold`. Whether it
+plays better is not measured, because the engine cannot load two widths yet.
