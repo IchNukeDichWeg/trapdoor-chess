@@ -475,6 +475,19 @@ Before, the PGO build was 30 to 35 % slower with a net. That is gone, but PGO
 gives no speed here, so the release build stays the one that plays. The bench
 positions are part of the training; those from games are not.
 
+Measured again on 28.12.2026 on the same Mac, with the code of v1.5 and its net, 12 rounds on the positions
+from games, 50,000 nodes each:
+
+| B against A | Speed | 95 % interval |
+|---|---|---|
+| PGO against release | +3.47 % | +2.24 to +4.95 |
+| release against PGO | -3.26 % | -3.64 to -2.76 |
+| PGO against release, again | +3.04 % | +2.72 to +3.49 |
+| release against a copy of itself | +0.08 % | -0.60 to +1.03 |
+
+The node counts are the same. So PGO now gives about 3 % here. The Mac download is still a release build, and
+no match was played.
+
 ## Two more nets from the same data (22.12.2026)
 
 Both were trained on the 212,107,264 training positions of the current net
