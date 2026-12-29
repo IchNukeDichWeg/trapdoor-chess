@@ -393,6 +393,14 @@ def main():
                         for i in (own, rest)]
                 right.append(same == [True, False])
         check(all(right), f"other_half: {sum(right)} of {len(right)} parts matter to the other samples only")
+        # join: each half scores like its own net, whichever is the wider one
+        other, right = os.path.join(tmp, "o.nnue"), []
+        write(other, Net(64, 6).body(), 64)
+        for first, second in ((other, net), (net, other)):
+            path = train.write_net(train.join(first, second), os.path.join(tmp, "join"))
+            right += [np.array_equal(train.engine_scores(lib, path, raw, i), train.engine_scores(lib, like, raw, i))
+                      for i, like in ((early, first), (late, second), (early, second), (late, first))]
+        check(right == [True, True, False, False] * 2, "join: the net of each half gives the scores of that half")
     # 1 in 6,000 of 600,000 samples are 100, and never more than MIN_SEEN
     for total, least, most in ((600_000, 100, 10_000), (600_000, 50, 50)):
         train.MIN_SEEN = most

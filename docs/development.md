@@ -84,7 +84,8 @@ python3 tools/train.py run data/v3.pack --name v3
 
 `pack --td` mixes the later scores of a game into each score, and `tools/relabel.py` makes
 training positions from inside the search, with `--before` only those before the drop. `run --phase
-before --init NET.nnue` then trains only that half of the net and leaves the other one as it was. [plan_net.md](plan_net.md) has the commands.
+before --init NET.nnue` then trains only that half of the net and leaves the other one as it was. `join BEFORE.nnue AFTER.nnue --name NAME`
+puts the halves of two nets into one file, also with different widths. [plan_net.md](plan_net.md) has the commands.
 
 The new net lands in `nets/` with its hash in the name. `EvalFile` loads it for a
 match. To build it in, change `NET` in the `Makefile`.

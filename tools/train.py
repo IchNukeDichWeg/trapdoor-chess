@@ -4,6 +4,7 @@
     python3 tools/train.py run data/v1.pack --name v1
     python3 tools/train.py run data/v1.pack --name v1 --resume
     python3 tools/train.py compare data/v1.pack nets/v1_XXXXXXXXXXXX.nnue
+    python3 tools/train.py join BEFORE.nnue AFTER.nnue --name both
 
 Needs PyTorch and `make nnuedata`.
 
@@ -17,6 +18,8 @@ run   trains. runs/NAME/ gets last.pt after every epoch, the loss curve and
 compare  prints the validation loss of nets and of the hand-written eval. The target must
       be the same for all of them. --results takes only the results of the games instead, so
       it also ranks nets that were trained with another --td, --reach or --far.
+join  writes one net that scores the positions before the drop like BEFORE and those after it like
+      AFTER. The narrower one is filled up to the H of the other with neurons that count for nothing.
 
 Loss: the squared difference of two win rates, sigmoid(score / K) and the
 target. K is --k. The target blends the search score and the game result; --reach is
@@ -723,6 +726,22 @@ def by_results(lib, a, raw, nets):
         print(f"  {name:34s}{1000 * err.mean():9.3f}  {d.mean():+7.3f} +/- {1.96 * d.std(ddof=1) / len(d) ** 0.5:.3f}")
 
 
+def join(before, after):
+    """float weights of a net with the half before the drop of one net file and the half after it of another"""
+    h = max(net_width(before), net_width(after))
+    w, late = read_net(before, h), read_net(after, h)
+    for x, y in zip(other_half(w, "before"), other_half(late, "before")):
+        x[...] = y
+    for x in w, late:       # to whole steps of the file: the bias of a neuron that read_net adds is not one
+        x["bias"] = np.rint(x["bias"] * QA) / QA
+    w["count"][0] += late["bias"] - w["bias"]      # the halves share the bias, row 0 makes up for it
+    return w
+
+
+def cmd_join(a):
+    print("wrote", write_net(join(a.before, a.after), os.path.join(ROOT, "nets", a.name)))
+
+
 def cmd_compare(a):
     if a.results:
         if a.calibrate:
@@ -775,6 +794,11 @@ def main():
     c.add_argument("--results", action="store_true",
                    help="against the game results only, with the best K for each net: ranks nets of different targets")
     c.set_defaults(f=cmd_compare)
+    j = sub.add_parser("join")
+    j.add_argument("before", metavar="BEFORE.nnue")
+    j.add_argument("after", metavar="AFTER.nnue")
+    j.add_argument("--name", required=True)
+    j.set_defaults(f=cmd_join)
     for s in (s, c):
         s.add_argument("--reach", type=float, default=0.75)
         s.add_argument("--far", type=float, default=0.5)
