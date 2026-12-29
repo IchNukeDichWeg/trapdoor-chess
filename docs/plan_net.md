@@ -236,5 +236,22 @@ openings `trapdoor_2-6_seed4_b2n150.epd`:
 
 `e256` failed, so `r100rold` stays the built-in net. `e512` passed its limit: its loss on `b5.pack` is 2.9 % below
 that of `e256` and 12.4 % below that of `r100rold`. The limit was a poor one, though. `e256` has 9.8 % less loss than
-`r100rold` on the same pack and gained no Elo. On `b4.pack` `e512` is only 1.1 % better than `r100rold`. Whether it
-plays better is not measured, because the engine cannot load two widths yet.
+`r100rold` on the same pack and gained no Elo. On `b4.pack` `e512` is only 1.1 % better than `r100rold`.
+
+### A match without new engine code
+
+The limits above say that `e512` cannot play before the engine has a net with two widths. That is wrong: the
+engine loads any H up to 1024, and the half after the drop can be filled up with neurons that count for nothing.
+
+```bash
+python3 tools/train.py join nets/e512_e551a708b4e7.nnue nets/r100rold_ce36e5e5f8f8.nnue --name j512
+```
+
+`j512_5186d81e6ed7` has the loss of `e512` before the drop and that of `r100rold` after it, to the last digit. It is
+about 22 % slower than `r100rold` on the Mac (60 positions from games, 200,000 nodes, three runs: 21 to 25 %).
+Two widths in the engine would leave that cost only before the drop. A node clock does not charge for it, so the
+match says what the wider half is worth at the same number of nodes.
+
+The limit, set before the match (10,000 pairs, fixed size, the settings of `e256`): the Elo is at least +5 and
+stays above 0 with the margin taken off. Then the engine gets the two widths and a match on a real clock decides.
+Otherwise the wider net is closed.
