@@ -255,3 +255,13 @@ match says what the wider half is worth at the same number of nodes.
 The limit, set before the match (10,000 pairs, fixed size, the settings of `e256`): the Elo is at least +5 and
 stays above 0 with the margin taken off. Then the engine gets the two widths and a match on a real clock decides.
 Otherwise the wider net is closed.
+
+`j512` against `r100rold` on 29.12.2026, 16 workers, 50 min on the Apple M5 Pro:
+
+| W / D / L | Elo | Ptnml |
+|---|---|---|
+| 3,433 / 13,281 / 3,286 | +2.55 +/- 2.21 | 66 / 1758 / 6214 / 1887 / 75 |
+
+It failed. The Elo stays above 0 with the margin taken off, but it is below +5, and the node clock left out the
+cost in speed. For two widths N-107 in [hunt2.md](hunt2.md) estimates that cost at 5 to 10 % over a game. The
+wider net is closed, and `r100rold` stays the built-in net.
