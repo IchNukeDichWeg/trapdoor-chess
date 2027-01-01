@@ -1022,3 +1022,54 @@ size.
 v1.5 is not shown to be the stronger one: zero is well within the error. Opening by opening it scored
 9.2 +/- 6.8 Elo more than v1.4 did. Trapfish crashed in 2 games, which count as wins for v1.5; the last search
 of v1.5 showed a winning score in both. With draws instead, the result is +2.4 +/- 5.3.
+
+## Why v1.5 loses points to Trapfish (01.01.2027)
+
+The 2,800 games of v1.5 against Trapfish at 5+0.05 (390 wins, 2,041 draws, 369 losses) were
+searched for the causes of the losses. Apple M5 Pro, one core, no match was played.
+
+**v1.5 is better before the drop and worse after it.** The turning point is the last position
+in which the later loser's own score was still above -1.50:
+
+| Turning point | v1.5 lost (369) | Trapfish lost (390) |
+|---|---|---|
+| bad from the opening | 63 | 57 |
+| before the drop | 167 | 250 |
+| moves 13 to 24 | 96 | 65 |
+| moves 25 to 40 | 38 | 17 |
+| later | 5 | 1 |
+
+Bad openings hit both about equally often. In 29 of the 390 wins Trapfish
+claimed a win at move 12 while its own king stood on the rim, which loses by rule 5 of
+docs/rules.md. Counted as draws, these games would make the result -1.0 Elo and not +2.6,
+which is inside the error either way.
+
+**After the drop the scores of Trapfish predict the results better, but only with the memory
+of earlier searches.** 598 positions after the drop, one per opening, 300,000 nodes each.
+The number is the log loss against the result of the game with the scale fitted on the other
+half, less the smallest loss possible; lower is better. The last row has the scores of the game
+itself, with a median of 371,000 nodes for v1.5 and 280,000 for Trapfish:
+
+| Memory | v1.5 | Trapfish | Difference |
+|---|---|---|---|
+| empty | 0.068 | 0.065 | +0.003 +/- 0.002 |
+| kept over the last 8 own moves | 0.067 | 0.056 | +0.011 +/- 0.003 |
+| in the game | 0.064 | 0.049 | +0.015 +/- 0.003 |
+
+The errors are one standard error. With an empty memory the two are equal within the noise at
+1,000, 10,000, 100,000 and 350,000 nodes too, so the net is probably not the main cause.
+What Trapfish does better with its memory was not found. It kept the gain with a hash of
+1 MB, without its correction histories, without its move histories, without all three, without its
+rule for an upcoming repetition, and without its smaller depth after a better move. In v1.5
+neither `TTBucket` nor `CorrPiece` with `CorrCont` lowered the error. A better prediction
+is not a measured gain in Elo.
+
+**What else was checked:**
+
+| Cause | Result |
+|---|---|
+| search mistakes of 50 cp or more after the drop that repeat with 2M nodes, in up to 10 moves per game with a score inside 4.00 | 3.8 per 100 such moves in lost games, 1.0 in draws, 0 in wins; 29 % of 59 lost games had one. If all of those games became draws or wins, that would be about 13 or 27 Elo (ESTIMATE) |
+| 29 single changes of the pruning options, 264 positions after the drop | none better than the default beyond the noise |
+| time management | a simulated better split gave too few extra nodes to avoid more than a few of the mistakes (ESTIMATE) |
+| endgame tables with 4 men | none of the 369 losses was still open with 4 men or fewer |
+| king, bishop and pawn against king with the wrong bishop | drawn 13 times at scores of mostly +4.00 to +5.25; the option `WrongBishop` is made for them and is off; at most 2 Elo (ESTIMATE) |
